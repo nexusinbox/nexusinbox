@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下書きの確認を軽くする（案）</title>
+<style>
+  :root { --page: #f6f7f9; --ink: #0f1419; --muted: #536471; --line: #e5e7eb; --card: #fff; --primary: #2f5bea; --soft: #e8eeff; --ok: #00875a; --ok-soft: #e3f5ee; --warn: #8a5a00; --warn-soft: #fff4d6; --gray: #f3f4f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; color: var(--ink); background: var(--page); word-break: auto-phrase; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 34px 0 4px; }
+  .lead, .why { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .col h3 { font-size: 14px; margin: 0 0 6px; color: var(--muted); }
+  .phone { max-width: 360px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; position: relative; }
+  .fold { border-top: 2px dashed #d33; margin: 10px -14px; position: relative; }
+  .fold span { position: absolute; right: 10px; top: -11px; background: #fff; color: #d33; font-size: 11px; font-weight: 700; padding: 0 6px; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 700; color: var(--primary); background: var(--soft); border-radius: 6px; padding: 1px 7px; }
+  .title { font-weight: 700; font-size: 17px; margin: 4px 0 0; }
+  .sub, .muted { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+  .gray { background: var(--gray); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 13px; }
+  .facts { display: grid; grid-template-columns: 56px 1fr; gap: 4px 10px; margin: 6px 0; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; }
+  .did { font: 11.5px ui-monospace, monospace; word-break: break-all; color: var(--muted); }
+  .bubble { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 6px 0 10px; font-size: 14px; }
+  .bubble b { display: block; margin-bottom: 2px; }
+  .to { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0 8px; }
+  .to .label { color: var(--muted); font-size: 13px; }
+  .badge { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+  .badge.ok { color: var(--ok); background: var(--ok-soft); }
+  .badge.warn { color: var(--warn); background: var(--warn-soft); }
+  .warnline { color: var(--warn); font-size: 13px; margin: -4px 0 8px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 700; }
+  .btn.pri { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .dialog { margin-top: 8px; border: 1px solid #c9ced6; border-radius: 10px; padding: 10px 12px; background: #fafafa; font-size: 13px; }
+  .confirm { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .new { display: inline-block; font-size: 11px; font-weight: 700; color: #b45309; background: #fff7e6; border-radius: 6px; padding: 1px 7px; margin-left: 6px; }
+  .x { text-decoration: line-through; color: var(--muted); }
+  .notes { margin-top: 30px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-size: 14px; }
+  .notes li { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; background: var(--card); }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--gray); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>下書きの確認を軽くする（案）</h1>
+  <p class="lead">ホームの「送信の確認」です。12/1 の追加で、宛先・送信元・直し方が二重に出て、生の <code>did:key</code> も表示され、スマホでは確かめるべき本文が最初の画面の外に押し出されていました。確認も 3 回あります（見出しの「送りますか？」、ボタン、ブラウザのダイアログ）。<br>
+  案では、<b>本文を先に</b>見せ、<b>ボタンのすぐ上に宛先を 1 行</b>だけ置き、宛先がコンタクトか未登録の相手かを示します。</p>
+
+  <h2>1. スマホ幅（360px）</h2>
+  <div class="cols">
+    <div class="col"><h3>いま</h3><div class="phone">
+      <span class="chip">送信の確認</span>
+      <div class="title">田中さん へのメッセージの下書き</div>
+      <p class="sub">AI が作りました。送る前に、あなたの確認が要ります。</p>
+      <div class="gray">
+        <b>この内容を、この宛先に送りますか？</b>
+        <dl class="facts"><dt>送信元</dt><dd>秘書</dd><dt>宛先</dt><dd>田中さん<br><span class="did">did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK</span></dd></dl>
+        下の本文を確認してください。AI が書いた内容の正しさや、予定表との一致を保証するものではありません。変更したい場合は、AI に新しい下書きを依頼し、この下書きは破棄してください。
+      </div>
+      <div class="fold"><span>ここで最初の画面が終わる</span></div>
+      <p class="muted">Claude が「秘書」の権限で作成</p>
+      <div class="bubble"><b>日程のご相談</b>田中さん、お疲れさまです。来週の打ち合わせですが、金曜15時はいかがですか。</div>
+      <div class="acts"><span class="btn pri">この内容で送信</span><span class="btn">変更を AI に頼む</span><span class="btn">破棄</span></div>
+      <p class="muted">直したいときは、AI に頼んで作り直してもらいます (この画面では書き換えません)。下書きは 7 日で消えます。</p>
+      <div class="dialog">（送信を押すとブラウザのダイアログ）<br>「田中さん」宛てに、表示した下書きを送信しますか？ <b>キャンセル / OK</b></div>
+    </div></div>
+
+    <div class="col"><h3>案</h3><div class="phone">
+      <span class="chip">送信の確認</span>
+      <div class="title">田中さん へのメッセージの下書き</div>
+      <p class="sub">AI が作りました。送る前に、あなたの確認が要ります。</p>
+      <p class="muted">Claude が「秘書」の権限で作成</p>
+      <div class="bubble"><b>日程のご相談</b>田中さん、お疲れさまです。来週の打ち合わせですが、金曜15時はいかがですか。</div>
+      <div class="to"><span class="label">宛先</span><b>田中さん</b><span class="badge ok">コンタクト</span><span class="new">新</span></div>
+      <div class="acts"><span class="btn pri">この内容で送信</span><span class="btn">変更を AI に頼む</span><span class="btn">破棄</span></div>
+      <p class="muted">直したいときは、AI に頼んで作り直してもらいます (この画面では書き換えません)。下書きは 7 日で消えます。</p>
+      <div class="fold"><span>ここで最初の画面が終わる</span></div>
+      <p class="muted">コンタクト宛てはボタン 1 回で送ります。ブラウザのダイアログは出しません。</p>
+    </div></div>
+  </div>
+
+  <h2>2. 宛先がコンタクトにいないとき（案）</h2>
+  <p class="why">AI が知らない宛先に送ろうとしている場面がいちばん危ないので、そこだけ目立たせ、確認を 1 回足します。名前は相手が自分で付けたものなので、「未登録の相手」と並べて出します。</p>
+  <div class="cols">
+    <div class="col"><h3>送信を押す前</h3><div class="phone">
+      <div class="bubble"><b>資料の送付</b>先日の件、資料をお送りします。…</div>
+      <div class="to"><span class="label">宛先</span><b>アレックス</b><span class="badge warn">未登録の相手</span></div>
+      <p class="warnline">この相手はコンタクトにいません。送る相手が合っているか確かめてください。</p>
+      <div class="acts"><span class="btn pri">この内容で送信</span><span class="btn">変更を AI に頼む</span><span class="btn">破棄</span></div>
+    </div></div>
+    <div class="col"><h3>押したあと（ダイアログではなく、その場で）</h3><div class="phone">
+      <div class="to"><span class="label">宛先</span><b>アレックス</b><span class="badge warn">未登録の相手</span></div>
+      <div class="confirm">コンタクトにいない「アレックス」に送ります。<div class="acts" style="margin-top:8px"><span class="btn pri">送信する</span><span class="btn">やめる</span></div></div>
+    </div></div>
+  </div>
+
+  <h2>3. 変わるところ</h2>
+  <table>
+    <tr><th>いま</th><th>案</th></tr>
+    <tr><td>灰色の箱「この内容を、この宛先に送りますか？」＋送信元・宛先・注意書き</td><td>なくす。送信元は「Claude が『秘書』の権限で作成」、直し方は下の注記に既にある</td></tr>
+    <tr><td>宛先の <code>did:key</code> をそのまま表示</td><td>出さない（docs/34 で差出人の DID を隠した方針に合わせる）。代わりに「コンタクト / 未登録の相手」</td></tr>
+    <tr><td>本文は灰色の箱の下</td><td>本文を先に。宛先はボタンのすぐ上に 1 行</td></tr>
+    <tr><td>送信のたびにブラウザのダイアログ</td><td>コンタクト宛ては出さない。未登録の相手だけ、その場で「送信する / やめる」</td></tr>
+    <tr><td>「変更を AI に頼む」「破棄」、送信中は破棄できない、下書きを切り替えると表示を消す</td><td>そのまま</td></tr>
+  </table>
+
+  <div class="notes">
+    <b>決めてほしいこと</b>
+    <ol>
+      <li>確認の回数: <b>A（おすすめ）</b> コンタクト宛てはボタン 1 回、未登録の相手だけ 1 回足す ／ B いつもその場で 1 回足す ／ C 足さない</li>
+      <li>宛先の識別子: <b>出さない（おすすめ）</b> ／ 「詳細」を開くと AID を出す（AID は送信時に問い合わせるので、開いたときに 1 回問い合わせが増える）</li>
+    </ol>
+    <p class="muted">e2e は、取り消しで送らないこと・承認で 1 回だけ送ることを確かめたまま、未登録の相手の 2 段目も足します。</p>
+  </div>
+</div>
+</body>
+</html>

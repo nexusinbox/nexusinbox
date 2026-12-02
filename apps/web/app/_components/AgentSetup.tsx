@@ -7,6 +7,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { presetSettings, type AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
+import { AutoReplyScope } from "./AutoReplyScope";
 import { listSignerHere } from "../../lib/agents/device-list";
 import { pairingCodeWithSecret } from "../../lib/agents/pairing";
 import {
@@ -340,6 +341,7 @@ export function AutoReplyPresetChoices({
           {t(PRESET_TEXT[preset].desc)}
         </ChoiceCard>
       ))}
+      {value ? <AutoReplyScope preset={value} /> : null}
     </div>
   );
 }

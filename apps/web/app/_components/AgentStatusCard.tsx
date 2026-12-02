@@ -14,6 +14,7 @@ import {
   recentAutoReplies,
 } from "../../lib/agents/agent-status";
 import type { AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
+import { AutoReplyScope } from "./AutoReplyScope";
 import { indexContactsByDid, resolveParticipantLabel } from "../../lib/api/labels";
 import {
   queryKeys,
@@ -261,6 +262,7 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
             <p className="item-sub" style={{ margin: "2px 0 0" }}>
               {preset === "custom" ? t("agentStatus.customDesc") : t(PRESET_TEXT[preset].desc)}
             </p>
+            {!editing && preset !== "custom" ? <AutoReplyScope preset={preset} /> : null}
             {editing ? (
               <div>
                 <AutoReplyPresetChoices value={choice} onChange={setChoice} />

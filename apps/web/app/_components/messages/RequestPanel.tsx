@@ -9,6 +9,7 @@
 import { useState } from "react";
 import {
   isFinished,
+  requestNextAction,
   type ConversationRequests,
   type RequestSummary,
 } from "@nexusinbox/core/request-state";
@@ -82,6 +83,7 @@ export function RequestPanel({
   };
 
   const item = (r: RequestSummary) => {
+    const action = requestNextAction(r.state, r.next);
     const { last, next, deadline } = line(r);
     const title = titleOf(r) ?? t(r.type === "task_delegation" ? "requests.untitledTask" : "requests.untitledSchedule");
     return (
@@ -92,9 +94,9 @@ export function RequestPanel({
         </div>
         <div className="req-last">{last}</div>
         {next ? <div className="req-next">{[next, deadline].filter(Boolean).join(" ")}</div> : null}
-        {r.state === "waiting_for_you" || r.state === "conflict" || r.state === "ai_unknown" ? (
+        {action === "review_reply" || action === "review_completion" || action === "inspect_history" ? (
           <button type="button" className="req-open" onClick={() => onOpen(r.last.message_id)}>
-            {r.state === "waiting_for_you" ? t("requests.openRequest") : t("requests.openHistory")}
+            {action === "inspect_history" ? t("requests.openHistory") : t("requests.openRequest")}
           </button>
         ) : null}
       </div>
@@ -113,6 +115,9 @@ export function RequestPanel({
             <span className="req-title">{t("requests.unverifiedTitle", { n: facts.unverified.length })}</span>
           </div>
           <div className="req-last">{t("requests.unverifiedBody")}</div>
+          <button type="button" className="req-open" onClick={() => onOpen(facts.unverified[0])}>
+            {t("requests.openHistory")}
+          </button>
         </div>
       ) : null}
       {finished.length > 0 ? (

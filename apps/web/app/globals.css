@@ -5359,3 +5359,25 @@ details[open] .help-accordion-chevron {
   color: var(--text-muted);
   font-size: var(--fs-sm);
 }
+/* Shared summaries for decisions, delegation scope, and AI instructions. */
+.agent-experience-card {
+  padding: 14px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-experience-card h3 { margin: 0 0 8px; font-size: var(--fs-sm); }
+.agent-experience-card p { font-size: var(--fs-sm); line-height: 1.6; }
+.agent-experience-card summary { cursor: pointer; font-weight: 600; }
+.agent-experience-prompt { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--primary); line-height: 1.7; user-select: text; }
+/* Draft review: the recipient right above the send button, and the extra step
+   for anyone outside the contacts (docs/41 §14.1). */
+.draft-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.draft-to-label { color: var(--text-muted); }
+.draft-to .req-tag { margin-right: 0; }
+.draft-warn { margin: 0; font-size: var(--fs-sm); color: var(--warn); }
+.draft-confirm { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-soft); font-size: var(--fs-sm); }
+.draft-confirm p { margin: 0 0 8px; }

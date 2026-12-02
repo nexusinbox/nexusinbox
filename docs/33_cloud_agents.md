@@ -315,11 +315,11 @@ API は `AGENT_INBOX_MCP_RESOURCE_DOMAIN=mcp.agent-inbox.ai` で URL を割り�
 
 ### 14.2 しくみ
 
-- `scripts/ct_watch.mjs`: Cert Spotter (SSLMate の公開 API、鍵なし) から `agent-inbox.ai` の発行を取り、直近 3 日のものを調べる。次のどれかなら「想定外」
+- `scripts/ct_watch.mjs`: Cert Spotter (SSLMate の公開 API、鍵なし) から `agent-inbox.ai` の発行を取り、前回の実行に合わせた範囲 (ふだんは直近 3 日、§14.5) のものを調べる。次のどれかなら「想定外」
   - 上の一覧にない名前、または決まった CA 以外 (`*.mcp.agent-inbox.ai` のような wildcard、2 つ以上の名前を持つものも含む)
   - 同じパソコンの名前に、30 日以内に 2 枚目
   - パソコンの証明書が 1 日に 20 枚を超える
-- `.github/workflows/ct-watch.yml`: 非公開リポジトリだけで 6 時間ごとに動き、想定外 1 件ごとに Issue を開く (同じ証明書では 2 度開かない)。Issue が開くと GitHub からメールが届く。ルールのテストは `node --test scripts/ct_watch.test.mjs`
+- `.github/workflows/ct-watch.yml`: 非公開リポジトリだけで 1 日 1 回動き、想定外 1 件ごとに Issue を開く (同じ証明書では 2 度開かない)。3 日以上どの実行も終わっていなかったときも、そのことを Issue で知らせる (§14.5)。Issue が開くと GitHub からメールが届く。ルールのテストは `node --test scripts/ct_watch.test.mjs`
 - 運営は鍵もトークンも使わない。読むのは公開のデータだけ
 
 ### 14.3 Issue が開いたら
@@ -336,6 +336,19 @@ API は `AGENT_INBOX_MCP_RESOURCE_DOMAIN=mcp.agent-inbox.ai` で URL を割り�
 
 - 直近 120 日で想定外は `api.agent-inbox.ai` の 4 枚だけ。古い Fly アプリ `agent-inbox-api` (止めたまま) にこの名前の証明書が設定されたまま残り、Fly が 10 月にも更新していた。DNS は消してあるので、この先の更新は通らない。アプリから証明書を外すか、アプリごと消すのが安全。→ 2026-11-15 に運営者が `fly certs remove api.agent-inbox.ai -a agent-inbox-api` で外した (`fly certs list` が空になったことを確認)。アプリ自体は止めたまま残している
 - `agent-inbox.ai` の頂点と `relay` には CAA が無い (`mcp` にだけ Let's Encrypt の CAA がある)。頂点にも CAA を置くと、`relay` などに他の CA が証明書を出せなくなる。Cloudflare は Universal SSL の CA の CAA を自動で足す
+
+### 14.5 止まっていた日の分も確かめる (2026-12-02)
+
+2026-11-25〜11-30 の実行は、非公開リポジトリの Actions が予算の上限に達して 1 度も始まらなかった。失敗はステップ 0 件で、理由はジョブの annotation にしか出ない (「The job was not started because recent account payments have failed or your spending limit needs to be increased.」)。12-01 に再開した最初の実行は直近 3 日しか見なかったので、11-24〜11-28 の発行は誰も確かめていなかった。12-02 に `node scripts/ct_watch.mjs --days 8` を手で回し、想定外が 0 件であることを確かめた。
+
+そこで、調べる範囲を前回の実行に合わせて決めるようにした。
+
+- ワークフローは、このワークフローで最後に成功した実行の時刻を `gh run list` で取り (`actions: read`)、`--last-success` で渡す
+- 範囲は「最後に成功した実行の 2 日前」から。ただし短くても 3 日、長くても 90 日。最後の実行が分からないときは 30 日。同じ証明書の Issue は 2 度開かないので、重ねて調べても困らない
+- 最後に成功した実行から 3 日以上たっていたら、「the watch did not run for N days」という Issue も開く。キーは最後の実行の日付なので、1 回の停止につき 1 件
+- 止まっている間は確かめられず、気づくのは Actions が戻ってからになる。公開リポジトリ (標準ランナーは無料) や Cloudflare Workers の cron に移せば止まらないが、非公開側に Issue を開くための長期のトークンや、新しい置き場所が増える。そのため移さないことにした (運営者の選択)
+
+手で確かめるとき: `node scripts/ct_watch.mjs --days N` (N は止まっていた日数 + 2)、またはワークフローと同じく `--last-success <最後に成功した時刻>`。
 
 ## 15. OpenAI dots と xAI Grok Bot (2026-11-10)
 

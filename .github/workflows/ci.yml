@@ -3,7 +3,7 @@ name: CI
 # Path-filtered CI. The `changes` job below classifies the diff once
 # and the rest of the jobs gate on its outputs, so:
 #
-#   - docs / skills / runbook-only PRs    → 0 jobs run, ~0 billable min.
+#   - docs / skills / *.md-only changes   → no workflow run at all.
 #   - apps/web/** or core/crypto PR       → only `node-web` runs.
 #   - packages/mcp-server/** PR           → only `node-mcp` runs.
 #   - packages/ui/** PR                   → only `node-ui` runs.
@@ -23,15 +23,28 @@ name: CI
 # Why we still keep `pull_request` *and* `push: main` triggers: the
 # pull_request run is the safety gate before merge; the push run is
 # what `Deploy API` waits on via `workflow_run`. A docs-only push
-# to main lets every job no-op, the workflow still reports success,
-# and Deploy API's own path filter (diff against the last deployed
-# commit) then decides not to deploy. Net effect: docs commits cost
-# ~0 min.
+# (see `paths-ignore`) starts no CI run, so Deploy API doesn't start
+# either; Deploy API diffs against the last *deployed* commit, so the
+# next code push still deploys everything since then. Other pushes
+# whose paths match no filter (e.g. scripts/**) still start a run that
+# only does `changes` (~2 billed min).
 
+# Pushes and PRs that touch only these paths start no workflow at all
+# (the `changes` job alone costs ~2 billed min). Every path here is in
+# none of the filters below, so nothing would have run anyway. Mixed
+# pushes still run: GitHub skips only when *every* changed file matches.
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'skills/**'
+      - '**/*.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'skills/**'
+      - '**/*.md'
 
 # Cancel in-flight CI when a new push lands on the SAME PR. A typical
 # iteration is "push, realise something's wrong, push again" 5–10 times

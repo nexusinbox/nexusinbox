@@ -10,9 +10,12 @@
 // within a month, or a burst of new ones may mean someone is issuing
 // certificates for our names.
 //
-// Usage: node scripts/ct_watch.mjs [--days N] [--json]
-//   Exits 0 and prints the findings; `--json` prints them as JSON (the
-//   workflow turns each into an issue). Needs only public data.
+// Usage: node scripts/ct_watch.mjs [--days N | --last-success ISO] [--json]
+//   Exits 0 and prints the findings; `--json` prints the window and one
+//   issue (key, title, body) per finding, which the workflow opens.
+//   `--last-success` is when the last run finished: the window then
+//   reaches back past any days with no run (docs/33 §14.5). Without
+//   either flag it looks back 3 days. Needs only public data.
 
 const DOMAIN = "agent-inbox.ai";
 const MCP_HOST = /^[a-km-np-z2-9]{10}\.mcp\.agent-inbox\.ai$/;
@@ -23,6 +26,53 @@ const REISSUE_WINDOW_DAYS = 30;
 const BURST_PER_DAY = 20;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// How far back a run looks (docs/33 §14.5). A daily run looks back
+// MIN_WINDOW_DAYS. After days with no run (GitHub Actions stopped by the
+// spending limit, 2026-11-25..30), the next run reaches back to
+// CATCHUP_MARGIN_DAYS before the last run that finished (Cert Spotter can
+// see an issuance late), so those days are still checked. Issues open once
+// per key, so checking a day twice opens nothing new.
+export const MIN_WINDOW_DAYS = 3;
+export const CATCHUP_MARGIN_DAYS = 2;
+/** When there is no record of a last run (the lookup failed, or none yet). */
+export const UNKNOWN_WINDOW_DAYS = 30;
+export const MAX_WINDOW_DAYS = 90;
+/** A run that finds no finished run for this long also says so. */
+export const GAP_NOTICE_DAYS = 3;
+
+const iso = (ms) => new Date(ms).toISOString();
+
+/** Where a run starts looking (ms), given when the last run finished. */
+export function windowStart(now, lastSuccess) {
+  const last = lastSuccess ? Date.parse(lastSuccess) : NaN;
+  if (!Number.isFinite(last)) return now - UNKNOWN_WINDOW_DAYS * DAY_MS;
+  return Math.max(
+    now - MAX_WINDOW_DAYS * DAY_MS,
+    Math.min(now - MIN_WINDOW_DAYS * DAY_MS, last - CATCHUP_MARGIN_DAYS * DAY_MS),
+  );
+}
+
+/**
+ * An issue saying the watch stopped, when no run finished for
+ * GAP_NOTICE_DAYS or more; null otherwise. Without it a stop goes
+ * unnoticed: a run blocked by the spending limit fails with no steps.
+ */
+export function gapNotice(now, lastSuccess, since) {
+  const last = lastSuccess ? Date.parse(lastSuccess) : NaN;
+  if (!Number.isFinite(last) || now - last < GAP_NOTICE_DAYS * DAY_MS) return null;
+  const key = `gap-${iso(last).slice(0, 10)}`;
+  const reason = `the watch did not run for ${Math.floor((now - last) / DAY_MS)} days`;
+  const body = [
+    `No CT watch run finished between ${iso(last)} and ${iso(now)}.`,
+    "A scheduled run that GitHub Actions does not start (for example, at the spending limit) fails with no steps; the reason is only in the job's annotation.",
+    "",
+    `This run looked back to ${iso(since)}, so certificates issued in the meantime were checked now. Anything unexpected among them has its own issue.`,
+    "",
+    "If runs keep failing, check Settings → Billing and the failed jobs' annotations (docs/33 §14.5).",
+  ].join("\n");
+  return { key, title: `[CT] ${reason} (${key})`, body, reason, names: [], issuer: null, not_before: null, cert_sha256: null };
+}
 
 /** The CA's short name as Cert Spotter gives it. */
 export function issuerName(issuance) {
@@ -46,12 +96,16 @@ export function unexpected(issuance) {
   return `unexpected names: ${names.join(", ")}`;
 }
 
+/** Findings for issuances that started within `days` of `now`. */
+export function findings(all, now, days) {
+  return findingsSince(all, now - days * DAY_MS);
+}
+
 /**
- * Findings for issuances that started within `days` of `now`. `all` is
+ * Findings for issuances that started at `since` (ms) or later. `all` is
  * every issuance known (older ones show reissues).
  */
-export function findings(all, now, days) {
-  const since = now - days * DAY_MS;
+export function findingsSince(all, since) {
   const recent = all.filter((c) => Date.parse(c.not_before) >= since);
   const out = [];
   for (const c of recent) {
@@ -90,6 +144,27 @@ export function findings(all, now, days) {
   return out;
 }
 
+/** The issue the workflow opens for a finding (one per key, ever). */
+export function issueFor(f) {
+  const key = f.cert ? f.cert.cert_sha256.slice(0, 16) : `burst-${f.day}`;
+  const names = f.cert?.dns_names ?? [];
+  const issuer = f.cert ? issuerName(f.cert) : null;
+  const notBefore = f.cert?.not_before ?? null;
+  const sha = f.cert?.cert_sha256 ?? null;
+  const body = [
+    "An unexpected certificate appeared in the Certificate Transparency logs.",
+    "",
+    `- Reason: ${f.reason}`,
+    `- Names: ${names.join(", ")}`,
+    `- Issuer: ${issuer ?? "-"}`,
+    `- Valid from: ${notBefore ?? "-"}`,
+    `- SHA-256: ${sha ?? "-"}`,
+    "",
+    `Check it on https://crt.sh/?q=${sha ?? DOMAIN}. If nobody here asked for it, follow docs/33 §14.`,
+  ].join("\n");
+  return { key, title: `[CT] ${f.reason} (${key})`, body, reason: f.reason, names, issuer, not_before: notBefore, cert_sha256: sha };
+}
+
 async function fetchAll() {
   const all = [];
   let after = "";
@@ -112,27 +187,29 @@ async function fetchAll() {
 
 async function main() {
   const args = process.argv.slice(2);
-  const daysArg = args.indexOf("--days");
-  const days = daysArg >= 0 ? Number(args[daysArg + 1]) : 3;
+  const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] ?? "" : undefined);
+  const now = Date.now();
+  const daysArg = value("--days");
+  const lastSuccess = value("--last-success");
+  // --days N: a fixed window (by hand). --last-success: the workflow, which
+  // may pass "" when it could not find the last run.
+  const since =
+    daysArg !== undefined
+      ? now - Number(daysArg) * DAY_MS
+      : lastSuccess !== undefined
+        ? windowStart(now, lastSuccess)
+        : now - MIN_WINDOW_DAYS * DAY_MS;
   const all = await fetchAll();
-  const found = findings(all, Date.now(), days);
+  const found = findingsSince(all, since);
+  const gap = daysArg === undefined && lastSuccess ? gapNotice(now, lastSuccess, since) : null;
+  const issues = [...(gap ? [gap] : []), ...found.map(issueFor)];
   if (args.includes("--json")) {
-    console.log(
-      JSON.stringify(
-        found.map((f) => ({
-          key: f.cert ? f.cert.cert_sha256.slice(0, 16) : `burst-${f.day}`,
-          reason: f.reason,
-          names: f.cert?.dns_names ?? [],
-          issuer: f.cert ? issuerName(f.cert) : null,
-          not_before: f.cert?.not_before ?? null,
-          cert_sha256: f.cert?.cert_sha256 ?? null,
-        })),
-      ),
-    );
+    console.log(JSON.stringify({ since: iso(since), last_success: lastSuccess || null, issues }));
     return;
   }
-  console.log(`${all.length} certificates known for ${DOMAIN}; ${found.length} findings in the last ${days} days`);
-  for (const f of found) console.log(`- ${f.reason}${f.cert ? ` (${f.cert.not_before}, ${f.cert.cert_sha256.slice(0, 16)})` : ""}`);
+  const window = daysArg !== undefined ? `in the last ${daysArg} days` : `since ${iso(since)}`;
+  console.log(`${all.length} certificates known for ${DOMAIN}; ${found.length} findings ${window}`);
+  for (const issue of issues) console.log(`- ${issue.title}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

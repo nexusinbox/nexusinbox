@@ -88,6 +88,8 @@ git ls-files | rg -n "\\.env$|\\.env\\.|\\.pem$|\\.key$"
 
 ## 4. 公開時の方針
 
+- 2026-12-01 UX 追加: Web の導入案内・下書き確認と、Gateway の `request_state.next_action` の配布バージョンを区別する。後者はパソコン側の更新後に有効。既存送信・名簿・再認証・ブロックの境界は緩和しない。
+
 - リポジトリ Visibility を `Public` に変更する前に、上記チェックを完了する
 - 公開直後に issue テンプレ・security policy を確認する
 - 本番環境の機密は引き続き GitHub Secrets / Environment Secrets で管理する

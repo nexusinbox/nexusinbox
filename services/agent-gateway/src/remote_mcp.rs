@@ -886,6 +886,8 @@ async fn request_state_for(
             "evidence": evidence,
             "checked_at": checked_at,
             "history_incomplete": true,
+            "next_action": "inspect_history",
+            "send_permission": "none; request state never authorizes sending",
         })
     };
     if !crate::a2a_rust::is_a2a_content_type(content.get("content_type").and_then(|v| v.as_str())) {
@@ -1039,6 +1041,7 @@ async fn request_state_for(
             "evidence": [id],
             "checked_at": checked_at,
             "history_incomplete": false,
+            "next_action": "inspect_history",
         });
     }
     match out
@@ -1074,6 +1077,8 @@ async fn request_state_for(
             "state": r.state,
             "label": request_state_label(r.state),
             "next": r.next,
+            "next_action": crate::request_state::next_action(r.state, r.next),
+            "suggested_workflow": "For review_reply, create a draft and ask the person to review it on Home. For inspect_history, explain the uncertainty; do not retry an uncertain send. For review_completion, ask the person to review the task before reporting completion. State is not send permission.",
             "request_id": r.request_id,
             "type": r.kind,
             "evidence": r.evidence,

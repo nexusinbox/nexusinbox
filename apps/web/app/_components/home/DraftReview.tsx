@@ -6,9 +6,11 @@
 // from here.
 
 import { useEffect, useState } from "react";
-import { useAgentsQuery, useDeleteAgentDraftMutation, useSendAgentDraftMutation } from "../../../lib/api/hooks";
+import { draftRecipientContact } from "../../../lib/agents/draft-recipient";
+import { defaultApiClient } from "../../../lib/api/client";
+import { useAgentsQuery, useContactsQuery, useDeleteAgentDraftMutation, useSendAgentDraftMutation } from "../../../lib/api/hooks";
 import type { AgentDraft } from "../../../lib/api/types";
-import { formatPartyLabel } from "../../../lib/api/labels";
+import { formatPartyLabel, resolveParticipantLabel } from "../../../lib/api/labels";
 import { draftDeviceWraps, openDraftHere, senderCopyForDraft, type OpenedDraft } from "../../../lib/crypto/review-key";
 import { isSendStop, type SendStop } from "../../../lib/crypto/device-wraps";
 import { useTranslation } from "../../../lib/i18n";
@@ -28,9 +30,42 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
   const [failed, setFailed] = useState<string | null>(null);
   // A send stopped by the recipient's device list (docs/40 §12.5).
   const [sendStop, setSendStop] = useState<SendStop | null>(null);
+  const [sending, setSending] = useState(false);
+  const [revision, setRevision] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [revisionPrompt, setRevisionPrompt] = useState<string | null>(null);
+  const [revisionCopied, setRevisionCopied] = useState(false);
+  const contactsQuery = useContactsQuery();
+  // The agent the recipient's DID belongs to: undefined while looking, null when unknown.
+  const [recipientAid, setRecipientAid] = useState<string | null | undefined>(undefined);
+  // A recipient outside the contacts takes a second step, in place (docs/41 §14.1).
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setRecipientAid(undefined);
+    defaultApiClient
+      .resolveRecipient(draft.recipient_did)
+      .then((served) => {
+        if (!cancelled) setRecipientAid(served.aid ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setRecipientAid(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.recipient_did]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPlain(undefined);
+    setFailed(null);
+    setConfirming(false);
+    setRevisionPrompt(null);
+    setRevisionCopied(false);
+    setEditing(false);
+    setRevision("");
     void openDraftHere(draft).then((opened) => {
       if (!cancelled) setPlain(opened);
     });
@@ -40,9 +75,17 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
   }, [draft]);
 
   const senderName = draft.sender_label ?? t("agentDrafts.unknownParty");
-  const name = draftRecipientName(draft, t);
+  const contact = draftRecipientContact(contactsQuery.data?.contacts, draft.recipient_did, recipientAid);
+  // undefined while looking: no badge yet, and sending still takes the second step.
+  const known = contact === undefined ? undefined : contact !== null;
+  const name = contact
+    ? formatPartyLabel(resolveParticipantLabel(draft.recipient_did, draft.recipient_label, new Map([[draft.recipient_did, contact]])), t)
+    : draftRecipientName(draft, t);
 
   const send = async (acceptRoot?: string) => {
+    if (!plain || sending || deleteDraft.isPending) return;
+    setConfirming(false);
+    setSending(true);
     setFailed(null);
     setSendStop(null);
     try {
@@ -56,6 +99,8 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
         return;
       }
       setFailed(t("agentDrafts.sendFailed"));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -95,14 +140,55 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
           onAccept={(root) => void send(root)}
         />
       ) : null}
-      <div className="home-acts">
-        <button type="button" className="home-btn primary" onClick={() => void send()} disabled={!plain || sendDraft.isPending}>
-          {t("agentDrafts.send")}
-        </button>
-        <button type="button" className="home-btn" onClick={() => void discard()} disabled={deleteDraft.isPending}>
-          {t("agentDrafts.discard")}
-        </button>
+      <div className="draft-to" data-testid="draft-recipient">
+        <span className="draft-to-label">{t("agentExperience.to")}</span>
+        <b>{name}</b>
+        {known === true ? <span className="req-tag done">{t("agentExperience.contactTag")}</span> : null}
+        {known === false ? <span className="req-tag stop">{t("agentExperience.unregisteredTag")}</span> : null}
       </div>
+      {known === false ? <p className="draft-warn">{t("agentExperience.unregisteredNote")}</p> : null}
+      {confirming ? (
+        <div className="draft-confirm" data-testid="draft-confirm">
+          <p>{t(known === false ? "agentExperience.confirmUnregistered" : "agentExperience.confirmTo", { name })}</p>
+          <div className="home-acts">
+            <button type="button" className="home-btn primary" onClick={() => void send()} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending}>
+              {t("agentExperience.confirmSend")}
+            </button>
+            <button type="button" className="home-btn" onClick={() => setConfirming(false)} disabled={sending}>
+              {t("agentExperience.cancelSend")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="home-acts">
+          {/* A contact sends at once; anyone else gets the step above first. */}
+          <button type="button" className="home-btn primary" onClick={() => (known === true ? void send() : setConfirming(true))} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending}>
+            {t("agentExperience.sendReviewed")}
+          </button>
+          <button type="button" className="home-btn" onClick={() => setEditing((v) => !v)} aria-expanded={editing} disabled={!plain || sending || deleteDraft.isPending}>
+            {t("agentExperience.revise")}
+          </button>
+          <button type="button" className="home-btn" onClick={() => void discard()} disabled={deleteDraft.isPending || sending || sendDraft.isPending}>
+            {t("agentDrafts.discard")}
+          </button>
+        </div>
+      )}
+      {editing && plain ? (
+        <div className="agent-experience-card">
+          <label>
+            {t("agentExperience.revisionLabel")}
+            <textarea className="input" value={revision} onChange={(event) => { setRevision(event.target.value); setRevisionPrompt(null); setRevisionCopied(false); }} rows={3} />
+          </label>
+          <p>{t("agentExperience.revisionPrivacy")}</p>
+          <button type="button" className="home-btn" disabled={!revision.trim()} onClick={async () => {
+            const prompt = t("agentExperience.revisionPrompt", { name, recipient: draft.recipient_did, subject: plain.subject, body: plain.body, changes: revision.trim() });
+            setRevisionPrompt(prompt);
+            try { await navigator.clipboard.writeText(prompt); setRevisionCopied(true); }
+            catch { setRevisionCopied(false); /* The exact prompt stays visible and selectable below. */ }
+          }}>{t(revisionCopied ? "agentExperience.copied" : "agentExperience.revisionCopy")}</button>
+          {revisionPrompt ? <p className="agent-experience-prompt" role="status" style={{ whiteSpace: "pre-wrap" }}>{revisionPrompt}</p> : null}
+        </div>
+      ) : null}
       <p className="home-muted" style={{ margin: 0 }}>
         {t("agentDrafts.detailNote")}
       </p>

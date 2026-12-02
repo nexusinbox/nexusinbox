@@ -63,6 +63,14 @@ export type RequestState =
 
 export type Actor = "you" | "them" | "ai" | "none";
 
+/** Navigation advice only: it never authorizes a send or retries a claim. */
+export function requestNextAction(state: RequestState, next: Actor): "review_reply" | "review_completion" | "inspect_history" | "wait" | "none" {
+  if (state === "waiting_for_you") return "review_reply";
+  if (state === "accepted" && next === "you") return "review_completion";
+  if (["conflict", "missing_original", "ai_unknown"].includes(state)) return "inspect_history";
+  return isFinished(state) ? "none" : "wait";
+}
+
 export type RequestSummary = {
   /** The protocol id of the message that opened it (or the missing one replies point to). */
   request_id: string;

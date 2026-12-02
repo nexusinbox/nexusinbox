@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "./_components/AppShell";
+import { AiQuickStart } from "./_components/AiQuickStart";
 import { InboxAgentBar } from "./_components/InboxAgentBar";
 import { DeviceUpkeep } from "./_components/home/DeviceUpkeep";
 import { HomeActivity } from "./_components/home/HomeActivity";
@@ -82,6 +83,10 @@ export default function HomePage() {
           <>
             <HomeAttention attention={shown} agents={agents} />
             <HomeActivity agents={agents} only={picked} />
+            <details className="agent-experience-card">
+              <summary>{t("agentExperience.askAi")}</summary>
+              <AiQuickStart embedded />
+            </details>
             {agents.length > 0 ? <HomeStatus agents={shownAgents} /> : null}
           </>
         )}

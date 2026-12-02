@@ -22,6 +22,7 @@ import {
   useApplyAutoReplyPreset,
 } from "../_components/AgentSetup";
 import { AppShell } from "../_components/AppShell";
+import { AiQuickStart } from "../_components/AiQuickStart";
 import { useNow } from "../_components/AgentStatusCard";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { cloudAccessStatus, computerStatus } from "../../lib/agents/agent-status";
@@ -869,6 +870,7 @@ function DoneStep({
           </CheckRow>
         ) : null}
       </ul>
+      {aiName ? <AiQuickStart test /> : null}
       {full && inviting ? <DoneInvite agent={full} onLater={() => setInviting(false)} /> : null}
       <Actions>
         {!inviting ? (

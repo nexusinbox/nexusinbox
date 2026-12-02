@@ -1,0 +1,15 @@
+[
+  { "state": "waiting_for_you", "next": "you", "action": "review_reply" },
+  { "state": "accepted", "next": "you", "action": "review_completion" },
+  { "state": "accepted", "next": "them", "action": "wait" },
+  { "state": "ai_unknown", "next": "you", "action": "inspect_history" },
+  { "state": "missing_original", "next": "you", "action": "inspect_history" },
+  { "state": "conflict", "next": "you", "action": "inspect_history" },
+  { "state": "ai_started", "next": "ai", "action": "wait" },
+  { "state": "waiting_for_them", "next": "them", "action": "wait" },
+  { "state": "ai_replied", "next": "none", "action": "wait" },
+  { "state": "agreed", "next": "none", "action": "none" },
+  { "state": "completed", "next": "none", "action": "none" },
+  { "state": "declined", "next": "none", "action": "none" },
+  { "state": "expired", "next": "none", "action": "none" }
+]

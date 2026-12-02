@@ -126,6 +126,9 @@ export function BlockSenderPanel({
         >
           {t("inbox.blockPanelDesc")}
         </p>
+        <p className="item-sub" style={{ marginTop: 8 }}>
+          {t("agentExperience.blockBoundary")}
+        </p>
       </div>
       {(
         [

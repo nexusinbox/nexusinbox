@@ -13,6 +13,34 @@ use std::collections::{HashMap, HashSet};
 /// How long after an executor took a message "the AI started" stays shown.
 pub const AI_STARTED_WINDOW_SECS: i64 = 180;
 
+/// Navigation advice only; it grants no send permission or claim retry.
+pub fn next_action(state: &str, next: &str) -> &'static str {
+    match (state, next) {
+        ("waiting_for_you", _) => "review_reply",
+        ("accepted", "you") => "review_completion",
+        ("conflict" | "missing_original" | "ai_unknown", _) => "inspect_history",
+        ("agreed" | "completed" | "declined" | "expired", _) => "none",
+        _ => "wait",
+    }
+}
+
+#[cfg(test)]
+mod next_action_tests {
+    #[test]
+    fn actions_match_the_web_and_never_authorize_sending() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/vectors/request_next_action.json"
+        ))
+        .unwrap();
+        for c in cases.as_array().unwrap() {
+            assert_eq!(
+                super::next_action(c["state"].as_str().unwrap(), c["next"].as_str().unwrap()),
+                c["action"].as_str().unwrap()
+            );
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct RequestMessage {
     pub id: String,
