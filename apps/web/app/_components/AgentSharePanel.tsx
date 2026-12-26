@@ -3,6 +3,8 @@
 // 紹介する (docs/36 ①): turn the agent's public intro page on or off, and
 // while it is on, hand out the link with a one-line introduction.
 
+import { ContactCard } from "./ContactCard";
+import { avatarColorIndex } from "../../lib/inbox/conversations";
 import { useEffect, useState } from "react";
 import { shareLink, shareText } from "../../lib/agents/share";
 import { useAuthSessionQuery, useUpdateAgentMutation } from "../../lib/api/hooks";
@@ -10,7 +12,7 @@ import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 
 export function AgentSharePanel({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const updateAgent = useUpdateAgentMutation();
   const session = useAuthSessionQuery();
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -71,6 +73,8 @@ export function AgentSharePanel({ agent }: { agent: Agent }) {
       </button>
       <p className="sh-desc">{t("share.switchDesc")}</p>
 
+      <p className="sh-desc">{locale === "ja" ? "名刺のプレビュー · プロフィールの「ひと言」に相談できる内容を書いてみましょう。" : "Card preview · Edit your bio to tell people what to contact you about."}</p>
+      <ContactCard preview label={agent.label} owner={session.data?.user?.display_name} bio={agent.bio} color={avatarColorIndex(agent.did)} />
       {on && text ? (
         <>
           <label className="sh-field">
@@ -85,6 +89,9 @@ export function AgentSharePanel({ agent }: { agent: Agent }) {
             />
           </label>
           <div className="dm-btns">
+            <a className="dm-btn" href={link} target="_blank" rel="noopener noreferrer">
+              {locale === "ja" ? "公開名刺を見る" : "View live card"}
+            </a>
             <button type="button" className="dm-btn accent" onClick={() => void share()}>
               {t("share.share")}
             </button>

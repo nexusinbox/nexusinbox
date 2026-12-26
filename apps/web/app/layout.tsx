@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { QueryProvider } from "./_providers/QueryProvider";
 import { I18nProvider } from "../lib/i18n";
@@ -70,13 +69,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <I18nProvider>
           <QueryProvider>{children}</QueryProvider>
         </I18nProvider>
-        {/* Vercel Web Analytics — privacy-first (no cookies, no
-            consent banner needed). On Vercel-hosted production the
-            script + beacon are proxied same-origin via
-            `/_vercel/insights/*`, so our strict-dynamic CSP doesn't
-            need new entries. `mode="auto"` is the default: dev
-            builds simply no-op, production sends pageviews. */}
-        <Analytics />
       </body>
     </html>
   );

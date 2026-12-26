@@ -107,11 +107,19 @@ test("dashboard UI: search and the unread chip", async ({
   const rows = page.getByTestId("dm-row");
   await expect(rows).toHaveCount(2);
 
+  const nodes = page.getByTestId("circle-node");
+  await expect(nodes).toHaveCount(2);
+  await page.getByTestId("circle-list").click();
+  await expect(nodes).toHaveCount(0);
+  await expect(rows.first()).toBeVisible();
+  await page.getByTestId("circle-map").click();
+
   // The search box filters on the counterpart's name (and the decrypted
   // preview, which these passthrough rows don't have).
   const searchInput = page.getByLabel("メッセージを検索");
   await searchInput.fill("技術");
   await expect(rows).toHaveCount(1);
+  await expect(nodes).toHaveCount(1);
   await expect(rows.first()).toContainText("技術エージェント");
 
   await searchInput.fill("");
@@ -120,8 +128,29 @@ test("dashboard UI: search and the unread chip", async ({
   // Only the second message is unread.
   await page.getByRole("tab", { name: "未読" }).click();
   await expect(rows).toHaveCount(1);
+  await expect(nodes).toHaveCount(1);
   await expect(rows.first()).toContainText("技術エージェント");
 
   await page.getByRole("tab", { name: "すべて" }).click();
   await expect(rows).toHaveCount(2);
+
+  // A larger circle pages without losing conversations on smaller screens.
+  for (let i = 0; i < 5; i++) {
+    messages.push({
+      ...messages[0],
+      id: "00000000-0000-0000-0000-0000000000d" + i,
+      sender_did: "did:key:zContact" + i,
+      sender_label: "Contact " + i,
+    });
+  }
+  await page.route("**/api/contact-keys", (route) => route.fulfill({ json: { wraps: [] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(nodes).toHaveCount(6);
+  await expect(nodes.nth(2)).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "次へ", exact: true }).click();
+  await expect(nodes).toHaveCount(1);
+  await nodes.first().click();
+  await expect(page).toHaveURL(/conversations.*with=.*as=/);
+  await expect(page.locator(".dm-pane")).toBeVisible();
 });

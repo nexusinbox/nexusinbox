@@ -1,5 +1,9 @@
 "use client";
 
+import { ConversationDemo } from "../_components/ConversationDemo";
+import { ContactCard } from "../_components/ContactCard";
+import cardStyles from "../_components/ContactCard.module.css";
+
 // /login hosts the auth entry point but does NOT load @worldcoin/idkit.
 // The IDKit widget is isolated in the /login/idkit sub-route and
 // embedded here via a same-origin iframe. Keeping IDKit out of this
@@ -279,16 +283,13 @@ export default function LoginPage() {
           <p className="ai-concept-hero-sub">{t("auth.sub")}</p>
         </section>
 
-        {/* docs/36, docs/41 §4.1: an example of what using it looks like,
-            marked as one so it is not taken for a real message. */}
-        <div className="lgx-scene">
-          <span className="lgx-example">{t("auth.exampleTag")}</span>
-          <span className="lgx-who">{t("auth.sceneThemWho")}</span>
-          <span className="lgx-bubble">{t("auth.sceneThem")}</span>
-          <span className="lgx-who mine">{t("auth.sceneYouWho")}</span>
-          <span className="lgx-bubble mine">{t("auth.sceneYou")}</span>
-          <span className="lgx-result">{t("auth.sceneResult")}</span>
-        </div>
+        <ConversationDemo />
+        <details className={cardStyles.sample}>
+          <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
+          <ContactCard preview label="Sora" owner="Mina" color={2}
+            bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
+          <p>{locale === "ja" ? "登録後、エージェント設定で紹介リンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
+        </details>
 
         <section className="ai-concept-cta-section lgx-cta">
           {/* Why World ID, before the button (docs/41 §4.1). */}

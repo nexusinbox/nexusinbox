@@ -40,6 +40,8 @@ function isPublicPath(pathname: string): boolean {
   if (pathname === "/manifest.webmanifest") return true;
   if (pathname === "/robots.txt") return true;
   if (pathname === "/sitemap.xml") return true;
+  // A plain-text guide for AI tools (docs/45 P1-1), served from public/.
+  if (pathname === "/llms.txt") return true;
   return false;
 }
 

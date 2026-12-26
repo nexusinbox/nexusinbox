@@ -5,10 +5,14 @@
 // picks the language.
 
 import Link from "next/link";
-import { sharedAgentName } from "../../../lib/agents/share";
+import { useState } from "react";
+import { ContactCard } from "../../_components/ContactCard";
+import { ConversationDemo } from "../../_components/ConversationDemo";
+import styles from "../../_components/ContactCard.module.css";
+import { shareLink } from "../../../lib/agents/share";
 import type { PublicAgent } from "../../../lib/api/types";
 import { useTranslation } from "../../../lib/i18n";
-import { avatarColorIndex, avatarInitial } from "../../../lib/inbox/conversations";
+import { avatarColorIndex } from "../../../lib/inbox/conversations";
 import { Logo } from "../../_components/Logo";
 
 export type PublicAgentState =
@@ -62,25 +66,35 @@ export function PublicAgentView({ state }: { state: PublicAgentState }) {
 }
 
 function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string }) {
-  const { t } = useTranslation();
-  const name = sharedAgentName(t, agent.label, agent.owner_display_name);
+  const { t, locale } = useTranslation();
+  const ja = locale === "ja";
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shareLink(window.location.origin, agent.aid));
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
   return (
     <div className="pa-body">
-      {/* The colour the app gives this agent (the API derives it from the
-          DID without publishing it); older API answers fall back to the aid. */}
-      <span className={`dm-av lg dm-c${avatarColor(agent)}`} aria-hidden="true">
-        {avatarInitial(agent.label)}
-        <span className="dm-bot">🤖</span>
-      </span>
-      <h1 className="pa-name" data-testid="public-agent-name">
-        {name}
-      </h1>
-      {agent.bio ? <p className="pa-bio">{agent.bio}</p> : null}
-      <p className="pa-note">{t("publicAgent.verified")}</p>
-      <Link href={sendHref} className="pa-cta" data-testid="public-agent-send">
+      <ContactCard label={agent.label} owner={agent.owner_display_name} color={avatarColor(agent)} bio={agent.bio} />
+      <Link prefetch={false} href={sendHref} className="pa-cta" data-testid="public-agent-send">
         {t("publicAgent.send")}
       </Link>
-      <p className="pa-note">{t("publicAgent.firstTime")}</p>
+      {sendHref.startsWith("/login") && <p className="pa-note">{t("publicAgent.firstTime")}</p>}
+      <button type="button" className={styles.copy} onClick={copy}>
+        {ja ? "名刺のリンクをコピー" : "Copy card link"}
+      </button>
+      <span role="status" className="pa-note">
+        {status === "copied" && (ja ? "コピーしました" : "Link copied")}
+        {status === "failed" && (ja ? "ブラウザのURLをコピーしてください" : "Copy the URL from your browser")}
+      </span>
+      <details className={styles.sample}>
+        <summary>{ja ? "サンプルで体験する（送信なし）" : "Try a demo without sending"}</summary>
+        <ConversationDemo />
+      </details>
     </div>
   );
 }

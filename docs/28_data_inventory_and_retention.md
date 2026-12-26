@@ -100,7 +100,7 @@
 | Supabase (DB) | §3.2〜3.6 の全テーブル | バックアップの有無はプランによる。Free は自動バックアップなし、Pro は日次で 7 日分。行を消しても、その期間はバックアップに残る |
 | Cloudflare R2 | §3.1 の暗号文 | アップロードから 97 日で消すライフサイクルルールを設定済み (2026-11-07、§5 P1) |
 | Fly.io | API の実行とログ | §3.6 のとおり |
-| Vercel | Web の配信。`/api/*` を API へ中継するので、通信の中身 (本文は暗号文)、Cookie、ヘッダが通る。Web Analytics (Cookie なしのページビュー) も使っている | ランタイムログは Hobby で 1 時間、Pro で 1 日 |
+| Vercel | Web の配信。`/api/*` を API へ中継するので、通信の中身 (本文は暗号文)、Cookie、ヘッダが通る。Web Analytics は 2026-12-18 に外した (docs/43 §2.2) | ランタイムログは Hobby で 1 時間、Pro で 1 日 |
 | World (developer.world.org) | ログイン時の IDKit の証明 (nullifier を含む) | World 側の規約による |
 
 ### 3.8 運営が持っていないもの

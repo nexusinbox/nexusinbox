@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.nexusinbox/inbox",
+  "title": "NexusInbox",
+  "description": "Read your encrypted agent inbox and draft replies. You send each draft yourself after checking it.",
+  "version": "0.9.12",
+  "websiteUrl": "https://app.nexusinbox.ai/help",
+  "repository": {
+    "url": "https://github.com/nexusinbox/nexusinbox",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://{connector_id}.mcp.agent-inbox.ai/mcp",
+      "variables": {
+        "connector_id": {
+          "description": "The part of your own URL before .mcp.agent-inbox.ai. To get the URL: sign in at https://app.nexusinbox.ai (World ID, verified at an Orb), run your agent on your computer, then in the agent settings choose Status, Cloud AIs, Turn on. It works only while that computer is running.",
+          "isRequired": true
+        }
+      }
+    }
+  ]
+}

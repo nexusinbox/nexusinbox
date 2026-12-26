@@ -46,6 +46,10 @@
 
 | 41 | [AI に任せ、必要なときに確認する体験の詳細設計](./41_agent_first_ux_design.md) | Proposed。AI 接続と初回成功体験、判断待ち中心のホーム、会話の状態、稼働確認、ブロックの範囲、実装順と受け入れ条件 |
 | 42 | [段階 D: 問い合わせと評価から直す](./42_feedback_driven_improvement.md) | Accepted。テスターは集めず、問い合わせ・issue・脆弱性の報告から直す。安全を最優先、利用者ごとの計測はしない |
+| 43 | [Vercel から Cloudflare Workers への Web 移行設計](./43_cloudflare_web_migration_design.md) | Proposed（着手は有料化などのきっかけ待ち）。Web のみ移行、OpenNext の互換検証、認証・CSP・IP 署名の維持、WebSocket は API 直結で対象外、Analytics 削除済み、受け入れ条件と切り戻し |
+| 44 | [Living Network の公開記録](./44_living_network.md) | B案の採用理由、連絡先と会話一覧の動作、本番確認と残課題 |
+| 45 | [利用者拡大のロードマップ](./45_growth_roadmap.md) | **P0 完了・本番公開済み**。P1 は検索・MCP 掲載と PlayRoom 連携、P2 は連絡先ごとの権限設定 |
+| 46 | [MCP Registry への掲載と、開発者向けヘルプの文面（案）](./46_mcp_listing_and_help_copy.md) | 送信確認・ハッシュ・上限の説明と実装のずれ、直す文面、Registry の掲載条件と `server.json` の案 |
 
 ## 前提ドキュメント
 - サービス仕様書 v1.1（本プロジェクトの出発点）

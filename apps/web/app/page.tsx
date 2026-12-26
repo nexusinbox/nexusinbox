@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ContactCircle } from "./_components/LivingCircle";
 import { AppShell } from "./_components/AppShell";
 import { AiQuickStart } from "./_components/AiQuickStart";
 import { InboxAgentBar } from "./_components/InboxAgentBar";
@@ -81,8 +82,20 @@ export default function HomePage() {
           </section>
         ) : (
           <>
-            <HomeAttention attention={shown} agents={agents} />
-            <HomeActivity agents={agents} only={picked} />
+            <div className="circle-dashboard">
+              <div className="circle-judgment">
+                <HomeAttention attention={shown} agents={agents} />
+              </div>
+              {shownAgents.length > 0 ? (
+                <ContactCircle
+                  as={shownAgents.length === 1 ? shownAgents[0].did : undefined}
+                  label={shownAgents.length === 1 ? shownAgents[0].label : undefined}
+                />
+              ) : null}
+              <div className="circle-activity">
+                <HomeActivity agents={agents} only={picked} />
+              </div>
+            </div>
             <details className="agent-experience-card">
               <summary>{t("agentExperience.askAi")}</summary>
               <AiQuickStart embedded />
