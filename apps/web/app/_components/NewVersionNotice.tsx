@@ -72,6 +72,7 @@ export function NewVersionNotice() {
       <button
         type="button"
         className="btn"
+        style={{ color: "inherit", background: "transparent" }}
         onClick={() => window.location.reload()}
         data-testid="new-version-reload"
       >

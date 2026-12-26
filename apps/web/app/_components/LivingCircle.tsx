@@ -97,12 +97,12 @@ export function LivingCircle({
               cx={(i * 179) % 600}
               cy={(i * i * 79) % 439}
               r={(i % 3) * 0.42 + 0.45}
-              fill="#a4e9ed"
+              fill="var(--sky-accent)"
               opacity={0.14 + (i % 5) * 0.08}
             />
           ))}
           {[69, 131, 191, 248].map((r) => (
-            <circle key={r} cx="300" cy="220" r={r} stroke="#abf4fc19" fill="none" />
+            <circle key={r} cx="300" cy="220" r={r} stroke="var(--sky-accent)" strokeOpacity={0.1} fill="none" />
           ))}
           {current.map((p, i) => {
             const [x, y] = slots[coords[i]];
@@ -112,7 +112,8 @@ export function LivingCircle({
                 className={active === p.key ? "circle-path-active" : ""}
                 d={`M300 220 Q${x * 3 + 184} ${y * 2.2 + 72} ${x * 6} ${y * 4.4}`}
                 fill="none"
-                stroke={p.unread ? "#ffbd86" : "#83d4c68c"}
+                stroke={p.unread ? "var(--sky-unread)" : "var(--sky-accent)"}
+                strokeOpacity={p.unread ? 1 : 0.55}
               />
             );
           })}
