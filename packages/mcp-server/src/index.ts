@@ -39,6 +39,7 @@ export function createScaffoldRuntime(): NexusInboxMcpRuntime {
     listInbox: notConfigured,
     readMessage: notConfigured,
     resolveRecipient: notConfigured,
+    createDraft: notConfigured,
     sendTextMessage: notConfigured,
     replyToMessage: notConfigured,
   };

@@ -21,7 +21,8 @@
 // then opens the reply with B's X25519 key and checks no second reply follows.
 //
 // Local only. Prerequisites:
-//   - Postgres from `docker-compose up -d postgres` (container nexusinbox-postgres)
+//   - Postgres from `docker-compose up -d postgres` (container nexusinbox-postgres;
+//     PG_CONTAINER names another)
 //   - an API on localhost started with
 //       AGENT_INBOX_ALLOW_DEV_BEARER=true
 //       AGENT_INBOX_CORS_ORIGINS=http://localhost:3100   (the Origin this script sends)
@@ -216,7 +217,7 @@ async function main() {
 
   step("seed a human user (local DB)");
   execFileSync("docker", [
-    "exec", "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c",
+    "exec", process.env.PG_CONTAINER ?? "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c",
     `INSERT INTO users (id, world_id_hash, nullifier_hash, verification_level) VALUES ('${userId}', 'e2e-${userId}', 'e2e-${userId}', 'orb')`,
   ]);
 

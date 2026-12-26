@@ -561,3 +561,268 @@ async fn expired_drafts_cannot_be_sent_and_are_cleaned_up() {
     .await;
     assert_eq!(summary.agent_drafts, 1);
 }
+
+// ---------------------------------------------------------------------------
+// Draft-only sending (docs/47): an agent's AI tools may only write drafts.
+// ---------------------------------------------------------------------------
+
+/// A signed `POST /messages` body from `sender`, in `thread` when given.
+async fn message_body(
+    app: &axum::Router,
+    sender: &UserAgent,
+    recipient_did: &str,
+    thread: Option<Uuid>,
+) -> Value {
+    let mut metadata = json!({
+        "subject_encrypted": URL_SAFE_NO_PAD.encode(b"subject-ct"),
+        "content_type": "text/plain",
+    });
+    if let Some(thread) = thread {
+        metadata["thread_id"] = json!(thread);
+    }
+    let mut body = json!({
+        "sender_did": sender.did,
+        "recipient_did": recipient_did,
+        "envelope": {
+            "encrypted_content": URL_SAFE_NO_PAD.encode(b"body-ct"),
+            "encrypted_key": wrapped_key(1),
+            "nonce": URL_SAFE_NO_PAD.encode(Uuid::new_v4().as_bytes().repeat(2)),
+            "metadata": metadata,
+        }
+    });
+    common::sign_body_v2(app, &sender.auth, &sender.signing_key, &mut body).await;
+    body
+}
+
+/// A message from `from_did` in `me`'s inbox, marked for an automatic reply
+/// (or not) and claimed `claimed_secs_ago` (or not).
+async fn seed_incoming(
+    pool: &PgPool,
+    me: &UserAgent,
+    from_did: &str,
+    decision: Option<&str>,
+    claimed_secs_ago: Option<f64>,
+) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO message_index (id, owner_user_id, sender_did, recipient_did, thread_id, \
+           subject_encrypted, storage_ref, status, priority, folder, \
+           auto_reply_decision, auto_reply_claimed_at) \
+         VALUES ($1, $2, $3, $4, $1, 'x', 'x', 'unread', 'normal', 'inbox', $5, \
+           NOW() - make_interval(secs => $6))",
+    )
+    .bind(id)
+    .bind(me.user_id)
+    .bind(from_did)
+    .bind(&me.did)
+    .bind(decision)
+    .bind(claimed_secs_ago)
+    .execute(pool)
+    .await
+    .expect("seed incoming message");
+    id
+}
+
+async fn set_agent_flags(pool: &PgPool, me: &UserAgent, draft_only: bool, auto_reply: bool) {
+    sqlx::query("UPDATE agents SET ai_draft_only = $1, auto_reply = $2 WHERE user_id = $3")
+        .bind(draft_only)
+        .bind(auto_reply)
+        .bind(me.user_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[serial]
+async fn draft_only_refuses_the_ai_and_lets_the_person_send() {
+    let (app, pool) = setup!();
+    let me = seed_user_with_agent(&pool, "0xdo-owner", "secretary", 0x61).await;
+    let friend = seed_user_with_agent(&pool, "0xdo-friend", "friend", 0x62).await;
+    let token = seed_agent_token(&pool, &me).await;
+
+    // Agents start with it on, and the web is told.
+    let (_, agents) = call(&app, "GET", "/agents", &me.auth, None).await;
+    assert_eq!(agents["agents"][0]["ai_draft_only"], true, "{agents}");
+
+    let message = message_body(&app, &me, &friend.did, None).await;
+    for _ in 0..3 {
+        let (status, out) = call(&app, "POST", "/messages", &token, Some(message.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{out}");
+        assert_eq!(out["error"], "draft_only");
+    }
+    let delivered: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM message_index")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(delivered, 0);
+
+    // The tool still reads, and writes a draft the person approves.
+    let (status, _) = call(&app, "GET", "/messages", &token, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let draft = draft_body(&app, &me, &friend.did).await;
+    let (status, created) = call(&app, "POST", "/agent-drafts", &token, Some(draft)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let send = format!("/agent-drafts/{}/send", created["id"].as_str().unwrap());
+    let (status, _) = call(&app, "POST", &send, &token, None).await;
+    assert_ne!(status, StatusCode::ACCEPTED, "an AI cannot approve");
+    let (status, out) = call(&app, "POST", &send, &me.auth, None).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+    // The person's own send is not affected.
+    let own = message_body(&app, &me, &friend.did, None).await;
+    let (status, out) = call(&app, "POST", "/messages", &me.auth, Some(own)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let refused = audit_events(&pool, me.user_id)
+        .await
+        .into_iter()
+        .filter(|e| e == "agent_send_refused")
+        .count();
+    assert!(
+        (1..=2).contains(&refused),
+        "retries share a line: {refused}"
+    );
+
+    set_agent_flags(&pool, &me, false, false).await;
+    let (status, out) = call(&app, "POST", "/messages", &token, Some(message)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "off: as before, {out}");
+}
+
+#[tokio::test]
+#[serial]
+async fn only_a_recent_sign_in_lets_ai_tools_send_again() {
+    let (app, pool) = setup!();
+    let me = seed_user_with_agent(&pool, "0xdo-set", "secretary", 0x63).await;
+    let other = seed_user_with_agent(&pool, "0xdo-other", "other", 0x64).await;
+    let token = seed_agent_token(&pool, &me).await;
+    let agent_id: Uuid = sqlx::query_scalar("SELECT id FROM agents WHERE user_id = $1")
+        .bind(me.user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/agents/{agent_id}");
+    let set = |on: bool| Some(json!({ "ai_draft_only": on }));
+
+    // Neither the AI's token nor another person can change it.
+    let (status, _) = call(&app, "PATCH", &uri, &token, set(false)).await;
+    assert!(status.is_client_error(), "{status}");
+    let (status, _) = call(&app, "PATCH", &uri, &other.auth, set(false)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, out) = call(&app, "PATCH", &uri, &me.auth, set(false)).await;
+    assert_eq!(status, StatusCode::OK, "just signed in: {out}");
+    assert_eq!(out["ai_draft_only"], false);
+    let (_, out) = call(&app, "PATCH", &uri, &me.auth, Some(json!({ "bio": "hi" }))).await;
+    assert_eq!(out["ai_draft_only"], false, "another edit leaves it alone");
+
+    sqlx::query("UPDATE sessions SET issued_at = NOW() - INTERVAL '20 minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, out) = call(&app, "PATCH", &uri, &me.auth, set(true)).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the safe direction asks nothing: {out}"
+    );
+    let (status, out) = call(&app, "PATCH", &uri, &me.auth, set(false)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(out["error"], "reauthentication_required");
+    let on: bool = sqlx::query_scalar("SELECT ai_draft_only FROM agents WHERE id = $1")
+        .bind(agent_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(on);
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let events = audit_events(&pool, me.user_id).await;
+    let count = |name: &str| events.iter().filter(|e| *e == name).count();
+    assert_eq!(count("ai_draft_only_disabled"), 1, "{events:?}");
+    assert_eq!(count("ai_draft_only_enabled"), 1, "{events:?}");
+}
+
+#[tokio::test]
+#[serial]
+async fn draft_only_lets_one_automatic_reply_through_per_claim() {
+    let (app, pool) = setup!();
+    let me = seed_user_with_agent(&pool, "0xdo-auto", "secretary", 0x65).await;
+    let friend = seed_user_with_agent(&pool, "0xdo-asker", "friend", 0x66).await;
+    let stranger = seed_user_with_agent(&pool, "0xdo-third", "third", 0x67).await;
+    let token = seed_agent_token(&pool, &me).await;
+    set_agent_flags(&pool, &me, true, true).await;
+    let accept = Some("auto_accept");
+    let row = seed_incoming(&pool, &me, &friend.did, accept, None).await;
+    let claim = format!("/messages/{row}/auto-reply-claim");
+    let reply = message_body(&app, &me, &friend.did, Some(row)).await;
+    let post = |body: Value| call(&app, "POST", "/messages", &token, Some(body));
+
+    assert_eq!(
+        post(reply.clone()).await.0,
+        StatusCode::FORBIDDEN,
+        "no claim yet"
+    );
+    let (status, _) = call(&app, "POST", &claim, &token, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Holding the claim, still only to that sender and in that thread.
+    let elsewhere = message_body(&app, &me, &stranger.did, Some(row)).await;
+    assert_eq!(post(elsewhere).await.1["error"], "draft_only");
+    let fresh = message_body(&app, &me, &friend.did, None).await;
+    assert_eq!(post(fresh).await.1["error"], "draft_only");
+    let other_thread = message_body(&app, &me, &friend.did, Some(Uuid::new_v4())).await;
+    assert_eq!(post(other_thread).await.1["error"], "draft_only");
+
+    // A send that failed gives the claim back; the executor retries.
+    let mut broken = reply.clone();
+    broken["envelope"]["encrypted_content"] = json!(URL_SAFE_NO_PAD.encode(b"swapped"));
+    let (status, out) = post(broken).await;
+    assert!(
+        status.is_client_error() && out["error"] != "draft_only",
+        "{out}"
+    );
+
+    // Two at once: exactly one goes out.
+    let second = message_body(&app, &me, &friend.did, Some(row)).await;
+    let (a, b) = tokio::join!(post(reply.clone()), post(second));
+    let mut statuses = [a.0, b.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::ACCEPTED, StatusCode::FORBIDDEN]);
+
+    // The used claim can be neither given back nor taken again.
+    for method in ["DELETE", "POST"] {
+        let (status, _) = call(&app, method, &claim, &token, None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method}");
+    }
+    let again = message_body(&app, &me, &friend.did, Some(row)).await;
+    assert_eq!(post(again).await.1["error"], "draft_only");
+}
+
+#[tokio::test]
+#[serial]
+async fn draft_only_refuses_claims_that_are_no_automatic_reply() {
+    let (app, pool) = setup!();
+    let me = seed_user_with_agent(&pool, "0xdo-edge", "secretary", 0x68).await;
+    let friend = seed_user_with_agent(&pool, "0xdo-edge2", "friend", 0x69).await;
+    let token = seed_agent_token(&pool, &me).await;
+
+    // (auto-reply on, the server's decision, seconds since the claim, allowed)
+    for (auto_reply, decision, secs, allowed) in [
+        (false, Some("auto_accept"), 5.0, false),
+        (true, None, 5.0, false),
+        (true, Some("auto_accept"), 10.0 * 60.0, false),
+        (true, Some("auto_decline"), 5.0, true),
+    ] {
+        set_agent_flags(&pool, &me, true, auto_reply).await;
+        let row = seed_incoming(&pool, &me, &friend.did, decision, Some(secs)).await;
+        let body = message_body(&app, &me, &friend.did, Some(row)).await;
+        let (status, out) = call(&app, "POST", "/messages", &token, Some(body)).await;
+        let want = if allowed {
+            StatusCode::ACCEPTED
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(status, want, "{auto_reply} {decision:?} {secs}: {out}");
+    }
+}

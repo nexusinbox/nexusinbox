@@ -25,6 +25,7 @@ import {
   useContactsQuery,
   useOAuthGrantsQuery,
   useSetCloudAccessMutation,
+  useUpdateAgentMutation,
 } from "../../lib/api/hooks";
 import type { CloudAccessStatus } from "../../lib/agents/agent-status";
 import type { Agent, AgentCredential, AgentDevice } from "../../lib/api/types";
@@ -301,6 +302,13 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
         <CloudAccess status={cloud} agentId={agent.id} devices={agent.devices ?? []} />
       </Row>
 
+      {agent.ai_draft_only !== undefined &&
+      (agent.devices ?? []).some((d) => d.kind === "computer") ? (
+        <Row label={t("aiSend.label")}>
+          <AiSend agent={agent} />
+        </Row>
+      ) : null}
+
       <Row label={t("agentStatus.recent")}>
         {replies.length === 0 ? (
           <span className="item-sub" data-testid="agent-status-recent-empty">
@@ -332,6 +340,135 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
 }
 
 const LIST: React.CSSProperties = { margin: "8px 0 0", paddingLeft: 20, fontSize: "var(--fs-sm)" };
+
+/** Whether AI tools on the computer may send, or only write drafts (docs/47). */
+function AiSend({ agent }: { agent: Agent }) {
+  const { t } = useTranslation();
+  const updateAgent = useUpdateAgentMutation();
+  const [confirming, setConfirming] = useState(false);
+  const [reauth, setReauth] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setConfirming(false);
+    setReauth(false);
+    setFailed(false);
+  }, [agent.id]);
+
+  const apply = async (draftOnly: boolean) => {
+    setReauth(false);
+    setFailed(false);
+    try {
+      await updateAgent.mutateAsync({ id: agent.id, body: { ai_draft_only: draftOnly } });
+      setConfirming(false);
+    } catch (e) {
+      if (needsReauth(e)) setReauth(true);
+      else setFailed(true);
+    }
+  };
+  const busy = updateAgent.isPending;
+  const error = reauth ? (
+    <ReauthNotice reason="aiSend" />
+  ) : failed ? (
+    <ErrorLine>{t("aiSend.failed")}</ErrorLine>
+  ) : null;
+
+  if (!agent.ai_draft_only) {
+    return (
+      <div data-testid="ai-send-direct">
+        <span style={STRONG}>{t("aiSend.direct")}</span>
+        <p
+          style={{
+            margin: "6px 0 0",
+            padding: "8px 12px",
+            borderRadius: 10,
+            background: "var(--warn-soft)",
+            fontSize: "var(--fs-sm)",
+          }}
+        >
+          {t("aiSend.directSub")}
+        </p>
+        {error}
+        <button
+          className="btn primary"
+          type="button"
+          style={{ marginTop: 8 }}
+          disabled={busy}
+          onClick={() => void apply(true)}
+          data-testid="ai-send-draft-only"
+        >
+          {t("aiSend.turnOn")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="ai-send-draft">
+      <span style={{ ...STRONG, color: "var(--ok)" }}>{t("aiSend.draft")}</span>
+      <p className="item-sub" style={{ margin: "2px 0 0" }}>
+        {t("aiSend.draftSub")}
+      </p>
+      {agent.auto_reply ? (
+        <p className="item-sub" style={{ margin: "2px 0 0" }}>
+          {t("aiSend.autoReplyNote")}
+        </p>
+      ) : null}
+      {!confirming ? (
+        <button
+          className="btn"
+          type="button"
+          style={{ marginTop: 8 }}
+          onClick={() => setConfirming(true)}
+          data-testid="ai-send-change"
+        >
+          {t("agentStatus.change")}
+        </button>
+      ) : (
+        <div
+          style={{
+            marginTop: 8,
+            padding: "12px 14px",
+            border: "1px solid var(--line)",
+            borderRadius: 10,
+            background: "var(--surface-alt)",
+          }}
+        >
+          <p style={{ ...STRONG, margin: 0 }}>{t("aiSend.confirmTitle")}</p>
+          <ul style={LIST}>
+            <li>{t("aiSend.confirmSend")}</li>
+            <li>{t("aiSend.confirmTrick")}</li>
+            <li>{t("aiSend.confirmReauth")}</li>
+          </ul>
+          {error}
+          <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <button
+              className="btn primary"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setReauth(false);
+                setFailed(false);
+              }}
+            >
+              {t("aiSend.keep")}
+            </button>
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => void apply(false)}
+              data-testid="ai-send-direct-yes"
+            >
+              {t("aiSend.turnOff")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The cloud-AI row (docs/33 §12): off, on, and the URL to give an AI app. */
 function CloudAccess({

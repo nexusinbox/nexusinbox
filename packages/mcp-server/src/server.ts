@@ -63,7 +63,7 @@ export async function startStdioServer(input: StartStdioServerInput): Promise<vo
     }
 
     try {
-      const result = await dispatch(input.runtime, tool, args);
+      const result = await dispatch(input.runtime, tool, args, server.getClientVersion()?.name);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
@@ -96,6 +96,7 @@ async function dispatch(
   runtime: NexusInboxMcpRuntime,
   tool: ToolDefinition,
   args: Record<string, unknown>,
+  clientName?: string,
 ): Promise<unknown> {
   validateToolArguments(tool, args);
   switch (tool.name) {
@@ -111,6 +112,11 @@ async function dispatch(
       return runtime.resolveRecipient(
         args as Parameters<NexusInboxMcpRuntime["resolveRecipient"]>[0],
       );
+    case "create_draft":
+      return runtime.createDraft({
+        ...(args as Parameters<NexusInboxMcpRuntime["createDraft"]>[0]),
+        via: clientName,
+      });
     case "send_text_message":
       return runtime.sendTextMessage(
         args as Parameters<NexusInboxMcpRuntime["sendTextMessage"]>[0],

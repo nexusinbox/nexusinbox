@@ -85,6 +85,17 @@ export type SentMessageResult = {
   draft_body_hash: string;
 };
 
+/** A draft saved in the app, waiting for the person (docs/47). */
+export type SavedDraftResult = {
+  draft_id: string;
+  sent: false;
+  to: string;
+  subject: string;
+  expires_at: string;
+  /** What to tell the person. */
+  next: string;
+};
+
 export type SendMode = "draft" | "send";
 
 /** Common options for every write tool. */
@@ -115,6 +126,14 @@ export interface NexusInboxMcpRuntime {
   }): Promise<{ messages: InboxMessageSummary[]; total: number; page: number; per_page: number }>;
   readMessage(input: { message_id: string }): Promise<ReadMessageResult>;
   resolveRecipient(input: { identifier: string }): Promise<RecipientResolutionResult>;
+  createDraft(input: {
+    body: string;
+    subject?: string;
+    to?: string;
+    reply_to_message_id?: string;
+    /** Name of the AI app, shown with the draft. Set by the server, not the model. */
+    via?: string;
+  }): Promise<SavedDraftResult>;
   sendTextMessage(
     input: {
       from_agent: string;

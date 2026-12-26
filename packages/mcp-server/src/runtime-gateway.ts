@@ -20,6 +20,8 @@
  *                         content_key → local AES-GCM decrypts the
  *                         subject + body. The X25519 private key stays
  *                         inside the daemon.)
+ * - `create_draft`       (the Gateway encrypts, signs and saves it; the
+ *                         person sends it from the app, docs/47)
  * - `reply_to_message`   (same `read_message` decrypt path for the
  *                         incoming leg, then the usual send flow.)
  *
@@ -50,13 +52,14 @@ import {
 } from "./audit.js";
 import { decryptEnvelopeTextWithContentKey } from "./decrypt.js";
 import { senderCheckResult } from "./device-trust.js";
-import { assertFromBoundAgent } from "./tools.js";
+import { assertFromBoundAgent, draftTarget } from "./tools.js";
 import type {
   NexusInboxMcpRuntime,
   DraftEnvelopeResult,
   InboxMessageSummary,
   ReadMessageResult,
   RecipientResolutionResult,
+  SavedDraftResult,
   SentMessageResult,
   SenderCheckResult,
 } from "./types.js";
@@ -86,6 +89,7 @@ const MODE_A_SUPPORTED_TOOLS = [
   "list_inbox",
   "resolve_recipient",
   "read_message",
+  "create_draft",
   "send_text_message",
   "reply_to_message",
 ] as const;
@@ -189,6 +193,35 @@ function buildGatewayRuntime(
         label: resolved.label ?? null,
         encryption_public_key: resolved.encryption_public_key ?? "",
       };
+    },
+
+    async createDraft(input): Promise<SavedDraftResult> {
+      const { body, subject, to, replyTo } = draftTarget(input);
+      const saved = await gw
+        .createDraft({
+          body,
+          ...(subject ? { subject } : {}),
+          ...(replyTo ? { reply_to_message_id: replyTo } : { to }),
+          ...(input.via ? { via: input.via } : {}),
+        })
+        .catch((error: unknown) => {
+          // A Gateway from before v0.9.13 does not know the method.
+          if (error instanceof Error && error.message.includes("not in the allow-list")) {
+            throw new Error(
+              "The NexusInbox program on this computer is too old to save drafts. Nothing was saved. " +
+                "Ask the person to update it (`brew upgrade nexusinbox`) and restart it.",
+            );
+          }
+          throw error;
+        });
+      audit({
+        tool_name: "create_draft",
+        mode: "draft",
+        draft_body_hash: sha256Hex(body),
+        recipient_aid: saved.to,
+        message_id: replyTo,
+      });
+      return saved;
     },
 
     async sendTextMessage(input): Promise<DraftEnvelopeResult | SentMessageResult> {

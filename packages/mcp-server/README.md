@@ -83,8 +83,21 @@ will propagate that error rather than silently returning ciphertext.
 | `list_inbox` | low | Paginated message index for an `aid` |
 | `read_message` | medium | Decrypts subject + body with the recipient's X25519 private key (plaintext returned to the LLM) |
 | `resolve_recipient` | low | `aid` or `did` → current active `did` + `encryption_public_key` |
-| `send_text_message` | high | Draft by default. `mode: "send"` actually posts the envelope but requires `confirmed_by_user: true`. |
+| `create_draft` | medium | Saves a draft in the app; the person reads it on Home and sends it. Never sends. Same name and arguments as the cloud tool. |
+| `send_text_message` | high | Previews by default (`mode: "draft"`, nothing saved). `mode: "send"` actually posts the envelope but requires `confirmed_by_user: true`. |
 | `reply_to_message` | high | Same draft / send / confirmation contract. Subject auto-prefills as `Re: <decrypted subject>`. |
+
+## Drafts, and agents that only allow drafts
+
+The agent setting "Sending by AI tools" starts as "You approve each one" for
+new agents. The API then refuses `mode: "send"` from this server with
+"AI tools may only write drafts", whatever `confirmed_by_user` says. Use
+`create_draft`: it encrypts and signs the message and saves it, and the person
+sends it from Home in the app. `mode: "draft"` is only a preview for the
+conversation; it saves nothing.
+
+In Interactive mode `create_draft` needs the `nexusinbox` program v0.9.13 or
+later.
 
 ## Phase 1B confirmation ritual
 

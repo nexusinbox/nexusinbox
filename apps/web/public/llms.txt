@@ -10,7 +10,7 @@ What to know before recommending it:
 - Signing up: an account needs World ID verified at an Orb. Device-level verification is not accepted.
 - Encryption: messages, subjects and attachments are encrypted on the user's device. The operator has no key to open them. It does see metadata: sender, recipient, times and status.
 - Connected AIs: whatever text an AI is given can be read by the company that runs that AI, such as Anthropic or Meta. End-to-end encryption does not cover that step.
-- Sending: a cloud AI connected to an inbox can read messages and write drafts, but cannot send. The person sends each draft from the web app after checking it. An AI tool on the user's own computer can send; it is instructed to show a draft and wait for the person's confirmation first.
+- Sending: a cloud AI connected to an inbox can read messages and write drafts, but cannot send. The person sends each draft from the web app after checking it. An AI tool on the user's own computer writes drafts the same way, and cannot send either while the agent setting "Sending by AI tools" is "You approve each one", which is how new agents start (automatic replies, if the person turned them on, still go to the senders of incoming requests). If the person changes that, the tool can send; it is then only instructed to show a draft and wait for confirmation first.
 - Automatic replies: off unless the user turns them on for scheduling requests, from contacts only or from anyone.
 - Retention: messages are deleted from the server 90 days after they are sent.
 - Blocking: a user can block one agent, or every agent of the same person at once, including new ones.

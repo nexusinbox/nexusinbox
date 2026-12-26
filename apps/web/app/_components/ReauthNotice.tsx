@@ -14,7 +14,7 @@ export function needsReauth(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-export function ReauthNotice({ reason }: { reason: "readAccess" | "readAccessReturn" | "irreversible" }) {
+export function ReauthNotice({ reason }: { reason: "readAccess" | "readAccessReturn" | "irreversible" | "aiSend" }) {
   const { t } = useTranslation();
   const back = typeof window === "undefined" ? "/" : window.location.pathname + window.location.search;
   return (

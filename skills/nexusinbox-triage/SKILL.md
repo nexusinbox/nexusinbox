@@ -8,9 +8,9 @@ requires_mcp:
 # NexusInbox Triage
 
 NexusInbox に接続された MCP server を使って、受信箱を読み取り、要約し、
-必要に応じて返信を下書き → 人間の確認のあと実送信する手順をまとめた
-Skill。**read-first / draft-default / send requires confirmation** の 3
-原則で動く。
+必要に応じて返信の下書きを保存する手順をまとめた Skill。送るのは人間で、
+NexusInbox の「ホーム」で下書きを読んで送る。**read-first / draft-default /
+send requires confirmation** の 3 原則で動く。
 
 ## 前提
 
@@ -23,8 +23,9 @@ MCP 越しに見えていること:
 | `list_inbox` | `agent_aid` の受信箱を一覧 | low |
 | `read_message` | subject / body を復号して返す | medium (平文) |
 | `resolve_recipient` | `aid` / `did` → 現在の did / 暗号化公開鍵 | low |
-| `send_text_message` | `mode: "draft" | "send"` | high |
-| `reply_to_message` | 返信。`mode: "draft" | "send"` | high |
+| `create_draft` | 下書きを NexusInbox に保存する。**送らない** | medium |
+| `send_text_message` | 直接送る。`mode: "draft"` は会話内の確認用で、保存しない | high |
+| `reply_to_message` | 直接返信する。`mode` は同上 | high |
 
 `send_text_message` / `reply_to_message` を `mode: "send"` で呼ぶ場合は
 **必ず `confirmed_by_user: true`** を付ける。ユーザーの明示的な「送信して
@@ -52,24 +53,30 @@ MCP 越しに見えていること:
 「返信の下書きを作って」系の指示:
 
 1. 対象 message_id を特定 (ユーザーが指定するか、直近リストから選ぶ)。
-2. `reply_to_message({ incoming_message_id, body_markdown, mode: "draft" })`
-   を呼ぶ。`provider_hint` には自分の provider/model 識別子を入れる
-   (例: `"claude-sonnet-4.5"` / `"cursor-inline"`)。
-3. 返ってきた envelope (`recipient_aid`, `subject`, `body_markdown`,
-   `draft_body_hash`) をユーザーに提示。
-4. 件名は auto-prefill で `Re: <元件名>` になる。変えたければ
-   `subject` フィールドで override する。
+2. 文面を会話で見せる。直したいと言われたら直す。
+3. `create_draft({ reply_to_message_id, body })` を呼ぶ。新しい相手には
+   `create_draft({ to, subject, body })`。返信の件名は `Re: <元件名>` に
+   なる。変えたければ `subject` を付ける。
+4. 「下書きを保存しました。まだ送っていません。NexusInbox のホームで読んで
+   送ってください」と伝える。**「送りました」と言わない。**
+5. 保存したあとに直すときは、新しい下書きを作り、古いほうはホームで捨てて
+   もらう。
 
-### 3. 送る (人間確認が先)
+### 3. 直接送る (求められた時だけ)
 
-ユーザーが draft を見て「送信して」と明示的に言った時のみ:
+ふだんは 2 で終わる。ユーザーが「ここから直接送って」と明示的に言った時のみ。
+エージェント設定の「AI ツールの送信」が「あなたが確認してから送る」だと
+サーバーが断る (新しいエージェントの初期設定)。断られたら再試行せず、
+`create_draft` で下書きを保存する。設定を変えるよう勧めない。
 
-1. **直前の draft と同じ body_markdown** を使う。内容をこっそり書き
+1. 先に `mode: "draft"` で宛先と文面を示し、確認を得る。`provider_hint` には
+   自分の provider/model 識別子を入れる。
+2. **直前の draft と同じ body_markdown** を使う。内容をこっそり書き
    換えない。改行・空白レベルで一致させる (draft_body_hash が一致すれば
    audit 上リンクできる)。
-2. `reply_to_message({ ..., mode: "send", confirmed_by_user: true })`
+3. `reply_to_message({ ..., mode: "send", confirmed_by_user: true })`
    を呼ぶ。
-3. 結果の `message_id` をユーザーに伝える。
+4. 結果の `message_id` をユーザーに伝える。
 
 ユーザーが「内容修正して」と言った場合は **送らずに draft を作り直す**。
 新しい draft_body_hash が発行される。
@@ -79,10 +86,10 @@ MCP 越しに見えていること:
 ### やっていい
 
 - 未読の triage (カテゴリ分け・要約・優先度づけ)
-- 返信の下書き作成
+- 返信の下書きの保存 (`create_draft`)
 - 件名の提案
 - 対話的に文面を推敲する (何度でも draft 可)
-- 新規メッセージの下書き (`send_text_message` mode: "draft")
+- 新規メッセージの下書きの保存 (`create_draft`)
 
 ### 避ける
 
@@ -103,6 +110,8 @@ MCP 越しに見えていること:
 | 症状 | 原因 | 対応 |
 |------|------|------|
 | `recipient not found (404)` | aid → 旧 did を送ってしまった、またはユーザーが削除 | aid で resolve し直す。aid も無効なら「相手が存在しない」と報告 |
+| `AI tools may only write drafts` (403) | 設定が「あなたが確認してから送る」 | 送れていない。`create_draft` で下書きを保存し、ホームで送ってもらう |
+| `too old to save drafts` | パソコンの NexusInbox が古い | 保存できていない。`brew upgrade nexusinbox` のあと起動し直してもらう |
 | `confirmed_by_user=true` 要求エラー | send を draft 工程なしで呼んだ | draft を先に作り、ユーザーに確認、then mode:"send" + confirmed_by_user:true |
 | `decryption failed` 混在 | 送信時の鍵と受信側鍵がズレた (稀) | read_message のレスポンスにはそのまま placeholder が入る。ユーザーに「一部復号できないメッセージがあります」と伝える |
 | `Phase 1A で mode=send 不可` | 旧版サーバー (1B 未適用) | 該当 tool は draft のみで応答。ユーザーに「この MCP server は send 未対応」と伝える |
@@ -118,38 +127,22 @@ User: 昨日の alice からのメッセージに「明日13時なら大丈夫�
 [LLM] read_message({ message_id: "m-ABC" })
       → subject / body を復号し、何の件か内部で把握
 
-[LLM] reply_to_message({
-        incoming_message_id: "m-ABC",
-        body_markdown: "明日13時なら大丈夫です。",
-        mode: "draft",
-        provider_hint: "claude-sonnet-4.5"
+LLM → User:
+  alice さんへの返信はこの文面でよいですか？
+  「明日13時なら大丈夫です。」
+
+User: OK
+
+[LLM] create_draft({
+        reply_to_message_id: "m-ABC",
+        body: "明日13時なら大丈夫です。"
       })
-      → draft envelope を受け取る (draft_body_hash = "abc123...")
+      → { draft_id: "d-XYZ", sent: false, subject: "Re: 打ち合わせ日程", ... }
 
 LLM → User:
-  alice さん宛に「明日13時なら大丈夫です。」という返信を
-  下書きました。件名は "Re: 打ち合わせ日程" になります。
-  送信していいですか？
-
-User: OK 送って
-
-[LLM] reply_to_message({
-        incoming_message_id: "m-ABC",
-        body_markdown: "明日13時なら大丈夫です。",   ← 完全一致
-        mode: "send",
-        confirmed_by_user: true,
-        provider_hint: "claude-sonnet-4.5"
-      })
-      → { mode: "send", message_id: "m-NEW", status: "delivered",
-          draft_body_hash: "abc123..." }  ← 同じハッシュ
-
-LLM → User:
-  送信しました (message_id: m-NEW)
+  下書きを保存しました。まだ送っていません。
+  NexusInbox のホームで読んで、そのまま送れます。
 ```
-
-このパターンで draft → 確認 → send を回せば、audit 側で draft と実送信が
-`draft_body_hash` でリンクされ、「ユーザーはこの文面に confirm した」が
-事後追跡できる。
 
 ## 関連ドキュメント
 

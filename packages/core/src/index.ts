@@ -1063,6 +1063,26 @@ export class NexusInboxApiClient {
   }
 
   /**
+   * Save a text message as a draft the person sends from the app (docs/47).
+   * `senderDevices` are the devices the person can read it on.
+   */
+  async createTextDraft(
+    input: SendTextMessageInput & { inReplyTo?: string; via?: string },
+  ): Promise<{ id: string; expires_at: string }> {
+    const { metadata, ...envelope } = await buildEncryptedTextEnvelope(input);
+    return this.request("POST", "/agent-drafts", {
+      ...envelope,
+      sender_did: input.senderDid,
+      recipient_did: input.recipientDid,
+      subject_encrypted: metadata.subject_encrypted,
+      content_type: metadata.content_type,
+      thread_id: metadata.thread_id ?? null,
+      in_reply_to: input.inReplyTo ?? null,
+      via: input.via ?? null,
+    });
+  }
+
+  /**
    * Step 1 of the attachment flow: reserve an attachment_id and obtain an R2
    * presigned PUT URL. See docs/17_attachment_upload_r2_spec.md.
    */
@@ -1220,6 +1240,15 @@ export class NexusInboxApiClient {
 
 type GatewayRpcEnvelope = Omit<SendEnvelope, "signature"> & { signature?: string };
 
+export type GatewayDraftResult = {
+  draft_id: string;
+  sent: false;
+  to: string;
+  subject: string;
+  expires_at: string;
+  next: string;
+};
+
 type GatewayRpcResponse<T> = {
   id: number;
   result?: T;
@@ -1329,6 +1358,17 @@ export class NexusInboxGatewayClient {
       recipient_did: params.recipientDid,
       envelope: params.envelope,
     });
+  }
+
+  /** Save a draft for the person to send; the Gateway encrypts and signs it. */
+  createDraft(params: {
+    body: string;
+    subject?: string;
+    to?: string;
+    reply_to_message_id?: string;
+    via?: string;
+  }): Promise<GatewayDraftResult> {
+    return this.call("create_draft", params);
   }
 
   /**

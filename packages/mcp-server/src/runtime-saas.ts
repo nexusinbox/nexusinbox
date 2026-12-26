@@ -34,7 +34,7 @@ import {
 import { decryptEnvelopeTextForRecipient } from "./decrypt.js";
 import { checkMessageSender, checkRecipient } from "./device-trust.js";
 import { loadOrActivateCredential, type LoadedCredential } from "./keystore.js";
-import { assertFromBoundAgent } from "./tools.js";
+import { assertFromBoundAgent, draftTarget } from "./tools.js";
 import type {
   NexusInboxMcpRuntime,
   AgentSummary,
@@ -42,6 +42,7 @@ import type {
   InboxMessageSummary,
   ReadMessageResult,
   RecipientResolutionResult,
+  SavedDraftResult,
   SentMessageResult,
 } from "./types.js";
 
@@ -208,6 +209,59 @@ function buildRuntime(
         did: resolved.did,
         label: resolved.label ?? null,
         encryption_public_key: resolved.encryption_public_key ?? "",
+      };
+    },
+
+    async createDraft(input): Promise<SavedDraftResult> {
+      const { body, subject: givenSubject, to, replyTo } = draftTarget(input);
+      let subject = givenSubject ?? "";
+      let threadId: string | undefined;
+      let identifier = to ?? "";
+      if (replyTo) {
+        const plain = await decryptIncoming(client, credential, replyTo);
+        if (!plain.content.sender_did) throw new Error("the message to reply to has no sender");
+        if (plain.content.sender_did === credential.did) {
+          throw new Error("that message was sent by this agent; reply to a received message");
+        }
+        identifier = plain.content.sender_did;
+        threadId = plain.content.thread_id ?? replyTo;
+        subject ||= prefixReSubject(plain.subject);
+      }
+      const recipient = await resolveChecked(identifier);
+      // The person reads the draft on these, so unlike a send it cannot go
+      // without them.
+      const senderDevices = await ownDevices(client, credential, peersFile).catch((error: unknown) => {
+        throw new Error(
+          "This agent's own list of devices does not check out, so no device could read the draft. " +
+            `Ask the person to open NexusInbox. (${error instanceof Error ? error.message : String(error)})`,
+        );
+      });
+      if (!senderDevices?.length) {
+        throw new Error("This agent has no device that could read the draft. Ask the person to open NexusInbox.");
+      }
+      const saved = await client.createTextDraft({
+        ...(await textMessageInput(credential, { recipient, subject, body, threadId }, senderDevices)),
+        inReplyTo: replyTo,
+        via: input.via,
+      });
+      audit({
+        tool_name: "create_draft",
+        mode: "draft",
+        draft_body_hash: sha256Hex(body),
+        recipient_aid: recipient.aid,
+        recipient_did: recipient.did,
+        message_id: replyTo,
+        thread_id: threadId,
+      });
+      return {
+        draft_id: saved.id,
+        sent: false,
+        to: recipient.aid,
+        subject,
+        expires_at: saved.expires_at,
+        next:
+          "Saved as a draft. Nothing was sent. Tell the person to open Home (ホーム) in " +
+          "the NexusInbox app to read it and send it.",
       };
     },
 
@@ -412,40 +466,43 @@ function prefixReSubject(subject: string): string {
  */
 type SendableRecipient = { aid: string; did: string; encryption_public_key?: string; devices?: DeviceKey[] };
 
-async function sendViaClient(
+type TextMessageArgs = {
+  recipient: SendableRecipient;
+  subject: string;
+  body: string;
+  threadId?: string;
+};
+
+/** This agent's listed devices (the browser, other computers), checked. */
+async function ownDevices(
   client: NexusInboxApiClientType,
   credential: LoadedCredential,
   peersFile: string,
-  args: {
-    recipient: SendableRecipient;
-    subject: string;
-    body: string;
-    threadId?: string;
-  },
-): Promise<{ message_id: string; status: string }> {
+): Promise<DeviceKey[] | undefined> {
+  const me = await client.resolveRecipient(credential.did);
+  // This credential's own DID must resolve to its own agent: a server
+  // naming another one would get its devices a copy of every message
+  // (as the gateway's check_recipient requires).
+  if (me.aid !== credential.aid) throw new Error("own DID resolved to another agent");
+  const checked = await checkRecipient(me, credential.did, peersFile, (aid, after) =>
+    client.deviceListHistory(aid, after).catch(() => null),
+  );
+  return checked.devices;
+}
+
+/** The core client's input for a message or draft from this credential. */
+async function textMessageInput(
+  credential: LoadedCredential,
+  args: TextMessageArgs,
+  senderDevices: DeviceKey[] | undefined,
+) {
   const encryptionPublicKey = args.recipient.encryption_public_key;
   if (!encryptionPublicKey) {
     throw new Error(
       "recipient has no registered encryption_public_key — cannot build E2E envelope",
     );
   }
-  // This agent's other devices (the browser, other computers) get a copy
-  // of the content key too (docs/38). Best effort: without the list the
-  // message still goes out with the single sender copy.
-  const senderDevices = await client
-    .resolveRecipient(credential.did)
-    .then((me) => {
-      // This credential's own DID must resolve to its own agent: a server
-      // naming another one would get its devices a copy of every message
-      // (as the gateway's check_recipient requires).
-      if (me.aid !== credential.aid) throw new Error("own DID resolved to another agent");
-      return checkRecipient(me, credential.did, peersFile, (aid, after) =>
-        client.deviceListHistory(aid, after).catch(() => null),
-      );
-    })
-    .then((me) => me.devices)
-    .catch(() => undefined);
-  const response = await client.sendTextMessage({
+  return {
     senderAid: credential.aid,
     recipientAid: args.recipient.aid,
     senderDid: credential.did,
@@ -461,7 +518,20 @@ async function sendViaClient(
     subject: args.subject,
     body: args.body,
     threadId: args.threadId,
-  });
+  };
+}
+
+async function sendViaClient(
+  client: NexusInboxApiClientType,
+  credential: LoadedCredential,
+  peersFile: string,
+  args: TextMessageArgs,
+): Promise<{ message_id: string; status: string }> {
+  // This agent's other devices (the browser, other computers) get a copy
+  // of the content key too (docs/38). Best effort: without the list the
+  // message still goes out with the single sender copy.
+  const senderDevices = await ownDevices(client, credential, peersFile).catch(() => undefined);
+  const response = await client.sendTextMessage(await textMessageInput(credential, args, senderDevices));
   return { message_id: response.message_id, status: response.status };
 }
 

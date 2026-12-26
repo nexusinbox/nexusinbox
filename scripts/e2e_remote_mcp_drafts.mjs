@@ -12,6 +12,9 @@
 //   5. the "browser" opens the draft with A's root key: drafts are wrapped
 //      for the agent's listed devices (docs/40 §16.3)
 //   6. the person approves it; B receives it and can decrypt it
+//      Then the same through the stdio MCP server (docs/47): with the
+//      gateway, and with its own key file. New agents only let AI tools
+//      write drafts, so a send is refused first
 //   7. OAuth (docs/33 §10): an app with the official SDK's OAuth client
 //      finds the API from the endpoint's 401, registers, gets the person's
 //      consent and a token, and drafts; a read-only grant cannot draft
@@ -24,9 +27,11 @@
 // Needs the same local API as scripts/e2e_isolated_auto_reply.mjs (dev
 // bearer, CSRF on, all migrations) with
 // AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true, a built gateway and signer,
-// and packages/core built (pnpm --filter @nexusinbox/core build).
+// and packages/core and packages/mcp-server built (pnpm --filter
+// @nexusinbox/core build, then @nexusinbox/mcp-server).
 //
 // Usage: API=http://localhost:8081 node scripts/e2e_remote_mcp_drafts.mjs
+//   PG_CONTAINER names the database container (default nexusinbox-postgres).
 //   KEEP=1 leaves the stack and the MCP endpoint running.
 //   RELAY=1 also needs AGENT_INBOX_RELAY_TICKET_KEY on the API, a built
 //   relay, and pebble + pebble-challtestsrv v2.10.1 in ~/go/bin.
@@ -272,6 +277,96 @@ async function sendFrom(sender, recipient, subjectText, bodyText) {
   return { sender_did: sender.did, recipient_did: recipient.did, envelope };
 }
 
+/** Drafts through the stdio MCP server, in both of its modes (docs/47 §3.5). */
+async function localMcpDrafts({ human, A, B, placeholder, sent, socket, Client }) {
+  const { StdioClientTransport } = await import(pathToFileURL(path.join(SDK, "client/stdio.js")).href);
+  const cli = path.join(REPO, "packages/mcp-server/dist/cli.js");
+  const connect = async (env) => {
+    const client = new Client({ name: "e2e-local-ai", version: "0" });
+    await client.connect(new StdioClientTransport({
+      command: process.execPath, args: [cli, "--stdio"], stderr: "ignore",
+      env: { PATH: process.env.PATH, HOME: WORK, ...env },
+    }));
+    return client;
+  };
+  const call = async (client, name, args) => {
+    let r;
+    // The local API limits requests per IP: wait out the window.
+    for (let attempt = 0; attempt < 7; attempt++) {
+      r = await client.callTool({ name, arguments: args });
+      if (!r.isError || !/429/.test(r.content?.[0]?.text ?? "")) break;
+      await sleep(10_000);
+    }
+    const text = r.content?.[0]?.text ?? "";
+    return r.isError ? { error: text } : { value: JSON.parse(text) };
+  };
+  const fromSender = async (did) => {
+    const list = expectStatus(await api("GET", `/messages?agent_did=${encodeURIComponent(B.did)}`, { auth: human }), [200], "list B");
+    return list.messages.filter((m) => m.sender_did === did && m.folder !== "sent");
+  };
+  // One AI tool: a send is refused, a draft is saved, the person's browser
+  // opens it with `root`'s key and sends it, and B can read it.
+  const check = async (client, me, root, { replyTo, expectSubject }) => {
+    const before = (await fromSender(me.did)).length;
+    const refused = await call(client, "send_text_message", {
+      from_agent: me.aid, to: B.aid, subject: "direct", body_markdown: "direct", mode: "send", confirmed_by_user: true,
+    });
+    if (!/may only write drafts/.test(refused.error ?? "")) fail("a send was not refused", refused);
+    const body = `A draft by ${me.aid}`;
+    const draft = await call(client, "create_draft", replyTo ? { reply_to_message_id: replyTo, body } : { to: B.aid, subject: expectSubject, body });
+    if (draft.error || draft.value.sent !== false || draft.value.subject !== expectSubject) fail("local create_draft", draft);
+    if ((await fromSender(me.did)).length !== before) fail("something was sent before the person approved");
+    const list = expectStatus(await api("GET", "/agent-drafts", { auth: human }), [200], "list drafts");
+    const d = list.drafts.find((x) => x.id === draft.value.draft_id);
+    if (!d || d.via !== "e2e-local-ai") fail("local draft listing", d);
+    const wrap = d.sender_encrypted_keys.find((w) => w.did === root.did);
+    if (!wrap) fail("the draft is not wrapped for the browser", d.sender_encrypted_keys);
+    const ck = unwrapContentKey(wrap.key, root.enc.privateKey);
+    if (decryptText(d.subject_encrypted, ck) !== expectSubject || decryptText(d.encrypted_content, ck) !== body) fail("local draft contents");
+    expectStatus(await api("POST", `/agent-drafts/${d.id}/send`, { auth: human }), [202], "approve");
+    const got = (await fromSender(me.did))[0];
+    const content = expectStatus(await api("GET", `/messages/${got.id}/content`, { auth: human }), [200], "content");
+    if (decryptText(content.encrypted_content, unwrapContentKey(content.encrypted_key, B.enc.privateKey)) !== body) fail("B read something else");
+    if (replyTo && content.thread_id !== replyTo) fail("the reply left the thread", content.thread_id);
+    console.log(`  refused to send, drafted "${expectSubject}", approved, B read it`);
+  };
+
+  step("local AI tool through the gateway: refused to send, drafts a reply");
+  const viaGateway = await connect({ AGENT_INBOX_MCP_MODE: "mode_a_gateway_daemon", AGENT_INBOX_GATEWAY_SOCKET: socket });
+  await check(viaGateway, A, placeholder, { replyTo: sent.message_id, expectSubject: "Re: Lunch on Friday?" });
+  await viaGateway.close();
+
+  step("local AI tool with its own key file: the same, for a new message and a reply");
+  const root = makeAgentKeys();
+  const agentC = expectStatus(
+    await api("POST", "/agents", { auth: human, body: { label: "e2e-C-keyfile", public_key: root.signPubB64, encryption_key: root.encPubB64 } }),
+    [200, 201], "create agent C");
+  const browser = { did: root.did, enc: root.encPubB64, kind: "browser" };
+  await putDeviceList(human, agentC, root, 1, [browser]);
+  const cred = expectStatus(
+    await api("POST", "/agent-credentials", { auth: human, body: { agent_id: agentC.id, label: "e2e-keyfile", scopes: ["messages.read", "messages.send"] } }),
+    [201], "create credential C");
+  const env = {
+    AGENT_INBOX_BASE_URL: API, AGENT_AID: agentC.aid, AGENT_CREDENTIAL_ID: cred.credential_id,
+    AGENT_KEYSTORE_PASSPHRASE: PASSPHRASE, AGENT_KEYSTORE_DIR: path.join(WORK, "keystore"),
+  };
+  const init = JSON.parse(execFileSync(process.execPath, [cli, "--init"], {
+    env: { PATH: process.env.PATH, HOME: WORK, ...env, AGENT_ENROLLMENT_SECRET: cred.enrollment_secret },
+    stdio: ["ignore", "pipe", "pipe"],
+  }).toString());
+  const C = { aid: agentC.aid, did: init.did };
+  const keyfile = await connect(env);
+  const listed = expectStatus(await api("GET", "/agents", { auth: human }), [200], "list agents").agents.find((a) => a.aid === C.aid);
+  const computer = listed.devices.find((d) => d.did === C.did);
+  await putDeviceList(human, agentC, root, 2, [browser, { did: C.did, enc: computer.encryption_public_key, kind: "computer" }]);
+  C.encPubB64 = computer.encryption_public_key;
+  C.devices = [{ did: root.did, encryption_public_key: root.encPubB64 }, { did: C.did, encryption_public_key: C.encPubB64 }];
+  await check(keyfile, C, root, { expectSubject: "Hello from C" });
+  const toC = expectStatus(await api("POST", "/messages", { auth: human, body: await sendFrom(B, C, "Question", "How are you?") }), [202], "B → C");
+  await check(keyfile, C, root, { replyTo: toC.message_id, expectSubject: "Re: Question" });
+  await keyfile.close();
+}
+
 async function main() {
   const userId = process.env.USER_ID ?? crypto.randomUUID();
   const human = `Bearer dev-user-${userId}`;
@@ -279,7 +374,7 @@ async function main() {
   if (!process.env.USER_ID) {
     step("seed a human user (local DB)");
     execFileSync("docker", [
-      "exec", "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c",
+      "exec", process.env.PG_CONTAINER ?? "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c",
       `INSERT INTO users (id, world_id_hash, nullifier_hash, verification_level) VALUES ('${userId}', 'e2e-${userId}', 'e2e-${userId}', 'orb')`,
     ]);
   }
@@ -432,6 +527,8 @@ async function main() {
   if (left.drafts.length !== 0) fail("the draft is still listed");
 
   await mcp.close();
+
+  await localMcpDrafts({ human, A, B, placeholder, sent, socket: path.join(sockDir, "mcp-gw.sock"), Client });
 
   step("OAuth: start a gateway that takes only OAuth tokens");
   const oauthPort = MCP_PORT + 1;

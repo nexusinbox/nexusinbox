@@ -68,13 +68,38 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     },
   },
   {
+    // Same name and arguments as the cloud tool (agent-gateway remote_mcp.rs).
+    name: "create_draft",
+    description:
+      "Write a draft message or reply. It is NOT sent: the person reads it on " +
+      "Home (ホーム) in the NexusInbox app and sends it themselves. Give either " +
+      "`reply_to_message_id` (to answer a message) or `to` (an aid:ai:... or " +
+      "did:key:... address) with a `subject`. To change a draft, make a new one. " +
+      "Prefer this over the send tools: many agents are set so that AI tools " +
+      "cannot send.",
+    phase: "phase1b",
+    risk: "medium",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["body"],
+      properties: {
+        reply_to_message_id: { type: "string", pattern: UUID_PATTERN },
+        to: { type: "string", maxLength: 256 },
+        subject: { type: "string", maxLength: 200 },
+        body: { type: "string", maxLength: 20000 },
+      },
+    },
+  },
+  {
     name: "send_text_message",
     description:
-      "Compose a plaintext message envelope for NexusInbox. Default " +
-      "mode='draft' returns the resolved envelope + draft_body_hash " +
-      "without sending. mode='send' requires confirmed_by_user=true; " +
-      "the assistant must surface a confirmation prompt to the human " +
-      "before setting it. Pass provider_hint for audit visibility.",
+      "Send a new message. Default mode='draft' only returns a preview with " +
+      "draft_body_hash: nothing is sent or saved. mode='send' requires " +
+      "confirmed_by_user=true; the assistant must surface a confirmation " +
+      "prompt to the human before setting it. If it fails because AI tools " +
+      "may only write drafts, use create_draft. Pass provider_hint for " +
+      "audit visibility.",
     phase: "phase1b",
     risk: "high",
     requiresConfirmation: true,
@@ -98,7 +123,9 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     description:
       "Reply to an existing message by id. Subject auto-prefills as " +
       "'Re: <decrypted subject>' unless overridden. Default mode='draft' " +
-      "returns the reply envelope; mode='send' requires confirmed_by_user=true.",
+      "only returns a preview: nothing is sent or saved. mode='send' requires " +
+      "confirmed_by_user=true. If it fails because AI tools may only write " +
+      "drafts, use create_draft.",
     phase: "phase1b",
     risk: "high",
     requiresConfirmation: true,
@@ -190,6 +217,23 @@ export function validateToolArguments(
       }
     }
   }
+}
+
+/** What a `create_draft` call asks for, checked as the Gateway checks it. */
+export function draftTarget(input: {
+  body: string;
+  subject?: string;
+  to?: string;
+  reply_to_message_id?: string;
+}): { body: string; subject?: string; to?: string; replyTo?: string } {
+  const body = input.body?.trim();
+  if (!body) throw new Error("body is required");
+  const subject = input.subject?.trim() || undefined;
+  if (input.reply_to_message_id) return { body, subject, replyTo: input.reply_to_message_id };
+  const to = input.to?.trim();
+  if (!to) throw new Error("give reply_to_message_id or to");
+  if (!subject) throw new Error("subject is required for a new message");
+  return { body, subject, to };
 }
 
 /**

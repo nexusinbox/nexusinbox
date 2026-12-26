@@ -77,6 +77,8 @@ export type Agent = {
   bio?: string;
   /** The public intro page /to/<aid> is on (docs/36); off by default. */
   share_enabled?: boolean;
+  /** AI tools on the computer only write drafts (docs/47); on for new agents. */
+  ai_draft_only?: boolean;
   unread_count: number;
   created_at: string;
   // Every DID the agent answers on (created-with and computer keys).
@@ -223,6 +225,8 @@ export type UpdateAgentRequest = {
   /** Trimmed by the server; at most 160 characters. */
   bio?: string;
   share_enabled?: boolean;
+  /** `false` needs a recent World ID sign-in. */
+  ai_draft_only?: boolean;
 };
 
 export type UpdateAgentResponse = {
@@ -231,6 +235,7 @@ export type UpdateAgentResponse = {
   auto_reply: boolean;
   bio?: string;
   share_enabled?: boolean;
+  ai_draft_only?: boolean;
 };
 
 /** GET /public/agents/{aid} (no session): only agents shared by their owner. */

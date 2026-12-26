@@ -20,9 +20,10 @@ describe("@nexusinbox/mcp-server scaffold", () => {
 
   it("keeps write tools gated in phase 1B with draft mode", () => {
     const names = phase1bTools().map((tool) => tool.name);
-    expect(names).toEqual(["send_text_message", "reply_to_message"]);
+    expect(names).toEqual(["create_draft", "send_text_message", "reply_to_message"]);
 
-    for (const tool of phase1bTools()) {
+    // create_draft cannot send, so it has neither a mode nor a confirmation.
+    for (const tool of phase1bTools().filter((t) => t.name !== "create_draft")) {
       const modeProperty = (tool.inputSchema.properties as Record<string, unknown>).mode as
         | { default?: string }
         | undefined;

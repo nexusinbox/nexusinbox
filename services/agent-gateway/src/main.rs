@@ -716,6 +716,8 @@ const ALLOWED_METHODS: &[&str] = &[
     "list_inbox",
     "read_message",
     "send_message",
+    // The same draft the cloud AIs make (docs/47 §3.5): the person sends it.
+    "create_draft",
     "mark_read",
     "archive_message",
     // Phase 2.5: proxies to signer-daemon's `unwrap_content_key` so
@@ -748,6 +750,7 @@ async fn handle_rpc(state: &GatewayState, req: &RpcRequest) -> RpcResponse {
         "list_inbox" => handle_list_inbox(state, req).await,
         "read_message" => handle_read_message(state, req).await,
         "send_message" => handle_send_message(state, req).await,
+        "create_draft" => handle_create_draft(state, req).await,
         "mark_read" => handle_mark_read(state, req).await,
         "archive_message" => handle_archive_message(state, req).await,
         "unwrap_content_key" => handle_unwrap_content_key(state, req).await,
@@ -1280,6 +1283,19 @@ async fn handle_read_message(state: &GatewayState, req: &RpcRequest) -> RpcRespo
             body["sender_check"] = sender_check_json(check.as_ref().map_err(String::as_str));
             sanitise_json(&mut body);
             RpcResponse::success(req.id.clone(), body)
+        }
+        Err(e) => RpcResponse::error(req.id.clone(), -32000, e),
+    }
+}
+
+/// Save a draft for the person to send (docs/47 §3.5). Takes plaintext, as
+/// the cloud tool of the same name does; `via` is the name of the AI tool.
+async fn handle_create_draft(state: &GatewayState, req: &RpcRequest) -> RpcResponse {
+    let via = req.params.get("via").and_then(|v| v.as_str());
+    match remote_mcp::create_draft(state, &req.params, via).await {
+        Ok(mut result) => {
+            sanitise_json(&mut result);
+            RpcResponse::success(req.id.clone(), result)
         }
         Err(e) => RpcResponse::error(req.id.clone(), -32000, e),
     }
@@ -2800,6 +2816,7 @@ mod tests {
         assert!(ALLOWED_METHODS.contains(&"resolve_recipient"));
         assert!(ALLOWED_METHODS.contains(&"list_inbox"));
         assert!(ALLOWED_METHODS.contains(&"send_message"));
+        assert!(ALLOWED_METHODS.contains(&"create_draft"));
         assert!(ALLOWED_METHODS.contains(&"read_message"));
         assert!(ALLOWED_METHODS.contains(&"mark_read"));
         assert!(ALLOWED_METHODS.contains(&"archive_message"));

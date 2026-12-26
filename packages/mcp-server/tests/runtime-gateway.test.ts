@@ -54,6 +54,7 @@ describe("Isolated mode tool allowlist (Phase 2.5: full read+send surface)", () 
       "list_inbox",
       "resolve_recipient",
       "read_message",
+      "create_draft",
       "send_text_message",
       "reply_to_message",
     ]);
@@ -75,6 +76,35 @@ describe("Isolated mode runtime (Gateway)", () => {
     // just a length-correct stand-in for the wrap routine to accept.
     encryption_public_key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
   };
+
+  it("create_draft hands the text to the Gateway and never sends", async () => {
+    const audit: AuditEntry[] = [];
+    const saved = { draft_id: "d-1", sent: false, to: "aid:ai:bob", subject: "Hi", expires_at: "x", next: "…" };
+    const rpcTransport = buildFakeTransport({ whoami: GATEWAY_WHOAMI, create_draft: saved });
+    const { runtime } = await createGatewayRuntime({ rpcTransport, auditSink: (e) => audit.push(e) });
+
+    expect(await runtime.createDraft({ to: " aid:ai:bob ", subject: "Hi", body: " text ", via: "claude-code" })).toEqual(saved);
+    expect(rpcTransport.mock.calls.slice(1)).toEqual([
+      ["create_draft", { to: "aid:ai:bob", subject: "Hi", body: "text", via: "claude-code" }],
+    ]);
+    expect(audit).toMatchObject([{ tool_name: "create_draft", mode: "draft", draft_body_hash: sha256Hex("text") }]);
+
+    for (const bad of [{ body: " " }, { body: "x" }, { body: "x", to: "aid:ai:bob" }]) {
+      await expect(runtime.createDraft(bad)).rejects.toThrow(/required|give/);
+    }
+    expect(rpcTransport).toHaveBeenCalledTimes(2);
+  });
+
+  it("create_draft says to update a Gateway that does not know it", async () => {
+    const rpcTransport = buildFakeTransport({
+      whoami: GATEWAY_WHOAMI,
+      create_draft: () => {
+        throw new Error("method 'create_draft' is not in the allow-list. Permitted: [...]");
+      },
+    });
+    const { runtime } = await createGatewayRuntime({ rpcTransport });
+    await expect(runtime.createDraft({ to: "aid:ai:bob", subject: "s", body: "b" })).rejects.toThrow(/too old.*Nothing was saved/);
+  });
 
   it("list_my_agents returns whoami as a one-element array", async () => {
     const rpcTransport = buildFakeTransport({

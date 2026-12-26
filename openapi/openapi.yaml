@@ -1579,6 +1579,11 @@ components:
           type: boolean
         auto_reply:
           type: boolean
+        ai_draft_only:
+          type: boolean
+          description: >-
+            POST /messages with an agent token is refused with 403 `draft_only`,
+            except the automatic reply to a claimed message (docs/47).
         unread_count:
           type: integer
         created_at:

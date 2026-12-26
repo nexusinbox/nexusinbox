@@ -1,6 +1,6 @@
 # 46. MCP Registry への掲載と、開発者向けヘルプの文面（案）
 
-ステータス: 1 の文面は運営者が承認し、実装済み（2026-12-26）。2 の Registry は `server.json` と手順を用意した。**登録はまだしていない。** 前提は [ロードマップ](./45_growth_roadmap.md) の P1-1。
+ステータス: 1 の文面は運営者が承認し、実装済み（2026-12-26）。2 の Registry も `ai.nexusinbox/inbox` 0.9.12 として**登録済み**（2026-12-26）。 前提は [ロードマップ](./45_growth_roadmap.md) の P1-1。
 
 ## 1. 開発者向けヘルプの文面
 
@@ -63,7 +63,7 @@
 
 ### 2.1 分かったこと（2026-12-26、[公式文書](https://modelcontextprotocol.io/registry/about)）
 
-- まだプレビューで、正式版までに仕様変更やデータの消去がありうる。`nexusinbox` を含む掲載は今は無い。
+- まだプレビューで、正式版までに仕様変更やデータの消去がありうる。`nexusinbox` を含む掲載は、登録前には無かった。
 - パッケージとして載せられるのは npm・PyPI・NuGet・Cargo・OCI・MCPB だけ。**Homebrew は対象外**。`@nexusinbox/mcp-server` は npm に公開していない。
 - リモートの URL は `{変数}` を使える。人ごとに違う URL もこれで表せる（[remote servers](https://modelcontextprotocol.io/registry/remote-servers)）。
 - 名前は、ドメインの所有を示せば `ai.nexusinbox/…` が使える。apex に TXT レコードを足す方式にする。HTTP 方式は転送を許さないので、`nexusinbox.ai` では使えない。
@@ -84,7 +84,7 @@ A の弱点は、掲載を見てすぐには使えないこと（World ID の Or
 
 リポジトリの直下の [`server.json`](../server.json) に置いた。公式スキーマ 2025-12-11 で検証済み。
 
-- 版は、配っているプログラムの版（いまは 0.9.12）に合わせる。同じ版の内容は後から変えられないので、直すときは次の版で載せ直す。
+- 版は、配っているプログラムの版（いまは 0.9.13）に合わせる。Registry に載っているのは 0.9.12 で、0.9.13 での載せ直しはまだ（2026-12-26）。同じ版の内容は後から変えられないので、直すときは次の版で載せ直す。
 - `connector_id` の説明には、先に要るもの（World ID の Orb、パソコンで動かすこと、「クラウドの AI」をオンにすること）を書いた。
 - `repository` は公開リポジトリを指す。登録の前に、公開リポジトリにも同じ `server.json` を入れておく。
 
@@ -135,8 +135,10 @@ A の弱点は、掲載を見てすぐには使えないこと（World ID の Or
    ```
 
    ```bash
-   curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=ai.nexusinbox/inbox"
+   curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=nexusinbox"
    ```
+
+   検索に出るまで少し遅れることがある（初回は、登録の直後だけ 0 件だった）。
 
 7. 掲載を確かめたら片付ける。Cloudflare の `v=MCPv1` の TXT だけを消し、ログイン情報と鍵を消す。
 

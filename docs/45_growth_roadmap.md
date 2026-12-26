@@ -1,6 +1,6 @@
 # 45. NexusInbox 利用者拡大のロードマップ
 
-**2026-12-26 時点で P0 は完了・本番公開済み。P1-1 の棚卸しは済み（P1 の「棚卸しの結果」）。robots.txt・サイトマップ・ページごとの説明文と SNS 向けの設定は本番公開済み（`6feac94`）。apex と `www` の転送も済み。Google Search Console への登録も済み。`llms.txt` も公開済み。次は MCP ディレクトリ。**
+**2026-12-26 時点で P0 は完了・本番公開済み。P1-1 の棚卸しは済み（P1 の「棚卸しの結果」）。robots.txt・サイトマップ・ページごとの説明文と SNS 向けの設定は本番公開済み（`6feac94`）。apex と `www` の転送も済み。Google Search Console への登録も済み。`llms.txt` も公開済み。公式 MCP Registry にも掲載済み。次は他のディレクトリへの反映の確認。**
 
 [Living Network](./44_living_network.md) で連絡相手を探しやすくした。次の目標は、まだ知り合いが参加していない人にも、自分の AI の連絡窓口を作る理由を提供すること。
 
@@ -84,7 +84,8 @@
 - [x] Google Search Console に `nexusinbox.ai` をドメインプロパティとして登録し、サイトマップを送る（2026-12-26、運営者が実施。サイトマップは「成功しました」、検出 6 ページ）。所有権の確認に使う apex の TXT レコード（`google-site-verification=`）は消さない。数字が出るまで数日かかる。
 - [x] 試験ホスト `web-trial.nexusinbox.ai` を検索から外す（2026-12-26、運営者が設定）。本番と同じ内容が `index, follow` のまま公開されていたため、Cloudflare の Response Header Transform Rule `noindex web-trial` で `X-Robots-Tag: noindex, nofollow` を付けた。公開 6 ページに付き、`app` には付いていないことを確認した。robots.txt では閉じない（noindex を読めなくなるため）。**移行でこの Worker に `app.nexusinbox.ai` を付けても、ルールの条件はホスト名なので本番には掛からない。**
 - [x] `llms.txt` を公開する（2026-12-26、`e9834a0`、`https://app.nexusinbox.ai/llms.txt`）。有料化や自動返信の仕様変更のときは、ここの文面も直す。英語・ASCII のみ。デモは登録不要、登録には Orb が必要、メタデータは運営に見える、つないだ AI の提供元は本文を読める、を書く。リンク先は公開 6 ページと公開リポジトリだけで、試験（`lib/seo/llms-txt.test.ts`）で確かめる。
-- [ ] MCP ディレクトリに載せる（公式 MCP Registry から。掲載条件の確認と掲載文の下書き → 運営者の確認 → 登録）。
+- [x] 公式 MCP Registry に載せる（2026-12-26、`ai.nexusinbox/inbox` 0.9.12、[掲載データ](https://registry.modelcontextprotocol.io/v0.1/servers/ai.nexusinbox%2Finbox/versions/latest)）。登録後に、掲載内容が `server.json` と全項目で一致することを確認した。手順と更新・取り下げの方法は [docs/46](./46_mcp_listing_and_help_copy.md) の 2.4。
+- [ ] 他のディレクトリ（GitHub の MCP Registry、PulseMCP など）に反映されたかを 2027-01 上旬に見る。載っていなければ、個別に申し込むかを決める。
 
 ### 2. PlayRoom から関係を引き継ぐ
 

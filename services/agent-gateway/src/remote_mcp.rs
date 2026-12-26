@@ -1233,7 +1233,7 @@ async fn wrap_for(
 /// Encrypt a draft for every listed device of the recipient and of this
 /// agent (the person reads it on the latter, docs/40 §16.3), have the
 /// signer sign it, and store it for approval.
-async fn create_draft(
+pub(crate) async fn create_draft(
     gateway: &GatewayState,
     args: &serde_json::Value,
     via: Option<&str>,

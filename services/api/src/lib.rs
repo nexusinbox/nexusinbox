@@ -566,6 +566,9 @@ struct Agent {
     bio: String,
     /// Shown on the public page /to/<aid> (docs/36). Off by default.
     share_enabled: bool,
+    /// AI tools on the computer only write drafts (docs/47). On for new
+    /// agents.
+    ai_draft_only: bool,
     /// The devices that can read this agent's new messages, oldest first
     /// (docs/38 stage 4). Agent lists only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2984,6 +2987,7 @@ async fn agent_owned_by_user_in_db(
         dids: Vec::new(),
         bio: String::new(),
         share_enabled: false,
+        ai_draft_only: true,
         devices: Vec::new(),
         device_list: None,
         auto_reply_device: None,
@@ -7667,6 +7671,7 @@ async fn list_agents(
               a.created_at::text AS created_at,
               a.bio,
               a.share_enabled,
+              a.ai_draft_only,
               a.auto_reply_device,
               COALESCE(
                 (SELECT array_agg(k.did ORDER BY k.activated_at)
@@ -7766,6 +7771,7 @@ async fn list_agents(
                 dids: row.get("dids"),
                 bio: row.get("bio"),
                 share_enabled: row.get("share_enabled"),
+                ai_draft_only: row.get("ai_draft_only"),
             });
         }
         out
@@ -7921,6 +7927,7 @@ async fn create_agent(
             dids: Vec::new(),
             bio: String::new(),
             share_enabled: false,
+            ai_draft_only: true,
             devices: Vec::new(),
             device_list: None,
             auto_reply_device: None,
@@ -7951,6 +7958,7 @@ struct UpdateAgentRequest {
     auto_reply: Option<bool>,
     bio: Option<String>,
     share_enabled: Option<bool>,
+    ai_draft_only: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -7960,6 +7968,7 @@ struct UpdateAgentResponse {
     auto_reply: bool,
     bio: String,
     share_enabled: bool,
+    ai_draft_only: bool,
 }
 
 const MAX_AGENT_BIO_CHARS: usize = 160;
@@ -8000,9 +8009,10 @@ async fn update_agent(
         && payload.auto_reply.is_none()
         && payload.bio.is_none()
         && payload.share_enabled.is_none()
+        && payload.ai_draft_only.is_none()
     {
         return Err(validation_error(
-            "at least one of label, auto_reply, bio or share_enabled must be provided",
+            "at least one of label, auto_reply, bio, share_enabled or ai_draft_only must be provided",
         ));
     }
     if let Some(label) = payload.label.as_deref() {
@@ -8015,16 +8025,34 @@ async fn update_agent(
 
     if let Some(pool) = maybe_pool {
         let user_uuid = parse_user_uuid(&user_id)?;
+        // Letting AI tools send again widens what they may do (docs/47 §3.4).
+        if payload.ai_draft_only == Some(false) {
+            require_recent_sign_in(
+                &state,
+                &headers,
+                &pool,
+                "sign in with World ID again to let AI tools send without your approval",
+            )
+            .await?;
+        }
         let row = sqlx::query(
             r#"
-            UPDATE agents
+            WITH before AS (
+              SELECT id, ai_draft_only FROM agents
+              WHERE id = $3 AND user_id = $4 FOR UPDATE
+            )
+            UPDATE agents a
             SET
               label      = COALESCE($1, label),
               auto_reply = COALESCE($2, auto_reply),
               bio        = COALESCE($5, bio),
-              share_enabled = COALESCE($6, share_enabled)
-            WHERE id = $3 AND user_id = $4
-            RETURNING label, auto_reply, bio, share_enabled
+              share_enabled = COALESCE($6, share_enabled),
+              ai_draft_only = COALESCE($7, a.ai_draft_only)
+            FROM before
+            WHERE a.id = before.id
+            RETURNING a.label, a.auto_reply, a.bio, a.share_enabled, a.ai_draft_only,
+                      a.ai_draft_only <> before.ai_draft_only AS draft_only_changed,
+                      (SELECT aid FROM agent_identities WHERE agent_id = a.id LIMIT 1) AS aid
             "#,
         )
         .bind(payload.label.as_deref())
@@ -8033,16 +8061,33 @@ async fn update_agent(
         .bind(user_uuid)
         .bind(bio)
         .bind(payload.share_enabled)
+        .bind(payload.ai_draft_only)
         .fetch_optional(&pool)
         .await
         .map_err(|error| internal_error("failed to update agent", error))?;
         if let Some(row) = row {
+            let ai_draft_only: bool = row.get("ai_draft_only");
+            if row.get("draft_only_changed") {
+                record_audit_event(
+                    pool,
+                    user_uuid,
+                    None,
+                    row.get("aid"),
+                    if ai_draft_only {
+                        "ai_draft_only_enabled"
+                    } else {
+                        "ai_draft_only_disabled"
+                    },
+                    serde_json::json!({}),
+                );
+            }
             return Ok(Json(UpdateAgentResponse {
                 id: agent_id,
                 label: row.get("label"),
                 auto_reply: row.get("auto_reply"),
                 bio: row.get("bio"),
                 share_enabled: row.get("share_enabled"),
+                ai_draft_only,
             }));
         }
     } else {
@@ -8064,12 +8109,16 @@ async fn update_agent(
             if let Some(share) = payload.share_enabled {
                 agent.share_enabled = share;
             }
+            if let Some(draft_only) = payload.ai_draft_only {
+                agent.ai_draft_only = draft_only;
+            }
             return Ok(Json(UpdateAgentResponse {
                 id: agent.id,
                 label: agent.label.clone(),
                 auto_reply: agent.auto_reply,
                 bio: agent.bio.clone(),
                 share_enabled: agent.share_enabled,
+                ai_draft_only: agent.ai_draft_only,
             }));
         }
     }
@@ -12624,7 +12673,142 @@ async fn send_message(
     JsonBody(payload): JsonBody<SendMessageRequest>,
 ) -> Result<(StatusCode, Json<SendMessageResponse>), (StatusCode, Json<ErrorResponse>)> {
     let ctx = authenticated_context(&state, &headers, method.as_str(), uri.path()).await?;
-    send_message_as(state, ctx, headers, payload).await
+    let claim = draft_only_gate(&state, &ctx, &payload).await?;
+    let result = send_message_as(state, ctx, headers, payload).await;
+    // Refused, so nothing went out: the executor may try again with this
+    // claim. After a server error it is unclear whether the reply was
+    // delivered, and a missed reply is better than a second one.
+    let refused = matches!(&result, Err((status, _)) if status.is_client_error());
+    if let (true, Some((pool, message_id))) = (refused, claim) {
+        if let Err(error) =
+            sqlx::query("UPDATE message_index SET auto_reply_claim_used_at = NULL WHERE id = $1")
+                .bind(message_id)
+                .execute(&pool)
+                .await
+        {
+            tracing::error!(%error, "failed to give an unused auto-reply claim back");
+        }
+    }
+    result
+}
+
+/// How long after claiming a message its automatic reply may go out.
+const DRAFT_ONLY_CLAIM_WINDOW_SECS: i32 = 5 * 60;
+
+/// Refuse a send with an agent token when the agent's AI tools may only
+/// write drafts (docs/47 §3.2). It is checked here and not on the computer,
+/// where an AI that can run commands could go around it.
+///
+/// The one exception is the automatic reply: the agent answers a message the
+/// server marked for one, to its sender, in its thread, while it holds the
+/// claim on it. Each claim lets one reply through; the claimed message is
+/// returned so that a send which failed can give it back.
+async fn draft_only_gate(
+    state: &AppState,
+    ctx: &AuthContext,
+    payload: &SendMessageRequest,
+) -> Result<Option<(PgPool, Uuid)>, (StatusCode, Json<ErrorResponse>)> {
+    let AuthContext::Agent {
+        credential_id, aid, ..
+    } = ctx
+    else {
+        return Ok(None);
+    };
+    let Some(pool) = state
+        .database_pool()
+        .await
+        .map_err(|message| internal_server_error(&message))?
+    else {
+        return Ok(None);
+    };
+    let user_uuid = parse_user_uuid(ctx.user_id())?;
+    let settings: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT a.ai_draft_only, a.auto_reply FROM agent_identities ai \
+         JOIN agents a ON a.id = ai.agent_id WHERE ai.aid = $1 AND a.user_id = $2",
+    )
+    .bind(aid)
+    .bind(user_uuid)
+    .fetch_optional(&pool)
+    .await
+    .map_err(|e| internal_error("draft-only lookup failed", e))?;
+    let (draft_only, auto_reply) = settings.unwrap_or((true, false));
+    if !draft_only {
+        return Ok(None);
+    }
+
+    let recipient = payload.recipient_did.as_deref().unwrap_or_default().trim();
+    let thread_id = payload
+        .envelope
+        .as_ref()
+        .and_then(|e| e.metadata.as_ref())
+        .and_then(|m| m.thread_id);
+    if auto_reply && !recipient.is_empty() && thread_id.is_some() {
+        let used: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            UPDATE message_index SET auto_reply_claim_used_at = NOW()
+            WHERE auto_reply_claim_used_at IS NULL AND id = (
+              SELECT m.id FROM message_index m
+              WHERE m.owner_user_id = $1
+                AND m.recipient_did IN (SELECT did FROM agent_identity_keys WHERE aid = $2)
+                AND COALESCE(m.thread_id, m.id) = $3
+                AND m.auto_reply_decision IN ('auto_accept', 'auto_decline')
+                AND m.auto_reply_claimed_at > NOW() - make_interval(secs => $5)
+                AND m.auto_reply_sent_at IS NULL
+                AND m.auto_reply_claim_used_at IS NULL
+                AND (m.sender_did = $4 OR EXISTS (
+                  SELECT 1 FROM agent_identity_keys s
+                  WHERE s.did = m.sender_did
+                    AND (s.aid = $4 OR s.aid IN (
+                      SELECT aid FROM agent_identity_keys WHERE did = $4))))
+              ORDER BY m.auto_reply_claimed_at
+              LIMIT 1
+              FOR UPDATE SKIP LOCKED
+            )
+            RETURNING id
+            "#,
+        )
+        .bind(user_uuid)
+        .bind(aid)
+        .bind(thread_id)
+        .bind(recipient)
+        .bind(f64::from(DRAFT_ONLY_CLAIM_WINDOW_SECS))
+        .fetch_optional(&pool)
+        .await
+        .map_err(|e| internal_error("auto-reply claim lookup failed", e))?;
+        if let Some(message_id) = used {
+            return Ok(Some((pool, message_id)));
+        }
+    }
+
+    // One line a minute at most, so that retries do not bury the history.
+    let noted: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM agent_audit_log WHERE user_id = $1 AND aid = $2 \
+           AND event = 'agent_send_refused' AND created_at > NOW() - INTERVAL '1 minute')",
+    )
+    .bind(user_uuid)
+    .bind(aid)
+    .fetch_one(&pool)
+    .await
+    .map_err(|e| internal_error("audit lookup failed", e))?;
+    if !noted {
+        record_audit_event(
+            pool,
+            user_uuid,
+            Some(*credential_id),
+            Some(aid.clone()),
+            "agent_send_refused",
+            serde_json::json!({}),
+        );
+    }
+    Err((
+        StatusCode::FORBIDDEN,
+        Json(ErrorResponse {
+            error: "draft_only".to_string(),
+            message: "not sent: this agent's AI tools may only write drafts, and its person sends them. \
+                      Create a draft instead, and tell the person it is waiting on Home in NexusInbox."
+                .to_string(),
+        }),
+    ))
 }
 
 /// The send path after authentication. Also used to send an AI draft the
@@ -16742,6 +16926,7 @@ async fn claim_auto_reply(
          UPDATE message_index SET auto_reply_claimed_at = NOW() \
          WHERE id = $1 AND owner_user_id = $2 \
            AND auto_reply_sent_at IS NULL AND auto_reply_claimed_at IS NULL \
+           AND auto_reply_claim_used_at IS NULL \
            AND (SELECT COUNT(*) FROM message_index m \
                 WHERE m.owner_user_id = $2 \
                   AND m.recipient_did IN (SELECT did FROM agent_dids) \
@@ -16782,7 +16967,8 @@ async fn release_auto_reply_claim(
     let released = sqlx::query(
         "UPDATE message_index SET auto_reply_claimed_at = NULL \
          WHERE id = $1 AND owner_user_id = $2 \
-           AND auto_reply_sent_at IS NULL AND auto_reply_claimed_at IS NOT NULL",
+           AND auto_reply_sent_at IS NULL AND auto_reply_claimed_at IS NOT NULL \
+           AND auto_reply_claim_used_at IS NULL",
     )
     .bind(message_id)
     .bind(user_uuid)
@@ -18873,6 +19059,7 @@ mod internal_tests {
             dids: Vec::new(),
             bio: String::new(),
             share_enabled: false,
+            ai_draft_only: true,
             devices: Vec::new(),
             device_list: None,
             auto_reply_device: None,

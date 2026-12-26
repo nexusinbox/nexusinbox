@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI ツールの送信（案）</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1f2933; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #1a56db; --accent-soft: #e8efff;
+    --ok: #0f7b4b; --ok-soft: #e7f6ee; --warn: #8a5a00; --warn-soft: #fff7e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.7 -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+  @media (max-width: 880px) { .wrap { grid-template-columns: 1fr; } }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  .scenes { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .scenes button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .scenes button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* The settings page, simplified */
+  .page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 640px) { .page { grid-template-columns: 1fr; } }
+  .list { display: grid; gap: 8px; align-content: start; }
+  .agent { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .agent.sel { border: 1.5px solid var(--accent); background: var(--accent-soft); }
+  .agent b { display: block; font-size: 14px; }
+  .agent .line { color: var(--muted); }
+  .new { color: var(--accent); font-size: 12px; font-weight: 700; margin-left: 4px; }
+  .detail { display: grid; gap: 14px; align-content: start; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .head h2 { margin: 0; font-size: 20px; }
+  .ghost { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+
+  .status { background: var(--card); border: 1.5px solid var(--accent); border-radius: 14px; padding: 18px 20px; box-shadow: 0 0 0 4px var(--accent-soft); }
+  .status h3 { margin: 0 0 12px; font-size: 15px; }
+  .row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr; gap: 2px; } }
+  .key { color: var(--muted); font-size: 13px; padding-top: 1px; }
+  .val b { font-weight: 600; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .dot.ok { background: #16a34a; }
+  .dot.warn { background: #f59e0b; }
+  .dot.off { background: #9ca3af; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .note { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-top: 8px; }
+  .cmd { display: flex; align-items: center; gap: 10px; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 10px 12px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 8px; }
+  .cmd code { flex: 1; min-width: 0; width: 0; overflow-x: auto; white-space: nowrap; }
+  .cmd button { font: 12px system-ui; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+  .link { color: var(--accent); font-size: 13px; cursor: pointer; margin-left: 8px; white-space: nowrap; }
+  .btn { font: inherit; font-size: 13px; border-radius: 999px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--accent); background: var(--card); color: var(--accent); margin-top: 8px; }
+  ul.log { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  ul.log li { font-size: 14px; }
+  ul.log time { color: var(--muted); font-size: 12px; margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .ok-t { color: var(--ok); font-weight: 600; }
+  .q-t { color: var(--warn); font-weight: 600; }
+
+  .rest { background: var(--card); border: 1px dashed var(--line); border-radius: 14px; padding: 14px 18px; color: var(--muted); font-size: 13px; }
+  .rest div { padding: 6px 0; border-top: 1px dashed var(--line); }
+  .rest div:first-child { border-top: 0; }
+
+  aside .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; font-size: 13px; }
+  aside h3 { font-size: 14px; margin: 0 0 8px; }
+  aside ul, aside ol { padding-left: 18px; margin: 0; }
+  aside li { margin: 5px 0; }
+  [hidden] { display: none !important; }
+
+  .url { display: flex; align-items: center; gap: 10px; background: var(--accent-soft); border: 1px solid #c7d7fe; border-radius: 10px; padding: 9px 12px; margin-top: 8px; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .url code { flex: 1; min-width: 0; width: 0; overflow-x: auto; white-space: nowrap; }
+  .url button { font: 12px system-ui; background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+  ol.steps { margin: 10px 0 0; padding-left: 20px; font-size: 14px; }
+  ol.steps li { margin: 4px 0; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .dialog { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 10px; background: #fbfcfe; }
+  .dialog h4 { margin: 0 0 8px; font-size: 15px; }
+  .dialog ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .dialog li { margin: 4px 0; }
+  .dialog .actions { display: flex; gap: 8px; }
+  .okline { color: var(--ok); }
+</style>
+</head><body><div class="wrap"><main>
+<h1>AI ツールの送信（画面案）</h1>
+<p class="lead">エージェント設定の「いまの状態」に 1 行足す案です（docs/47）。上のボタンで状態を切り替えられます。</p>
+<div class="scenes">
+<button data-scene="on">オン（新しいエージェント）</button><button data-scene="offask">オフにする前</button><button data-scene="off">オフ（既存のエージェント）</button><button data-scene="auto">オン＋自動返信あり</button><button data-scene="browser">このブラウザだけ</button>
+</div>
+<section class="status"><h3>いまの状態</h3>
+<div class="row"><div class="key">端末</div><div class="val">
+<div data-show="on offask off auto"><span class="dot ok"></span><b>パソコン（macOS）</b>　動作中</div>
+<div data-show="browser"><span class="dot off"></span><b>このブラウザ</b></div></div></div>
+<div class="row"><div class="key">自動返信</div><div class="val">
+<div data-show="on offask off browser"><b>オフ</b></div><div data-show="auto"><b>空き時間の問い合わせに答える</b></div></div></div>
+<div class="row"><div class="key">クラウドの AI</div><div class="val"><div data-show="on offask off auto"><b>使えます</b><div class="sub">読み取りと下書きまで。送信はできません。</div></div><div data-show="browser"><span class="sub">ブラウザを閉じても動くようにすると使えます</span></div></div></div>
+<div class="row" data-show="on offask off auto"><div class="key">AI ツールの送信<span class="new">新</span></div><div class="val">
+<div data-show="on auto offask"><b class="okline">あなたが確認してから送る</b>
+<div class="sub">このパソコンの AI ツールは下書きまで。下書きはホームに出て、あなたが見て送ります。</div>
+<div class="sub" data-show="auto" style="margin-top:6px">自動返信は、これとは別に届いた依頼へ返事をします。</div>
+<div data-show="on auto"><button class="btn" data-go="offask">変更</button></div></div>
+<div data-show="offask"><div class="dialog"><h4>AI がそのまま送れるようにしますか</h4><ul>
+<li>このパソコンの AI ツールは、あなたの確認なしに、あなたのエージェントとして送れるようになります。</li>
+<li>届いたメッセージの文面に AI が誘導されて送ってしまうこともあります。</li>
+<li>World ID でもう一度確かめます（確かめてから 10 分有効）。</li></ul>
+<div class="actions"><button class="btn primary" data-go="on">今のまま</button><button class="btn" data-go="off">World ID で確かめて変更</button></div></div></div>
+<div data-show="off"><b>AI がそのまま送れる</b>
+<div class="note">AI には送る前に確認するよう指示していますが、守らなければ、あなたに聞かずに送れます。</div><button class="btn primary" data-go="on">確認してから送るようにする</button></div>
+</div></div>
+</section></main>
+<aside><div class="box"><h3>この案のねらい</h3><ul><li>止めるのはサーバー。パソコンの中の AI は外せません。</li><li>安全な側に戻すのは 1 回押すだけ。ゆるめるときだけ確かめ直します。</li><li>「このブラウザだけ」のエージェントには行を出しません。</li></ul></div></aside>
+</div><script>
+const go=s=>{document.querySelectorAll('[data-show]').forEach(e=>e.hidden=!e.dataset.show.split(' ').includes(s));document.querySelectorAll('[data-scene]').forEach(b=>b.classList.toggle('on',b.dataset.scene===s))};
+document.addEventListener('click',e=>{const s=e.target.dataset.scene||e.target.dataset.go;if(s)go(s)});go('on');
+</script></body></html>
