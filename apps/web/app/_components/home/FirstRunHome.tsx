@@ -5,6 +5,7 @@
 // records (lib/home/first-run.ts); nothing is published before the person
 // has read what becomes visible.
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { sendSelfTest } from "../../../lib/agents/send-self-test";
@@ -163,9 +164,14 @@ function CardStep({ agent, done, current }: { agent: Agent; done: boolean; curre
           {failed ? <Failed>{t("firstHome.card.failed")}</Failed> : null}
         </form>
       ) : (
-        <button type="button" className={buttonClass("card", current)} onClick={() => setOpen(true)}>
-          {t("firstHome.card.button")}
-        </button>
+        <div className="home-acts">
+          <Link href={`/settings/agents?agent=${encodeURIComponent(agent.did)}`} className={buttonClass("card", current)}>
+            {t("firstHome.card.askAi")}
+          </Link>
+          <button type="button" className="home-link" onClick={() => setOpen(true)}>
+            {t("firstHome.card.button")}
+          </button>
+        </div>
       )}
     </Step>
   );

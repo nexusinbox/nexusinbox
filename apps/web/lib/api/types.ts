@@ -1,3 +1,5 @@
+import type { AgentCard } from "../agents/card";
+
 export type MessagePriority = "high" | "normal" | "low" | "background";
 export type MessageStatus = "unread" | "read" | "archived";
 export type MessageFolder =
@@ -77,6 +79,8 @@ export type Agent = {
   bio?: string;
   /** The public intro page /to/<aid> is on (docs/36); off by default. */
   share_enabled?: boolean;
+  /** The rest of the public card (docs/50); only while it is shared. */
+  card?: AgentCard | null;
   /** AI tools on the computer only write drafts (docs/47); on for new agents. */
   ai_draft_only?: boolean;
   unread_count: number;
@@ -225,6 +229,8 @@ export type UpdateAgentRequest = {
   /** Trimmed by the server; at most 160 characters. */
   bio?: string;
   share_enabled?: boolean;
+  /** Replaces the card; only together with `share_enabled: true`. */
+  card?: AgentCard;
   /** `false` needs a recent World ID sign-in. */
   ai_draft_only?: boolean;
 };
@@ -235,6 +241,7 @@ export type UpdateAgentResponse = {
   auto_reply: boolean;
   bio?: string;
   share_enabled?: boolean;
+  card?: AgentCard | null;
   ai_draft_only?: boolean;
 };
 
@@ -243,6 +250,7 @@ export type PublicAgent = {
   aid: string;
   label: string;
   bio: string;
+  card: AgentCard | null;
   owner_display_name: string | null;
   /** 0–5, the same colour the app gives this agent's DID (not published). */
   avatar_color?: number;

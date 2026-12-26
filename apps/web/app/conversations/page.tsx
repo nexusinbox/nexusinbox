@@ -11,6 +11,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CircleSwitch, LivingCircle } from "../_components/LivingCircle";
 import { AppShell } from "../_components/AppShell";
 import { ColumnHandle } from "../_components/ColumnHandle";
+import { pickedTopic } from "../../lib/agents/card";
 import { checkReceived, receivedWarns, receivedGone, type ReceivedCheck } from "../../lib/agents/sender-check";
 import { RefreshIconButton } from "../_components/RefreshIconButton";
 import { AutoReplyStatus } from "../_components/AutoReplyStatus";
@@ -510,6 +511,8 @@ function MessagesPageInner() {
     ? (agentList.find((a) => a.did === asParam || a.dids?.includes(asParam)) ?? agentList[0])
     : undefined;
   const withDid = withTarget?.did ?? null;
+  // The topic picked on that agent's public card (docs/50).
+  const topic = withParam && !withTarget?.failed ? pickedTopic(withParam) : "";
   const withConversation =
     withDid && withOwnAgent
       ? (conversations.find((c) => {
@@ -859,6 +862,7 @@ function MessagesPageInner() {
               <ConversationView
                 key={active.key}
                 conversation={active}
+                topic={active.key === withConversation?.key ? topic : ""}
                 name={counterpartName(active)}
                 subLine={counterpartSubLine(active)}
                 isContact={isKnown(active.counterpartDid)}
@@ -882,6 +886,7 @@ function MessagesPageInner() {
                 <EmptyConversationView
                   key={withOwnAgent.did + "|" + withParam}
                   ownAgent={withOwnAgent}
+                  topic={topic}
                   counterpart={withDid}
                   avatarDid={withDid}
                   name={nameFor(withDid, withTarget?.label ?? null)}

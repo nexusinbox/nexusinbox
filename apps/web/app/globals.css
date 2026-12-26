@@ -1476,13 +1476,6 @@ button, input, textarea, select {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.ap-bio {
-  margin: 6px 0 0;
-  font-size: var(--fs-md);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.ap-bio.muted,
 .ap-hint {
   color: var(--text-muted);
   font-size: var(--fs-sm);
@@ -4752,6 +4745,118 @@ details[open] .help-accordion-chevron {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The card editor (docs/50). */
+.ic-ask {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.ic-ask h4 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: 1.5;
+}
+.ic-ask p {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.ic-ask > :is(details, .ap-field) {
+  width: 100%;
+}
+.ic-ask summary {
+  padding: 6px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.ic-ask .sh-text {
+  box-sizing: border-box;
+  width: 100%;
+}
+.ic-group {
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-md);
+}
+.ic-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: var(--fs-sm);
+}
+.ic-public {
+  margin: 8px 0 0;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+.ap-count.over {
+  color: var(--danger);
+}
+.ic-themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ic-themes legend {
+  padding: 0 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.ic-themes label {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ic-themes label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ic-themes label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ic-themes input {
+  position: absolute;
+  opacity: 0;
+}
+.ic-themes small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.ic-swatch {
+  height: 40px;
+  border-radius: 8px;
+}
+.ic-swatch.cosmos {
+  background:
+    radial-gradient(1.5px 1.5px at 22% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 60% 62%, #fff, transparent),
+    radial-gradient(circle at 85% 0, #3a3fa0, #0a0e26 70%);
+}
+.ic-swatch.aurora {
+  background: linear-gradient(120deg, #14b98a, #2f7dff 55%, #7a4dff);
+}
+.ic-swatch.minimal {
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(#16181d, #16181d) 10px 50% / 45% 2px no-repeat #fbfbf9;
+}
 .sh-panel {
   display: grid;
   gap: 8px;
@@ -5081,10 +5186,6 @@ details[open] .help-accordion-chevron {
 .pa-dark .pa-cta:hover {
   background: linear-gradient(135deg, #7dd7ff 0%, #a9b8ff 50%, #d49eff 100%);
   box-shadow: 0 14px 40px rgba(120, 140, 255, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.3) inset;
-}
-.pa-dark .dm-av.lg {
-  border-color: #0c1020;
-  box-shadow: 0 0 24px rgba(125, 215, 255, 0.25);
 }
 .pa-dark .dm-bot {
   background: #0a0c18;

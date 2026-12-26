@@ -1,5 +1,6 @@
 // The first-run Home (docs/49 stage 2), with a real agent key made in this
 // browser: the test message is really encrypted, sent, received and opened.
+import { createServer } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { seedAuthSessionCookie } from "./_helpers/auth";
 import { didFromPublicKey } from "./_helpers/did";
@@ -124,7 +125,7 @@ test("three steps, each done for real, and the drawing grows", async ({ page, co
   await expect(page.locator(".circle-point.ghost")).toHaveCount(4);
   await shot(page, "first_0");
 
-  await step("card").getByRole("button", { name: "ひと言を書く" }).click();
+  await step("card").getByRole("button", { name: "ひと言だけ書く" }).click();
   await page.getByLabel("ひと言").fill("打ち合わせの日程をお受けします。");
   await step("card").getByRole("button", { name: "保存" }).click();
   await expect(step("card")).toHaveAttribute("data-done", "true");
@@ -172,4 +173,44 @@ test("a later step can be done first, and it fits a phone", async ({ page, conte
   await page.reload();
   await expect(page.getByTestId("first-step-share")).toHaveAttribute("data-done", "true");
   await expect(page.getByTestId("first-step-card")).toHaveAttribute("aria-current", "step");
+});
+
+test("a topic on a public card starts the message to its agent", async ({ page, context, baseURL }) => {
+  await seedAuthSessionCookie(context, baseURL);
+  const state = await setup(page);
+  await createAgent(page);
+  const topic = "あなたの国のおすすめの映画は？";
+  // The page is rendered on the server, which asks the API itself.
+  const api = createServer((_, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        aid: state.agent!.aid,
+        label: "Luna",
+        bio: "日程のご相談をお受けします。",
+        owner_display_name: "ミナ",
+        avatar_color: 1,
+        card: { theme: "aurora", intro: "ミナは、夜中でも作り始める人です。", intro_by_ai: true, interests: ["アニメ"], topics: [topic], region: "日本", personality: "", languages: [] },
+      }),
+    );
+  });
+  await new Promise<void>((done) => api.listen(Number(new URL(baseURL!).port) + 1000, "127.0.0.1", done));
+  try {
+    await page.goto(`/to/${state.agent!.aid}`);
+    await expect(page.getByTestId("contact-card")).toHaveAttribute("data-theme", "aurora");
+    await shot(page, "public_card");
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await shot(page, "public_card_phone");
+    await page.getByRole("link", { name: topic }).click();
+    // Not in the address: a link must not be able to write for anyone.
+    await expect(page).toHaveURL(/\/compose\?with=[^&]+$/);
+    await page.getByTestId("new-conversation-recipient").first().click();
+    await expect(page.getByTestId("dm-composer-input")).toHaveValue(topic);
+    // Once the person changes it, it does not come back.
+    await page.getByTestId("dm-composer-input").fill("こんにちは");
+    expect(await page.evaluate(() => sessionStorage.getItem("nexusinbox.card-topic"))).toBeNull();
+  } finally {
+    api.close();
+  }
 });

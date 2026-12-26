@@ -34,14 +34,11 @@ import {
   daemonEnrollCommand,
   daemonStartCommand,
 } from "../../../lib/agents/enroll-command";
-import { ContactCard } from "../../_components/ContactCard";
-import { AgentSharePanel } from "../../_components/AgentSharePanel";
+import { AgentCardEditor } from "../../_components/AgentCardEditor";
 import { Avatar } from "../../_components/messages/ConversationView";
-import { avatarColorIndex } from "../../../lib/inbox/conversations";
 import { conversationsHref } from "../../../lib/url/conversations";
 
 // The server's limit for an agent's bio (PATCH /agents/{id}).
-const BIO_MAX = 160;
 
 type Banner = { tone: "info" | "error" | "success"; text: string } | null;
 type CreatedCredentialNotice = {
@@ -614,12 +611,8 @@ export default function AgentsSettingsPage() {
     const wanted = new URLSearchParams(window.location.search).get("agent");
     if (wanted) setActiveDid(wanted);
   }, []);
-  const [editingLabel, setEditingLabel] = useState<string>("");
-  const [editingBio, setEditingBio] = useState<string>("");
   const [credLabel, setCredLabel] = useState<string>("");
   const [createdCredential, setCreatedCredential] = useState<CreatedCredentialNotice | null>(null);
-  const [isEditing, setIsEditing] = useState<boolean>(false);
-  const [isSharing, setIsSharing] = useState<boolean>(false);
   const [banner, setBanner] = useState<Banner>(null);
   const [showRevoked, setShowRevoked] = useState<boolean>(false);
   // Ticking clock so the pending-activation countdown re-renders without
@@ -646,43 +639,16 @@ export default function AgentsSettingsPage() {
 
   // Reset per-agent transient state whenever the selection changes so
   // nothing visibly bleeds across agents:
-  //   - profile edit buffer (would clobber the new agent's name and bio)
   //   - one-shot credential notice (the credentialId / enrollmentSecret
   //     panel is bound to the agent it was created for; keeping it
   //     visible after the user switches agents is confusing and looks
   //     like the values belong to the new selection)
   useEffect(() => {
-    setIsEditing(false);
-    setEditingLabel(activeAgent?.label ?? "");
-    setEditingBio(activeAgent?.bio ?? "");
     setCreatedCredential(null);
-  }, [activeAgent?.did, activeAgent?.label, activeAgent?.bio]);
-  // The share panel belongs to the agent it was opened for.
+  }, [activeAgent?.did]);
   useEffect(() => {
-    setIsSharing(false);
     setDetailsOpen(false);
   }, [activeAgent?.did]);
-
-  const handleSaveProfile = async () => {
-    if (!activeAgent) return;
-    const label = editingLabel.trim();
-    const bio = editingBio.trim();
-    if (!label) {
-      setBanner({ tone: "error", text: t("agents.bannerNameEmpty") });
-      return;
-    }
-    if (label === activeAgent.label && bio === (activeAgent.bio ?? "")) {
-      setIsEditing(false);
-      return;
-    }
-    try {
-      await updateAgent.mutateAsync({ id: activeAgent.id, body: { label, bio } });
-      setIsEditing(false);
-      setBanner({ tone: "success", text: t("agents.bannerProfileUpdated") });
-    } catch {
-      setBanner({ tone: "error", text: t("agents.bannerProfileFailed") });
-    }
-  };
 
   const handleToggleAutoReply = async () => {
     if (!activeAgent) return;
@@ -840,101 +806,7 @@ export default function AgentsSettingsPage() {
                 ) : null}
 
                 <div className="ap-cols">
-                <div className="ap-card">
-                  {/* While editing, the card shows what is being typed. */}
-                  <ContactCard
-                    preview
-                    label={isEditing ? editingLabel || activeAgent.label : activeAgent.label}
-                    owner={session.data?.user?.display_name}
-                    bio={isEditing ? editingBio : activeAgent.bio}
-                    color={avatarColorIndex(activeAgent.did)}
-                  />
-                  {isEditing ? (
-                    <form
-                      className="ap-edit"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void handleSaveProfile();
-                      }}
-                    >
-                      <label className="ap-field">
-                        <span>{t("agents.nameLabel")}</span>
-                        <input
-                          className="input"
-                          value={editingLabel}
-                          onChange={(event) => setEditingLabel(event.target.value)}
-                          placeholder={t("agents.namePlaceholder")}
-                          autoFocus
-                        />
-                      </label>
-                      <label className="ap-field">
-                        <span>{t("agents.bioLabel")}</span>
-                        <textarea
-                          className="input"
-                          rows={2}
-                          value={editingBio}
-                          maxLength={BIO_MAX}
-                          onChange={(event) => setEditingBio(event.target.value)}
-                          placeholder={t("agents.bioPlaceholder")}
-                        />
-                        <span className="ap-count">
-                          {editingBio.length}/{BIO_MAX}
-                        </span>
-                      </label>
-                      <div className="dm-btns">
-                        <button
-                          className="dm-btn accent"
-                          type="submit"
-                          disabled={updateAgent.isPending}
-                        >
-                          {t("agents.save")}
-                        </button>
-                        <button
-                          className="dm-btn"
-                          type="button"
-                          onClick={() => {
-                            setIsEditing(false);
-                            setEditingLabel(activeAgent.label);
-                            setEditingBio(activeAgent.bio ?? "");
-                          }}
-                          disabled={updateAgent.isPending}
-                        >
-                          {t("agents.cancel")}
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      {activeAgent.bio ? null : <p className="ap-bio muted">{t("agents.bioEmpty")}</p>}
-                      <div className="ap-actions">
-                        <button
-                          className="home-btn primary"
-                          type="button"
-                          aria-expanded={isSharing}
-                          onClick={() => setIsSharing((open) => !open)}
-                          data-testid="agent-share"
-                        >
-                          {t("share.button")}
-                        </button>
-                        <button
-                          className="home-btn"
-                          type="button"
-                          onClick={() => {
-                            setIsEditing(true);
-                            setIsSharing(false);
-                            setEditingLabel(activeAgent.label);
-                            setEditingBio(activeAgent.bio ?? "");
-                            setBanner(null);
-                          }}
-                          data-testid="agent-profile-edit"
-                        >
-                          {t("agents.profileEdit")}
-                        </button>
-                      </div>
-                      {isSharing ? <AgentSharePanel agent={activeAgent} card={false} /> : null}
-                    </>
-                  )}
-                </div>
+                <AgentCardEditor key={activeAgent.id} agent={activeAgent} owner={session.data?.user?.display_name} />
 
                 <AgentStatusCard key={activeAgent.id} agent={activeAgent}>
                 <Fold title={t("agentFlow.details")} open={detailsOpen} onToggle={setDetailsOpen} testId="agent-details">

@@ -28,6 +28,7 @@ import {
   useSendMessageMutation,
   useUpdateMessageStatusMutation,
 } from "../../../lib/api/hooks";
+import { forgetTopic } from "../../../lib/agents/card";
 import { defaultApiClient } from "../../../lib/api/client";
 import type {
   Agent,
@@ -159,6 +160,7 @@ function timeLabel(iso: string, locale: Locale): string {
 
 export function ConversationView({
   conversation,
+  topic,
   name,
   subLine,
   isContact,
@@ -169,6 +171,8 @@ export function ConversationView({
   onArchived,
 }: {
   conversation: Conversation;
+  /** What the composer starts with, from the other side's card. */
+  topic: string;
   name: string;
   subLine: string | null;
   isContact: boolean;
@@ -812,6 +816,7 @@ export function ConversationView({
         name={name}
         threadId={conversation.threadId ?? conversation.latest.entry.id}
         replyToId={conversation.latestReceived?.id ?? null}
+        topic={topic}
       />
     </div>
   );
@@ -824,6 +829,7 @@ export function ConversationView({
  */
 export function EmptyConversationView({
   ownAgent,
+  topic,
   counterpart,
   avatarDid,
   name,
@@ -831,6 +837,8 @@ export function EmptyConversationView({
   onBack,
 }: {
   ownAgent: Agent;
+  /** What the composer starts with, from the other side's card. */
+  topic: string;
   counterpart: string;
   /** DID for the avatar colour, once known. */
   avatarDid: string;
@@ -866,6 +874,7 @@ export function EmptyConversationView({
         name={name}
         threadId={null}
         replyToId={null}
+        topic={topic}
       />
     </div>
   );
@@ -1017,6 +1026,7 @@ function Composer({
   name,
   threadId,
   replyToId,
+  topic,
 }: {
   ownDid: string;
   ownDids: string[];
@@ -1029,10 +1039,11 @@ function Composer({
   threadId: string | null;
   /** Newest received message, for the full form's reply. */
   replyToId: string | null;
+  topic: string;
 }) {
   const { t } = useTranslation();
   const sendMessage = useSendMessageMutation();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(topic);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
   const [sendStop, setSendStop] = useState<SendStop | null>(null);
@@ -1114,6 +1125,7 @@ function Composer({
         encryptedKeys,
         senderEncryptedKeys,
       });
+      forgetTopic();
       setText("");
     } catch (err) {
       if (isSendStop(err)) setSendStop(err);
@@ -1161,7 +1173,10 @@ function Composer({
           ref={textareaRef}
           rows={1}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            forgetTopic();
+            setText(event.target.value);
+          }}
           onKeyDown={(event) => {
             // Ctrl/Cmd+Enter sends; Enter alone makes a new line.
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

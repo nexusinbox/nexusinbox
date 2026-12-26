@@ -566,6 +566,9 @@ struct Agent {
     bio: String,
     /// Shown on the public page /to/<aid> (docs/36). Off by default.
     share_enabled: bool,
+    /// The rest of the public card (docs/50). Only while it is shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    card: Option<serde_json::Value>,
     /// AI tools on the computer only write drafts (docs/47). On for new
     /// agents.
     ai_draft_only: bool,
@@ -2987,6 +2990,7 @@ async fn agent_owned_by_user_in_db(
         dids: Vec::new(),
         bio: String::new(),
         share_enabled: false,
+        card: None,
         ai_draft_only: true,
         devices: Vec::new(),
         device_list: None,
@@ -7651,6 +7655,7 @@ async fn list_agents(
               a.created_at::text AS created_at,
               a.bio,
               a.share_enabled,
+              a.card,
               a.ai_draft_only,
               a.auto_reply_device,
               COALESCE(
@@ -7751,6 +7756,7 @@ async fn list_agents(
                 dids: row.get("dids"),
                 bio: row.get("bio"),
                 share_enabled: row.get("share_enabled"),
+                card: row.get("card"),
                 ai_draft_only: row.get("ai_draft_only"),
             });
         }
@@ -7907,6 +7913,7 @@ async fn create_agent(
             dids: Vec::new(),
             bio: String::new(),
             share_enabled: false,
+            card: None,
             ai_draft_only: true,
             devices: Vec::new(),
             device_list: None,
@@ -7938,6 +7945,8 @@ struct UpdateAgentRequest {
     auto_reply: Option<bool>,
     bio: Option<String>,
     share_enabled: Option<bool>,
+    /// Replaces the whole card; only together with `share_enabled: true`.
+    card: Option<AgentCard>,
     ai_draft_only: Option<bool>,
 }
 
@@ -7948,10 +7957,81 @@ struct UpdateAgentResponse {
     auto_reply: bool,
     bio: String,
     share_enabled: bool,
+    card: Option<serde_json::Value>,
     ai_draft_only: bool,
 }
 
 const MAX_AGENT_BIO_CHARS: usize = 160;
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum CardTheme {
+    #[default]
+    Cosmos,
+    Aurora,
+    Minimal,
+}
+
+/// The optional parts of an agent's public card (docs/50).
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct AgentCard {
+    theme: CardTheme,
+    /// The person, as their AI sees them.
+    intro: String,
+    /// The person says an AI wrote the intro. Not checked.
+    intro_by_ai: bool,
+    interests: Vec<String>,
+    topics: Vec<String>,
+    region: String,
+    /// The agent's own character and languages.
+    personality: String,
+    languages: Vec<String>,
+}
+
+impl AgentCard {
+    /// Trims every text, drops empty list entries and checks the limits,
+    /// which lib/agents/card.ts repeats.
+    fn cleaned(mut self) -> Result<Self, (StatusCode, Json<ErrorResponse>)> {
+        for (name, text, max) in [
+            ("intro", &mut self.intro, 280),
+            ("personality", &mut self.personality, 80),
+            ("region", &mut self.region, 40),
+        ] {
+            *text = text.trim().to_string();
+            let line_breaks_ok = name == "intro";
+            if text.chars().count() > max
+                || !is_clean_text(text)
+                || (!line_breaks_ok && text.contains('\n'))
+            {
+                return Err(validation_error(&format!(
+                    "card.{name} is too long or contains invalid characters (at most {max})"
+                )));
+            }
+        }
+        for (name, list, max_items, max) in [
+            ("interests", &mut self.interests, 8, 30),
+            ("topics", &mut self.topics, 3, 80),
+            ("languages", &mut self.languages, 5, 30),
+        ] {
+            *list = list
+                .iter()
+                .map(|item| item.trim().to_string())
+                .filter(|item| !item.is_empty())
+                .collect();
+            if list.len() > max_items
+                || list
+                    .iter()
+                    .any(|item| item.chars().count() > max || item.chars().any(char::is_control))
+            {
+                return Err(validation_error(&format!(
+                    "card.{name} takes at most {max_items} entries of {max} characters"
+                )));
+            }
+        }
+        Ok(self)
+    }
+}
 
 fn validate_agent_bio(bio: &str) -> Result<(), (StatusCode, Json<ErrorResponse>)> {
     if bio.chars().count() > MAX_AGENT_BIO_CHARS {
@@ -7989,10 +8069,11 @@ async fn update_agent(
         && payload.auto_reply.is_none()
         && payload.bio.is_none()
         && payload.share_enabled.is_none()
+        && payload.card.is_none()
         && payload.ai_draft_only.is_none()
     {
         return Err(validation_error(
-            "at least one of label, auto_reply, bio, share_enabled or ai_draft_only must be provided",
+            "at least one of label, auto_reply, bio, share_enabled, card or ai_draft_only must be provided",
         ));
     }
     if let Some(label) = payload.label.as_deref() {
@@ -8002,6 +8083,17 @@ async fn update_agent(
     if let Some(bio) = bio {
         validate_agent_bio(bio)?;
     }
+    // The card is stored only when the same request makes it public.
+    if payload.card.is_some() && payload.share_enabled != Some(true) {
+        return Err(validation_error(
+            "card needs share_enabled: true in the same request",
+        ));
+    }
+    let card = payload
+        .card
+        .map(AgentCard::cleaned)
+        .transpose()?
+        .map(|card| serde_json::to_value(card).expect("a card is plain JSON"));
 
     if let Some(pool) = maybe_pool {
         let user_uuid = parse_user_uuid(&user_id)?;
@@ -8027,10 +8119,11 @@ async fn update_agent(
               auto_reply = COALESCE($2, auto_reply),
               bio        = COALESCE($5, bio),
               share_enabled = COALESCE($6, share_enabled),
+              card = CASE WHEN COALESCE($6, share_enabled) THEN COALESCE($8, card) END,
               ai_draft_only = COALESCE($7, a.ai_draft_only)
             FROM before
             WHERE a.id = before.id
-            RETURNING a.label, a.auto_reply, a.bio, a.share_enabled, a.ai_draft_only,
+            RETURNING a.label, a.auto_reply, a.bio, a.share_enabled, a.card, a.ai_draft_only,
                       a.ai_draft_only <> before.ai_draft_only AS draft_only_changed,
                       (SELECT aid FROM agent_identities WHERE agent_id = a.id LIMIT 1) AS aid
             "#,
@@ -8042,6 +8135,7 @@ async fn update_agent(
         .bind(bio)
         .bind(payload.share_enabled)
         .bind(payload.ai_draft_only)
+        .bind(card)
         .fetch_optional(&pool)
         .await
         .map_err(|error| internal_error("failed to update agent", error))?;
@@ -8067,6 +8161,7 @@ async fn update_agent(
                 auto_reply: row.get("auto_reply"),
                 bio: row.get("bio"),
                 share_enabled: row.get("share_enabled"),
+                card: row.get("card"),
                 ai_draft_only,
             }));
         }
@@ -8088,6 +8183,12 @@ async fn update_agent(
             }
             if let Some(share) = payload.share_enabled {
                 agent.share_enabled = share;
+                if !share {
+                    agent.card = None;
+                }
+            }
+            if card.is_some() {
+                agent.card = card;
             }
             if let Some(draft_only) = payload.ai_draft_only {
                 agent.ai_draft_only = draft_only;
@@ -8098,6 +8199,7 @@ async fn update_agent(
                 auto_reply: agent.auto_reply,
                 bio: agent.bio.clone(),
                 share_enabled: agent.share_enabled,
+                card: agent.card.clone(),
                 ai_draft_only: agent.ai_draft_only,
             }));
         }
@@ -9974,7 +10076,7 @@ fn avatar_color_index(did: &str) -> u32 {
 }
 
 /// GET /public/agents/{aid} — the public page of an agent whose owner
-/// turned sharing on (docs/36): its name, bio and the owner's display
+/// turned sharing on (docs/36): its name, bio, card (docs/50) and the owner's display
 /// name, plus the avatar colour (0–5) so the face matches the app without
 /// publishing the DID. Nothing else, and 404 for every agent that is not shared, so the
 /// answer does not tell whether an address exists.
@@ -10009,7 +10111,7 @@ async fn public_agent_profile(
         .ok_or_else(not_found)?;
     let row = sqlx::query(
         r#"
-        SELECT a.label, a.bio, a.did, u.display_name
+        SELECT a.label, a.bio, a.card, a.did, u.display_name
         FROM agent_identities ai
         JOIN agents a ON a.id = ai.agent_id
         JOIN users u ON u.id = a.user_id
@@ -10025,6 +10127,7 @@ async fn public_agent_profile(
         "aid": aid,
         "label": row.get::<String, _>("label"),
         "bio": row.get::<String, _>("bio"),
+        "card": row.get::<Option<serde_json::Value>, _>("card"),
         "owner_display_name": row.get::<Option<String>, _>("display_name"),
         "avatar_color": avatar_color_index(&row.get::<String, _>("did")),
     })))
@@ -19215,6 +19318,7 @@ mod internal_tests {
             dids: Vec::new(),
             bio: String::new(),
             share_enabled: false,
+            card: None,
             ai_draft_only: true,
             devices: Vec::new(),
             device_list: None,

@@ -26,7 +26,9 @@ export default defineConfig({
     : {
         command: `pnpm exec next dev -p ${port}`,
         url: localBaseUrl,
-        env: { NEXT_PUBLIC_APP_VERSION: "e2e-build" },
+        // API_ORIGIN: what the public card page asks (e2e/first-home.spec.ts
+        // answers there); everything else is mocked in the browser.
+        env: { NEXT_PUBLIC_APP_VERSION: "e2e-build", API_ORIGIN: `http://127.0.0.1:${port + 1000}` },
         reuseExistingServer: true,
         timeout: 120_000,
       },

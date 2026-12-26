@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { readCard } from "../../../lib/agents/card";
 import { sendMessageHref, sharedAgentName } from "../../../lib/agents/share";
 import type { PublicAgent } from "../../../lib/api/types";
 import { translate } from "../../../lib/i18n/translate";
@@ -54,6 +55,7 @@ const lookup = cache(async (aid: string): Promise<Lookup> => {
         aid,
         label: body.label,
         bio: typeof body.bio === "string" ? body.bio : "",
+        card: readCard(body.card),
         owner_display_name:
           typeof body.owner_display_name === "string" ? body.owner_display_name : null,
         avatar_color: body.avatar_color,

@@ -4,7 +4,7 @@
 // while it is on, hand out the link with a one-line introduction.
 
 import { ContactCard } from "./ContactCard";
-import { avatarColorIndex } from "../../lib/inbox/conversations";
+import { loadCardDraft, saveCardDraft } from "../../lib/agents/card";
 import { useEffect, useState } from "react";
 import { shareLink, shareText } from "../../lib/agents/share";
 import { useAuthSessionQuery, useUpdateAgentMutation } from "../../lib/api/hooks";
@@ -35,7 +35,18 @@ export function AgentSharePanel({
   const toggle = async () => {
     setNote(null);
     try {
-      await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: !on } });
+      if (on) {
+        // Closing erases the card on the server, so keep it here first.
+        if (agent.card && !saveCardDraft(agent.id, agent.card)) throw new Error("this browser keeps no drafts");
+        await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: false } });
+      } else {
+        const draft = loadCardDraft(agent.id);
+        const result = await updateAgent.mutateAsync({
+          id: agent.id,
+          body: { share_enabled: true, ...(draft ? { card: draft } : {}) },
+        });
+        if (draft && result.card) saveCardDraft(agent.id, null);
+      }
       setNote({ tone: "ok", text: t(on ? "share.off" : "share.on") });
     } catch {
       setNote({ tone: "error", text: t("share.failed") });
@@ -86,7 +97,7 @@ export function AgentSharePanel({
           label={agent.label}
           owner={session.data?.user?.display_name}
           bio={agent.bio}
-          color={avatarColorIndex(agent.did)}
+          card={on ? agent.card : loadCardDraft(agent.id)}
         />
       ) : null}
       {on && text ? (

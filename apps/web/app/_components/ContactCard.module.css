@@ -1,4 +1,302 @@
-.card,
+/* One set of content, three characters. Each theme sets its own colours, and
+   cards look the same whichever theme the app is in. */
+.card {
+  --ink: #eef1ff;
+  --soft: #b4bce0;
+  --rule: #ffffff24;
+  --tint: #8fe9ff;
+  --chip: #ffffff17;
+  --btn: #ffffff;
+  --btn-ink: #10142c;
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(100%, 460px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 26px 24px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  background: radial-gradient(circle at 88% 0, #2b2f78, transparent 55%), #0a0e26;
+  color: var(--ink);
+  text-align: left;
+  font:
+    15px/1.65 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.card :is(p, ul, h1, h3, h4) {
+  margin: 0;
+}
+.card ul {
+  padding: 0;
+  list-style: none;
+}
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.sky svg {
+  width: 100%;
+  height: 100%;
+}
+.sky path {
+  fill: none;
+  stroke: #9fc4ff3d;
+}
+.sky circle {
+  fill: #dcecff;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.head > div {
+  min-width: 0;
+}
+.orb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, #ffffff99, transparent 36%),
+    linear-gradient(140deg, #4cc9f0, #7b5cff);
+  box-shadow:
+    0 0 0 5px #ffffff14,
+    0 0 30px #4cc9f080;
+  color: #ffffff;
+  font: 600 30px Georgia, serif;
+}
+.head :is(h1, h3) {
+  font: 700 28px/1.25 system-ui;
+  color: var(--ink);
+}
+.small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+}
+.say {
+  padding-top: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+.say + .small {
+  padding-top: 4px;
+}
+.card section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.card h4 {
+  margin-bottom: 7px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.chips li {
+  padding: 3px 12px;
+  border-radius: 99px;
+  background: var(--chip);
+  font-size: 14px;
+}
+.topics {
+  display: grid;
+  gap: 7px;
+}
+.topics li > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+.topics a:hover {
+  background: var(--chip);
+}
+.topics a span {
+  color: var(--tint);
+}
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  margin-top: 20px;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: var(--btn);
+  color: var(--btn-ink);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.go:hover {
+  opacity: 0.9;
+}
+.card :is(.go, .topics a):focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+.card .trust {
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.trust span {
+  color: var(--tint);
+}
+
+/* Aurora: soft light behind glass, everything centred. */
+.card[data-theme="aurora"] {
+  --soft: #c3dbe6;
+  --rule: #ffffff2e;
+  --tint: #a8ffe0;
+  --chip: #ffffff24;
+  --btn: #d9fff1;
+  --btn-ink: #06302a;
+  border-radius: 32px;
+  background: #0a2130;
+  text-align: center;
+}
+.card[data-theme="aurora"] .sky i {
+  position: absolute;
+  top: -12%;
+  left: -20%;
+  width: 140%;
+  height: 48%;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #14b98a, #2f7dff);
+  filter: blur(40px);
+  opacity: 0.5;
+}
+.card[data-theme="aurora"] .sky i + i {
+  top: 46%;
+  background: linear-gradient(90deg, #7a4dff, #0f9e94);
+  opacity: 0.32;
+}
+.card[data-theme="aurora"] .head {
+  flex-direction: column;
+  gap: 12px;
+}
+.card[data-theme="aurora"] .orb {
+  background: #ffffff24;
+  box-shadow:
+    inset 0 0 0 1px #ffffff70,
+    0 0 34px #57f0c880;
+  font: 300 32px system-ui;
+}
+.card[data-theme="aurora"] :is(h1, h3) {
+  font-weight: 500;
+}
+.card[data-theme="aurora"] .say {
+  font-weight: 500;
+}
+.card[data-theme="aurora"] .chips {
+  justify-content: center;
+}
+.card[data-theme="aurora"] .topics li > * {
+  border-radius: 99px;
+  background: #ffffff14;
+}
+.card[data-theme="aurora"] .topics li > span {
+  justify-content: center;
+}
+
+/* Minimal: paper, space and type. */
+.card[data-theme="minimal"] {
+  --ink: #16181d;
+  --soft: #5d626e;
+  --rule: #16181d24;
+  --tint: #16181d;
+  --chip: transparent;
+  --btn: #16181d;
+  --btn-ink: #ffffff;
+  padding: 36px 30px 26px;
+  border-radius: 6px;
+  background: #fbfbf9;
+}
+.card[data-theme="minimal"] .orb {
+  display: none;
+}
+.card[data-theme="minimal"] :is(h1, h3) {
+  font: 400 34px/1.3 "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.card[data-theme="minimal"] .say {
+  padding-top: 30px;
+  font: 400 19px/2 "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.card[data-theme="minimal"] section {
+  margin-top: 24px;
+  padding-top: 18px;
+}
+.card[data-theme="minimal"] .chips {
+  gap: 4px 18px;
+}
+.card[data-theme="minimal"] .chips li {
+  padding: 0;
+  font-size: 15px;
+}
+.card[data-theme="minimal"] .topics {
+  gap: 0;
+}
+.card[data-theme="minimal"] .topics li > * {
+  padding: 8px 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  font-size: 15px;
+}
+.card[data-theme="minimal"] .topics li:last-child > * {
+  border-bottom: 0;
+}
+.card[data-theme="minimal"] .go {
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky circle {
+    animation: twinkle 5s ease-in-out infinite alternate;
+  }
+  .sky i {
+    animation: drift 16s ease-in-out infinite alternate;
+  }
+  .sky i + i {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(9%, 8%);
+  }
+}
+
 .demo,
 .sample {
   box-sizing: border-box;
@@ -15,66 +313,6 @@
     sans-serif;
   overflow-wrap: anywhere;
 }
-.card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 22px;
-  background:
-    radial-gradient(ellipse at 95% 5%, #453b79, transparent 63%),
-    linear-gradient(120deg, #122d44, #11152c);
-}
-.card::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: 200px;
-  height: 116px;
-  top: -66px;
-  right: -64px;
-  border: 1px solid #b4caff77;
-  border-radius: 50%;
-  transform: rotate(-30deg);
-  box-shadow:
-    0 0 0 12px #b4caff17,
-    0 0 0 26px #b4caff14,
-    0 0 0 44px #b4caff11;
-}
-.eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: #a7deff;
-  font-weight: 700;
-}
-.identity {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 24px 0 16px;
-}
-.identity :is(h1, h3) {
-  font: 600 22px/1.3 system-ui;
-  color: white;
-  margin: 0;
-  min-width: 0;
-}
-.identity > span {
-  flex: none;
-}
-.card p {
-  white-space: pre-wrap;
-  margin: 0 0 20px;
-  color: #dbe5ff;
-}
-.trust {
-  padding-top: 14px;
-  border-top: 1px solid #ffffff30;
-  font-size: 12px;
-  color: #cee1fb;
-}
-.trust span {
-  color: #78f3cf;
-}
 .sample {
   margin: 12px auto;
   padding: 12px 14px;
@@ -88,7 +326,7 @@
 .sample[open] summary {
   margin-bottom: 12px;
 }
-.sample p {
+.sample > p {
   margin: 10px 0 0;
 }
 .demo {

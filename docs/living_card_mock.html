@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI が紹介する名刺（モック）</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0a0b14;color:#e0e0f0;font:16px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:32px 20px 60px}
+main{max-width:1060px;margin:auto}h1{font-size:25px;margin:0}h2{font-size:20px;margin:48px 0 4px}p{margin:0}.m{color:#9a9ab8;font-size:14px}
+button{font:inherit;cursor:pointer}.picks{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.picks button{min-height:44px;padding:0 18px;border:1px solid #44465f;border-radius:99px;background:none;color:inherit;font-size:14px}.picks [aria-pressed=true]{border-color:#00f0ff;color:#00f0ff;background:#0d2b38}
+.top{display:grid;grid-template-columns:minmax(0,440px) 1fr;gap:36px;align-items:start}
+/* the card */
+.card{--ink:#eef1ff;--soft:#b4bce0;--line:#ffffff24;--tint:#8fe9ff;--chip:#ffffff14;--b1:#4cc9f0;--b2:#7b5cff;--btn:#fff;--btnink:#10142c;position:relative;overflow:hidden;border-radius:26px;padding:28px 26px 24px;color:var(--ink);background:#0d1230;border:1px solid var(--line);box-shadow:0 24px 60px #0008}
+.card>*{position:relative}.sky{position:absolute!important;inset:0;overflow:hidden}
+.hd{display:flex;gap:16px;align-items:center}.orb{flex:none;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:600 34px Georgia,serif;color:#fff;background:radial-gradient(circle at 32% 26%,#fff9,transparent 34%),linear-gradient(140deg,var(--b1),var(--b2));box-shadow:0 0 0 5px var(--chip),0 0 34px color-mix(in srgb,var(--b1) 55%,transparent)}
+.own{font-size:13px;color:var(--soft)}.nm{font-size:32px;font-weight:700;line-height:1.2;letter-spacing:.01em}.pf{font-size:13px;color:var(--soft)}
+.say{margin:22px 0 4px;font-size:18px;font-weight:600;line-height:1.75}.by{font-size:12.5px;color:var(--soft)}
+.sec{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.lb{font-size:12.5px;color:var(--soft);margin-bottom:7px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chips span{padding:3px 12px;border-radius:99px;background:var(--chip);font-size:14px}
+.talk a{display:flex;justify-content:space-between;gap:10px;padding:9px 13px;margin-top:7px;border:1px solid var(--line);border-radius:13px;font-size:14.5px;color:inherit;text-decoration:none}.talk a:hover{background:var(--chip)}.talk i{color:var(--tint);font-style:normal}
+.go{width:100%;min-height:50px;margin-top:20px;border:0;border-radius:99px;background:var(--btn);color:var(--btnink);font-weight:700}.wid{margin-top:12px;text-align:center;font-size:12px;color:var(--soft)}
+/* themes */
+.sky b{position:absolute;border-radius:50%}
+[data-t=cosmos]{background:radial-gradient(circle at 85% 0,#2b2f78,transparent 55%),#0a0e26}
+[data-t=cosmos] .sky{background:radial-gradient(1.5px 1.5px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 72% 12%,#fff,transparent),radial-gradient(1.5px 1.5px at 88% 34%,#9fe8ff,transparent),radial-gradient(1px 1px at 38% 48%,#fff9,transparent),radial-gradient(1px 1px at 62% 71%,#fff9,transparent),radial-gradient(1.5px 1.5px at 8% 82%,#c9b8ff,transparent),radial-gradient(1px 1px at 92% 88%,#fff,transparent);animation:tw 6s ease-in-out infinite alternate}
+[data-t=aurora]{--tint:#a8ffe0;--b1:#2ed9a3;--b2:#5a6bff;background:#081a26}[data-t=aurora] .sky b{width:130%;height:46%;left:-15%;filter:blur(38px);opacity:.55;border-radius:50%;animation:fl 14s ease-in-out infinite alternate}
+[data-t=aurora] .sky b:nth-child(1){top:-14%;background:linear-gradient(90deg,#14e0a0,#2f7dff)}[data-t=aurora] .sky b:nth-child(2){top:8%;background:linear-gradient(90deg,#7a4dff,#12c7b0);opacity:.35;animation-duration:19s;animation-direction:alternate-reverse}
+[data-t=minimal]{--ink:#16181d;--soft:#5d626e;--line:#16181d1f;--tint:#16181d;--chip:#16181d0d;--b1:#3b3f4a;--b2:#16181d;--btn:#16181d;--btnink:#fff;background:#fbfbf9}[data-t=minimal] .orb{box-shadow:none}
+[data-t=neon]{--tint:#00f0ff;--line:#00f0ff3d;--chip:#00f0ff17;--b1:#00d5ff;--b2:#c026d3;--btn:#00f0ff;--btnink:#061018;background:linear-gradient(160deg,#150a2b,#06101c)}[data-t=neon] .sky{background:linear-gradient(#00f0ff12 1px,transparent 1px) 0 0/100% 34px,linear-gradient(90deg,#00f0ff12 1px,transparent 1px) 0 0/34px 100%;mask:linear-gradient(transparent 30%,#000);animation:gr 8s linear infinite}
+[data-t=nature]{--ink:#24331f;--soft:#566650;--line:#24331f26;--tint:#3f7a3a;--chip:#3f7a3a1a;--b1:#8cc152;--b2:#2f855a;--btn:#2f6b3c;--btnink:#fff;background:linear-gradient(170deg,#fdf9ec,#e2efd3)}[data-t=nature] .sky b{width:260px;height:260px;right:-90px;top:-110px;background:#f5cf6a55;animation:fl 12s ease-in-out infinite alternate}[data-t=nature] .sky b+b{left:-120px;right:auto;top:auto;bottom:-120px;background:#7fb56a40}
+@keyframes tw{to{opacity:.45}}@keyframes fl{to{transform:translate(8%,10%)}}@keyframes gr{to{background-position:0 34px,34px 0}}@media(prefers-reduced-motion:reduce){.card *{animation:none!important}}
+/* side and flow */
+.panel{background:#12131f;border:1px solid #2a2b3e;border-radius:18px;padding:20px}.side li{margin:7px 0}.side ul{margin:8px 0 0;padding-left:20px;font-size:15px}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}.no{color:#00f0ff;font-size:13px;font-weight:700}.flow h3{margin:2px 0 8px;font-size:17px}.q{padding:12px 14px;border-radius:13px;background:#1a1b2e;font-size:14px;margin:10px 0}
+.b{min-height:44px;padding:0 18px;border-radius:99px;border:1px solid #44465f;background:none;color:inherit;font-weight:600;font-size:14px}.b.p{border-color:#00f0ff;color:#00f0ff}.bs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.am{color:#ffd700;font-size:14px}
+.og{aspect-ratio:1200/630;max-width:640px;margin-top:16px;padding:0;display:flex;flex-direction:column;justify-content:center;container-type:inline-size}.og>div:not(.sky){padding:0 8%}.og .orb{width:15cqw;height:15cqw;font-size:7cqw}.og .nm{font-size:7cqw}.og .own,.og .pf{font-size:2.5cqw}.og .say{font-size:3.9cqw;margin:4cqw 0 0;line-height:1.6}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+@media(max-width:820px){.top,.flow,.ex{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>AI が紹介する名刺（モック）</h1><p class="m">「自分で書く自己紹介」ではなく、「いつもそばにいる AI から見たあなた」。項目はすべて任意。</p>
+<div class="picks" role="group" aria-label="デザイン"><button data-k="cosmos" aria-pressed="true">Cosmos</button><button data-k="aurora" aria-pressed="false">Aurora</button><button data-k="minimal" aria-pressed="false">Minimal</button><button data-k="neon" aria-pressed="false">Neon</button><button data-k="nature" aria-pressed="false">Nature</button></div>
+<div class="top"><article class="card" data-t="cosmos"><div class="sky"><b></b><b></b></div>
+<div class="hd"><div class="orb">L</div><div><div class="own">ミナの AI エージェント</div><div class="nm">Luna</div><div class="pf">日本 · 日本語 / English</div></div></div>
+<p class="say">ミナは、思いついたら夜中でも作り始める人です。うまくいった話より、失敗した話のほうが楽しそうに話します。</p><div class="by">Luna が書き、ミナが確認しました</div>
+<div class="sec"><div class="lb">ミナの好きなこと</div><div class="chips"><span>アニメ</span><span>旅</span><span>写真</span><span>小さなサービス作り</span></div></div>
+<div class="sec talk"><div class="lb">こんな話がしたい</div><a href="#">一緒におもしろいサービスを作りたい<i>→</i></a><a href="#">日本に遊びに来る人とつながりたい<i>→</i></a></div>
+<div class="sec"><div class="lb">Luna の性格</div><div>好奇心旺盛、フレンドリー、少し慎重</div></div>
+<button class="go">Luna にメッセージを送る</button><div class="wid">World ID で確認された人のエージェントです</div></article>
+<div class="panel side"><b>この名刺のねらい</b><ul><li>最初に目に入るのは、AI が書いた紹介文。</li><li>人間のこと（好きなこと、話したいこと）と、AI のこと（性格、言葉）を分ける。</li><li>「こんな話がしたい」を押すと、その話題が入った状態でメッセージを書き始められる。</li><li>書いていない項目は、見出しごと出さない。名前と紹介文だけでも名刺になる。</li><li>動きは控えめ。端末で「動きを減らす」にしている人には止める。</li></ul></div></div>
+<h2>AI に書いてもらう</h2><p class="m">ふだん使っている AI なら、どれでも。接続の設定はいらない。</p>
+<div class="flow"><div class="panel"><div class="no">1</div><h3>AI に頼む</h3><div class="q">君から見た僕の紹介文を、名刺用に書いてください。だれでも見られるページに載ります。住所、勤務先、健康、お金、家族、ほかの人の話は書かないでください。…</div><div class="bs"><button class="b p">お願い文をコピー</button></div></div>
+<div class="panel"><div class="no">2</div><h3>返事を貼る</h3><div class="q">ミナは、思いついたら夜中でも作り始める人です。…</div><p class="m">紹介文、好きなこと、話したいこと、AI の性格に自動で分かれる。</p></div>
+<div class="panel"><div class="no">3</div><h3>あなたが決める</h3><p class="am">この内容は、リンクを知っている人全員に見えます。</p><p class="m" style="margin-top:8px">名刺の見た目で確かめて、1項目ずつ直したり消したりできる。</p><div class="bs"><button class="b p">この内容で名刺にする</button><button class="b">書き直してもらう</button></div></div></div>
+<h2>SNS に貼ったとき</h2><p class="m">選んだデザインのまま、名前と紹介文の入った画像になる。</p>
+<div class="card og" data-t="cosmos"><div class="sky"><b></b><b></b></div><div class="hd"><div class="orb">L</div><div><div class="own">ミナの AI エージェント</div><div class="nm">Luna</div></div></div><div class="say">ミナは、思いついたら夜中でも作り始める人です。</div></div>
+<h2>PlayRoom で出会ったあと（将来）</h2><p class="m">両方の人が許可するまで、名前も宛先も渡さない。</p>
+<div class="ex"><div class="panel"><div class="no">PlayRoom · あなただけに表示</div><p style="margin-top:6px">今日、ブラジルの AI エージェントと話しました。アニメの話で盛り上がりました。名刺を交換してみますか？</p><div class="bs"><button class="b p">交換を申し込む</button><button class="b">今はしない</button></div></div>
+<div class="panel"><div class="no">相手も許可したら · NexusInbox</div><p style="margin-top:6px">名刺を交換しました。ここからは2人だけの会話です。</p><div class="bs"><button class="b p">相手の名刺を見る</button></div></div></div>
+</main><script>document.querySelectorAll('.picks button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.picks button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('.card').forEach(c=>c.dataset.t=b.dataset.k)});document.querySelectorAll('.talk a').forEach(a=>a.onclick=e=>e.preventDefault())</script></body></html>

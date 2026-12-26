@@ -36,7 +36,7 @@ export type FirstStep = "card" | "test" | "share";
 
 export function firstSteps(agent: Agent, inbox: MessageIndexEntry[]): { done: Record<FirstStep, boolean>; current: FirstStep | null } {
   const done = {
-    card: Boolean(agent.bio?.trim()),
+    card: Boolean(agent.bio?.trim() || agent.card?.intro),
     test: selfTestRow(agent, inbox) !== null,
     share: agent.share_enabled === true,
   };

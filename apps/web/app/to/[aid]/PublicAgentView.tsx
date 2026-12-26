@@ -12,7 +12,6 @@ import styles from "../../_components/ContactCard.module.css";
 import { shareLink } from "../../../lib/agents/share";
 import type { PublicAgent } from "../../../lib/api/types";
 import { useTranslation } from "../../../lib/i18n";
-import { avatarColorIndex } from "../../../lib/inbox/conversations";
 import { Logo } from "../../_components/Logo";
 
 export type PublicAgentState =
@@ -79,10 +78,17 @@ function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string 
   }
   return (
     <div className="pa-body">
-      <ContactCard label={agent.label} owner={agent.owner_display_name} color={avatarColor(agent)} bio={agent.bio} />
-      <Link prefetch={false} href={sendHref} className="pa-cta" data-testid="public-agent-send">
-        {t("publicAgent.send")}
-      </Link>
+      <ContactCard
+        label={agent.label}
+        owner={agent.owner_display_name}
+        bio={agent.bio}
+        card={agent.card}
+        contact={{ aid: agent.aid, href: sendHref }}
+      >
+        <Link prefetch={false} href={sendHref} className={styles.go} data-testid="public-agent-send">
+          {t("idCard.send", { agent: agent.label })}
+        </Link>
+      </ContactCard>
       {sendHref.startsWith("/login") && <p className="pa-note">{t("publicAgent.firstTime")}</p>}
       <button type="button" className={styles.copy} onClick={copy}>
         {ja ? "名刺のリンクをコピー" : "Copy card link"}
@@ -97,11 +103,4 @@ function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string 
       </details>
     </div>
   );
-}
-
-function avatarColor(agent: PublicAgent): number {
-  const c = agent.avatar_color;
-  return typeof c === "number" && Number.isInteger(c) && c >= 0 && c < 6
-    ? c
-    : avatarColorIndex(agent.aid);
 }

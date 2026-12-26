@@ -1113,7 +1113,45 @@ async fn public_agent_pages_show_only_shared_agents() {
     assert!(body["avatar_color"].as_u64().unwrap() < 6, "{body}");
     // Only these fields: no DIDs, keys or ids.
     let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 5, "{body}");
+    assert_eq!(keys.len(), 6, "{body}");
+    assert!(body["card"].is_null(), "{body}");
+
+    // The card (docs/50) is stored only by a request that makes it public.
+    let patch = |body: Value| {
+        call(
+            &app,
+            "PATCH",
+            Box::leak(format!("/agents/{agent_id}").into_boxed_str()),
+            &me.auth,
+            Some(body),
+        )
+    };
+    let card = json!({
+        "theme": "aurora", "intro": " 夜中でも作り始める人です。 ", "intro_by_ai": true,
+        "interests": ["アニメ", " ", "旅行"], "topics": ["おすすめの映画は？"], "region": "日本",
+    });
+    let (status, _) = patch(json!({ "card": card })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    for bad in [
+        json!({ "intro": "あ".repeat(281) }),
+        json!({ "topics": ["a", "b", "c", "d"] }),
+        json!({ "region": "a\nb" }),
+        json!({ "interests": ["a\u{0}"] }),
+    ] {
+        let (status, body) = patch(json!({ "share_enabled": true, "card": bad })).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+    let (status, _) = patch(json!({ "share_enabled": true, "card": { "phone": "1" } })).await;
+    assert!(status.is_client_error());
+    let (status, body) = patch(json!({ "share_enabled": true, "card": card })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = call(&app, "GET", &page, "", None).await;
+    assert_eq!(body["card"]["intro"], "夜中でも作り始める人です。");
+    assert_eq!(body["card"]["interests"], json!(["アニメ", "旅行"]));
+    assert_eq!(body["card"]["theme"], "aurora");
+    // Other changes keep it.
+    let (_, body) = patch(json!({ "label": "Luna" })).await;
+    assert_eq!(body["card"]["region"], "日本");
 
     let (status, _) = call(
         &app,
@@ -1126,6 +1164,15 @@ async fn public_agent_pages_show_only_shared_agents() {
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call(&app, "GET", &page, "", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // Closing the card erases it; opening it again does not bring it back.
+    let left: Option<Value> = sqlx::query_scalar("SELECT card FROM agents WHERE id = $1")
+        .bind(agent_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(left.is_none());
+    let (_, body) = patch(json!({ "share_enabled": true })).await;
+    assert!(body["card"].is_null(), "{body}");
 }
 
 #[tokio::test]

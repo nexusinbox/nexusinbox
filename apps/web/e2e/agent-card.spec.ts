@@ -89,10 +89,10 @@ test("the card is edited in place, and the flow says who does what", async ({ pa
   // What is typed shows on the card before it is saved.
   await page.getByRole("button", { name: "名刺を編集" }).click();
   await page.getByLabel("ひと言").fill("イラストのご相談もどうぞ。");
-  await expect(page.locator(".ap-card p").filter({ hasText: "イラストのご相談もどうぞ。" })).toBeVisible();
+  await expect(page.getByTestId("contact-card").locator("p").filter({ hasText: "イラストのご相談もどうぞ。" })).toBeVisible();
   expect(patches).toEqual([]);
   await shot(page, "agent_edit");
-  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("button", { name: "公開せずに保存" }).click();
   await expect(page.getByRole("button", { name: "名刺を編集" })).toBeVisible();
   expect(patches).toEqual([{ label: "秘書", bio: "イラストのご相談もどうぞ。" }]);
 
@@ -136,4 +136,87 @@ test("closed devices are not counted as seen", async ({ page, context, baseURL }
   const open = await page.getByTestId("agent-devices-fold").evaluate((el) => (el as HTMLDetailsElement).open);
   const mounted = await page.getByTestId("agent-devices-fold").locator(".af-fold-body").count();
   expect(mounted).toBe(open ? 1 : 0);
+});
+
+const ANSWER = `はい、書いてみました。
+
+紹介文: 水本さんは、思いついたら夜中でも作り始める人です。うまくいった話より、失敗した話のほうが楽しそうに話します。
+好きなこと: AI、アニメ、旅行、写真
+話したいこと:
+- あなたの国のおすすめの映画は？
+- 一緒におもしろいサービスを作りませんか？
+AIの性格: 好奇心旺盛、フレンドリー、少し慎重
+言葉: 日本語、English
+国・地域: 日本`;
+
+test("the person's AI writes the card; nothing is stored until it is public", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const patches = await setup(page, { label: "Luna", bio: "" });
+  await seedAuthSessionCookie(context, baseURL);
+  await page.goto("/settings/agents");
+
+  const card = page.getByTestId("contact-card");
+  await expect(page.getByText("あなたの AI は、あなたをどんな人だと思っているでしょう？")).toBeVisible();
+  await shot(page, "card_ask");
+  await page.getByRole("button", { name: "AI へのお願い文をコピー" }).click();
+  await expect(page.getByText("コピーしました。", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("住所、勤務先");
+
+  // The card fills in as the answer is pasted; the AI's chatter stays out.
+  await page.getByLabel("AI の返事を貼り付ける").fill(ANSWER);
+  await expect(card).toContainText("思いついたら夜中でも作り始める人です");
+  await expect(card).toContainText("AI が書き、本人が確認しました");
+  await expect(card).toContainText("日本 · 日本語 / English");
+  await expect(card).not.toContainText("書いてみました");
+  for (const [name, theme] of [["Aurora", "aurora"], ["Minimal", "minimal"], ["Cosmos", "cosmos"]]) {
+    await page.getByRole("radio", { name }).check({ force: true });
+    await expect(card).toHaveAttribute("data-theme", theme);
+    if (process.env.SHOT_DIR) await card.screenshot({ path: `${process.env.SHOT_DIR}/card_${theme}.png` });
+  }
+  // The form is long: tall windows show all of it, on a desktop and a phone.
+  for (const [width, scheme] of [[1440, "dark"], [390, "light"]] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: 2600 });
+    if (width < 700) {
+      await page.locator(".dm-row, .ag-row, button").filter({ hasText: "Luna" }).first().click();
+      await page.waitForTimeout(400); // The menu slides away.
+      await expect(card).toBeVisible();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await shot(page, `card_form_${width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // An emptied part goes, with its heading.
+  await page.getByRole("textbox", { name: "国・地域" }).fill("");
+  await page.getByRole("textbox", { name: "AI の性格" }).fill("");
+  await expect(card).not.toContainText("Luna について");
+  // Too long cannot be saved.
+  await page.getByRole("textbox", { name: "AI から見たあなた" }).fill("あ".repeat(281));
+  await expect(page.getByRole("button", { name: "保存して公開" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "AI から見たあなた" }).fill("夜中でも作り始める人です。");
+
+  // Kept in this browser only.
+  await page.getByRole("button", { name: "公開せずに保存" }).click();
+  await expect(page.getByText("公開前の下書きです。", { exact: false })).toBeVisible();
+  expect(patches).toEqual([]);
+  await page.reload();
+  await expect(card).toContainText("夜中でも作り始める人です。");
+
+  await page.getByTestId("agent-profile-edit").click();
+  await page.getByRole("button", { name: "保存して公開" }).click();
+  await expect(page.getByTestId("agent-share-switch")).toHaveAttribute("aria-checked", "true");
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).toMatchObject({ share_enabled: true, card: { theme: "cosmos", intro: "夜中でも作り始める人です。", intro_by_ai: true, region: "", personality: "" } });
+  const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("nexusinbox.card-draft.")).length);
+  expect(await drafts()).toBe(0);
+
+  // Closing keeps the words here, and signing out removes them.
+  await page.getByTestId("agent-share-switch").click();
+  await expect(page.getByTestId("agent-share-switch")).toHaveAttribute("aria-checked", "false");
+  expect(patches[1]).toEqual({ share_enabled: false });
+  await expect(card).toContainText("夜中でも作り始める人です。");
+  expect(await drafts()).toBe(1);
 });
