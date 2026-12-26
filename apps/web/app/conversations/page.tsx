@@ -7,9 +7,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CircleSwitch, LivingCircle } from "../_components/LivingCircle";
 import { AppShell } from "../_components/AppShell";
+import { ColumnHandle } from "../_components/ColumnHandle";
 import { checkReceived, receivedWarns } from "../../lib/agents/sender-check";
 import { RefreshIconButton } from "../_components/RefreshIconButton";
 import { InboxAgentBar } from "../_components/InboxAgentBar";
@@ -47,7 +48,6 @@ import {
   type Conversation,
 } from "../../lib/inbox/conversations";
 import { candidateDids, decryptMessageBody } from "../../lib/inbox/decrypt-message";
-import { useTwoColumnResize } from "../../lib/ui/useTwoColumnResize";
 import { CONVERSATIONS_PATH, conversationsHref } from "../../lib/url/conversations";
 import { conversationChips, type ConversationChips } from "../../lib/inbox/request-facts";
 import { useNow } from "../_components/AgentStatusCard";
@@ -272,14 +272,6 @@ function MessagesPageInner() {
     withParam ? "detail" : "list",
   );
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
-  // The list's width, dragged like the Agents screen; Messages and Archives
-  // share it.
-  const { threadWidth: listWidth, startResize } = useTwoColumnResize({
-    storageKey: "nexusinbox.messages.list_width.v1",
-    initialWidth: 380,
-    min: 280,
-    max: 640,
-  });
 
   // Received messages (by folder) and everything the person's agents sent;
   // sent messages live inside the conversations.
@@ -663,7 +655,6 @@ function MessagesPageInner() {
       ) : (
         <section
           className={`dm-layout mobile-${mobileView} ${map ? "circle-mode" : ""}`}
-          style={{ "--dm-list-width": `${listWidth}px` } as CSSProperties}
         >
           <aside className="dm-list">
             <div className="circle-bar">
@@ -804,7 +795,7 @@ function MessagesPageInner() {
             )}
           </aside>
 
-          <div className="mail-resizer" onMouseDown={startResize} />
+          <ColumnHandle key={map ? "map" : "list"} column={map ? "conversationsMap" : "conversations"} />
           <div className="dm-pane">
             {active ? (
               <ConversationView

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AppShell } from "../../_components/AppShell";
+import { ColumnHandle } from "../../_components/ColumnHandle";
 import { RefreshIconButton } from "../../_components/RefreshIconButton";
 import { AutoReplyPolicyPanel } from "../../_components/AutoReplyPolicyPanel";
 import { AgentStatusCard, AgentStatusLine, useNow } from "../../_components/AgentStatusCard";
@@ -19,7 +20,6 @@ import {
   useRevokeAgentCredentialMutation,
   useUpdateAgentMutation,
 } from "../../../lib/api/hooks";
-import { useTwoColumnResize } from "../../../lib/ui/useTwoColumnResize";
 import { useTranslation } from "../../../lib/i18n";
 import type { AgentCredential } from "../../../lib/api/types";
 import {
@@ -628,11 +628,6 @@ export default function AgentsSettingsPage() {
     return () => clearInterval(handle);
   }, []);
 
-  const { layoutStyle, startResize } = useTwoColumnResize({
-    storageKey: "nexusinbox.settings_agents.thread_width.v1",
-    initialWidth: 340,
-  });
-
   const agents = useMemo(
     () => agentsQuery.data?.agents ?? [],
     [agentsQuery.data],
@@ -758,7 +753,7 @@ export default function AgentsSettingsPage() {
           {t("agents.newAgent")}
         </Link>
       </section>
-      <section className={`mail-layout mobile-${mobileView}`} style={layoutStyle}>
+      <section className={`mail-layout mobile-${mobileView}`}>
         <aside className="thread-list">
           {agents.length === 0 ? (
             <div className="empty-state" style={{ padding: 16 }}>
@@ -801,7 +796,7 @@ export default function AgentsSettingsPage() {
           )}
         </aside>
 
-        <div className="mail-resizer" onMouseDown={startResize} />
+        <ColumnHandle column="agents" />
 
         <article className="reader-pane" style={{ borderRight: "none" }}>
           {activeAgent ? (

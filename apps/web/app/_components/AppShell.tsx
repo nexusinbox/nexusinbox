@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, Suspense, useEffect, useState } from "react";
+import { ReactNode, Suspense, SyntheticEvent, useEffect, useState } from "react";
 import {
   useAgentsQuery,
   useAuthSessionQuery,
@@ -10,6 +10,8 @@ import {
 } from "../../lib/api/hooks";
 import { forgetOldReviewKey } from "../../lib/crypto/review-key";
 import { useTranslation } from "../../lib/i18n";
+import { ColumnHandle } from "./ColumnHandle";
+import { setNavFolded, useNavFolded } from "../../lib/ui/useNavFolded";
 import { AuthLogoutButton } from "./AuthLogoutButton";
 import { AuthSessionStatus } from "./AuthSessionStatus";
 import { DisplayNamePrompt } from "./DisplayNamePrompt";
@@ -241,6 +243,16 @@ export function AppShell({
   // the new screen.
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const pathname = usePathname();
+  // On wide screens the menu folds to icons (lib/ui/columns.ts). Its names
+  // then show beside the icon that is pointed at or focused.
+  const folded = useNavFolded();
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const showTip = (event: SyntheticEvent) => {
+    const el = (event.target as Element).closest<HTMLElement>("[data-tip]");
+    if (!folded || !el) return setTip(null);
+    const box = el.getBoundingClientRect();
+    setTip({ text: el.dataset.tip!, top: box.top + box.height / 2 });
+  };
   useEffect(() => {
     setMobileNavOpen(false);
   }, [pathname]);
@@ -301,13 +313,40 @@ export function AppShell({
       ) : null}
 
       {/* Left navigation on wide screens; a slide-in drawer on phones. */}
-      <aside className="x-nav" id="x-nav-drawer">
-        <Link href="/" className="x-brand" aria-label={t("nav.home")}>
-          <Logo size={32} variant="light" />
-          <span>
-            Nexus<b>Inbox</b>
-          </span>
-        </Link>
+      <aside
+        className="x-nav"
+        id="x-nav-drawer"
+        onMouseOver={showTip}
+        onFocus={showTip}
+        onMouseLeave={() => setTip(null)}
+        onBlur={() => setTip(null)}
+      >
+        <div className="x-nav-top">
+          <Link href="/" className="x-brand" aria-label={t("nav.home")}>
+            <Logo size={32} variant="light" />
+            <span>
+              Nexus<b>Inbox</b>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className="icon-btn x-nav-fold"
+            aria-label={folded ? t("nav.openMenu") : t("nav.closeMenu")}
+            aria-expanded={!folded}
+            aria-controls="x-nav-drawer"
+            data-tip={t("nav.openMenu")}
+            data-testid="nav-fold"
+            onClick={() => {
+              setTip(null);
+              setNavFolded(!folded);
+            }}
+          >
+            <svg {...ICON} aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
+        </div>
         <nav className="x-nav-list">
           {navItems.map((item) => {
             const count = countFor(item);
@@ -319,6 +358,7 @@ export function AppShell({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="x-nav-item"
+                  data-tip={t(item.labelKey)}
                   data-testid="nav-feedback"
                 >
                   {item.icon}
@@ -331,6 +371,7 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={"x-nav-item" + (item.href === activeHref ? " active" : "")}
+                data-tip={t(item.labelKey)}
                 aria-current={item.href === activeHref ? "page" : undefined}
               >
                 {item.icon}
@@ -345,8 +386,11 @@ export function AppShell({
           })}
         </nav>
         {canCompose ? (
-          <Link href="/compose" className="x-compose">
-            {t("nav.newConversation")}
+          <Link href="/compose" className="x-compose" data-tip={t("nav.newConversation")}>
+            <svg {...ICON} aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span className="x-nav-label">{t("nav.newConversation")}</span>
           </Link>
         ) : null}
         <div className="x-me">
@@ -379,7 +423,13 @@ export function AppShell({
           <AuthLogoutButton />
         </div>
         <ThemeSwitcher />
+        {folded && tip ? (
+          <span className="x-nav-tip" style={{ top: tip.top }} aria-hidden="true">
+            {tip.text}
+          </span>
+        ) : null}
       </aside>
+      <ColumnHandle column="nav" />
 
       <section className="x-main">
         <header className="x-head">

@@ -16,6 +16,14 @@
     "none": "No matching contacts."
   },
   "brand": "NexusInbox",
+  "columns": {
+    "nav": "Menu width",
+    "home": "Width of your circle",
+    "conversations": "Width of the conversation list",
+    "conversationsMap": "Width of your circle",
+    "agents": "Width of the agent list",
+    "hint": "Drag to change the width. Double-click to reset it."
+  },
   "nav": {
     "newConversation": "New conversation",
     "tabs": "Main screens",

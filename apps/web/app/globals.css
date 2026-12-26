@@ -135,7 +135,8 @@ button, input, textarea, select {
    header, a tab bar at the bottom and a button for a new conversation. */
 .x-shell {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  /* The zero-width column is the handle between menu and page (ColumnHandle). */
+  grid-template-columns: var(--nav-width, 260px) 0 minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
   background: var(--bg);
@@ -164,6 +165,131 @@ button, input, textarea, select {
 }
 .x-brand b {
   color: var(--primary-text);
+}
+
+.x-nav-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.x-nav-top .x-brand {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.x-nav-fold {
+  flex: none;
+  margin-bottom: 4px;
+}
+.x-nav-tip {
+  display: none;
+}
+
+/* Drag to resize the column on its left (ColumnHandle). */
+.col-handle {
+  position: relative;
+  z-index: 10;
+  /* Mostly right of the line: the left column's scrollbar stays usable. */
+  width: 13px;
+  margin: 0 -10px 0 -3px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.col-handle::before,
+.col-handle::after {
+  content: "";
+  position: absolute;
+  transition: background 0.15s;
+}
+.col-handle::before {
+  inset: 0 9px 0 2px;
+}
+.col-handle::after {
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 44px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  background: var(--line-strong);
+}
+.col-handle:hover::before,
+.col-handle:hover::after,
+.col-handle:focus-visible::before,
+.col-handle:focus-visible::after,
+.col-handle[data-dragging]::before,
+.col-handle[data-dragging]::after {
+  background: var(--primary);
+}
+
+.x-compose svg {
+  display: none;
+}
+@media (max-width: 980px) {
+  .x-nav-top .x-nav-fold {
+    display: none;
+  }
+}
+@media (min-width: 981px) {
+  /* The menu folded to icons; counts stay visible. */
+  [data-nav="folded"] .x-shell {
+    grid-template-columns: 72px 0 minmax(0, 1fr);
+  }
+  [data-nav="folded"] .x-brand,
+  [data-nav="folded"] .x-me > :not(.x-avatar),
+  [data-nav="folded"] .x-theme {
+    display: none;
+  }
+  [data-nav="folded"] .x-nav-top,
+  [data-nav="folded"] .x-nav-item,
+  [data-nav="folded"] .x-me {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  [data-nav="folded"] .x-nav-top {
+    min-height: 56px;
+  }
+  /* Out of sight, still read aloud. */
+  [data-nav="folded"] .x-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-nav="folded"] .x-nav-item {
+    position: relative;
+  }
+  [data-nav="folded"] .x-nav-item .x-count {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+  }
+  [data-nav="folded"] .x-compose {
+    position: relative;
+    margin-inline: 0;
+  }
+  [data-nav="folded"] .x-compose svg {
+    display: block;
+  }
+  [data-nav="folded"] .x-nav-tip {
+    display: block;
+    position: fixed;
+    left: 80px;
+    z-index: 20;
+    transform: translateY(-50%);
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+  }
 }
 
 .x-nav-list {
@@ -488,8 +614,8 @@ button, input, textarea, select {
   flex: 1;
   min-height: 0;
   display: grid;
-  /* The list's width is dragged with the resizer between the two panes. */
-  grid-template-columns: var(--dm-list-width, 380px) 4px minmax(0, 1fr);
+  /* The conversation keeps at least 360px whatever the list is dragged to. */
+  grid-template-columns: min(var(--dm-list-width, 380px), 100% - 360px) 0 minmax(0, 1fr);
 }
 
 .dm-list {
@@ -1809,7 +1935,7 @@ button, input, textarea, select {
 /* Layout for Inbox (2-column: thread list + reader) */
 .mail-layout {
   display: grid;
-  grid-template-columns: var(--thread-width, 360px) 4px 1fr;
+  grid-template-columns: min(var(--thread-width, 340px), 100% - 400px) 0 minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
 }
@@ -1823,21 +1949,6 @@ button, input, textarea, select {
   color: var(--danger);
   border-top: 1px solid rgba(197, 34, 31, 0.2);
   font-size: var(--fs-sm);
-}
-
-.mail-resizer {
-  width: 4px;
-  background: transparent;
-  cursor: col-resize;
-  z-index: 10;
-  transition: background 0.2s;
-  margin: 0 -2px;
-  position: relative;
-}
-
-.mail-resizer:hover, .mail-resizer:active {
-  background: var(--primary);
-  opacity: 0.5;
 }
 
 /* Thread List (Row Style) */
@@ -3288,8 +3399,8 @@ details[open] .help-accordion-chevron {
   .mail-layout.mobile-detail .thread-list {
     display: none !important;
   }
-  .mail-resizer {
-    display: none !important;
+  .col-handle {
+    display: none;
   }
   .thread-list {
     border-right: 0;
@@ -5497,16 +5608,19 @@ details[open] .help-accordion-chevron {
 .home:has(.circle-dashboard) { width: 100%; max-width: 1410px; margin-inline: auto; }
 .circle-dashboard {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr);
+  grid-template-columns: clamp(320px, var(--home-map-width, 58%), 100% - 382px) 0 minmax(0, 1fr);
   grid-template-rows: auto 1fr;
-  gap: 22px;
+  gap: 22px 11px;
   align-items: start;
   margin-bottom: 24px;
 }
-.circle-judgment { grid-column: 2; grid-row: 1; min-width: 0; }
+.circle-judgment { grid-column: 3; grid-row: 1; min-width: 0; }
 .circle-judgment .home-section, .circle-activity .home-section { margin: 0; }
-.circle-activity {grid-column:2; grid-row:2; min-width:0;}
-.circle-home {grid-row:1/3;}
+.circle-activity {grid-column:3; grid-row:2; min-width:0;}
+.circle-home {grid-column:1; grid-row:1/3;}
+.circle-dashboard > .col-handle { grid-column:2; grid-row:1/3; align-self:stretch; }
+/* Beside the drawing, also when the page is long. */
+.circle-dashboard > .col-handle::after { top:min(50%, 280px); }
 .circle-home > small {display:block; margin-top:8px;}
 .circle-judgment .home-row { grid-template-columns: minmax(0,1fr) auto; }
 .circle-judgment .home-row > :first-child { grid-column: 1/-1; justify-self: start; }
@@ -5581,16 +5695,16 @@ details[open] .help-accordion-chevron {
 .dm-list .circle-bar { padding:12px 14px 0; }
 .dm-list .circle-wrap { margin:10px; }
 .dm-list .circle-sky { min-height:342px; }
-.dm-layout.circle-mode .mail-resizer { display:none; }
 .dm-conv-head, .dm-composer, .home-box { background:var(--surface); }
 @media (min-width:981px) {
-  .dm-layout.circle-mode { grid-template-columns:minmax(320px,54%) minmax(345px,1fr); }
+  .dm-layout.circle-mode { grid-template-columns:clamp(320px, var(--dm-map-width, 54%), 100% - 360px) 0 minmax(0,1fr); }
   .dm-layout.circle-mode .dm-pane { background:var(--surface); margin:12px; border-radius:18px; border:1px solid var(--line); overflow:hidden; }
   .circle-mode .dm-row { border-radius:12px; }
 }
 @media(max-width:1120px) {
   .circle-dashboard { grid-template-columns: minmax(0,1fr); gap:16px; }
   .circle-judgment,.circle-activity,.circle-home { grid-column:1; grid-row:auto; }
+  .circle-dashboard > .col-handle { display:none; }
 }
 @media(max-width:600px) {
   .circle-bar h2 { font-size:var(--fs-lg); }

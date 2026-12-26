@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { QueryProvider } from "./_providers/QueryProvider";
 import { I18nProvider } from "../lib/i18n";
+import { COLUMNS_BOOT_SCRIPT } from "../lib/ui/columns";
 import { THEME_BOOT_SCRIPT } from "../lib/ui/theme-boot";
 
 export const viewport: Viewport = {
@@ -55,14 +56,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
-    // data-theme is set by the boot script before React hydrates.
+    // data-theme and the column widths are set by the boot scripts before React hydrates.
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Browsers hide the nonce after load, so React would see a mismatch. */}
         <script
           nonce={nonce}
           suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT + COLUMNS_BOOT_SCRIPT }}
         />
       </head>
       <body>

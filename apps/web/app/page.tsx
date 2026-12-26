@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ContactCircle } from "./_components/LivingCircle";
 import { AppShell } from "./_components/AppShell";
+import { ColumnHandle } from "./_components/ColumnHandle";
 import { AiQuickStart } from "./_components/AiQuickStart";
 import { InboxAgentBar } from "./_components/InboxAgentBar";
 import { DeviceUpkeep } from "./_components/home/DeviceUpkeep";
@@ -87,10 +88,13 @@ export default function HomePage() {
                 <HomeAttention attention={shown} agents={agents} />
               </div>
               {shownAgents.length > 0 ? (
-                <ContactCircle
-                  as={shownAgents.length === 1 ? shownAgents[0].did : undefined}
-                  label={shownAgents.length === 1 ? shownAgents[0].label : undefined}
-                />
+                <>
+                  <ContactCircle
+                    as={shownAgents.length === 1 ? shownAgents[0].did : undefined}
+                    label={shownAgents.length === 1 ? shownAgents[0].label : undefined}
+                  />
+                  <ColumnHandle column="home" />
+                </>
               ) : null}
               <div className="circle-activity">
                 <HomeActivity agents={agents} only={picked} />

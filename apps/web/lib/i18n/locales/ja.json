@@ -16,6 +16,14 @@
     "none": "一致する連絡先はありません。"
   },
   "brand": "NexusInbox",
+  "columns": {
+    "nav": "メニューの幅",
+    "home": "つながりの図の幅",
+    "conversations": "会話の一覧の幅",
+    "conversationsMap": "つながりの図の幅",
+    "agents": "エージェントの一覧の幅",
+    "hint": "左右に引くと幅が変わります。ダブルクリックで元に戻ります。"
+  },
   "nav": {
     "newConversation": "新しい会話",
     "tabs": "メインの画面",
