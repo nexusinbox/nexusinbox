@@ -12871,24 +12871,21 @@ async fn draft_only_gate(
     }
 
     // One line a minute at most, so that retries do not bury the history.
-    let noted: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM agent_audit_log WHERE user_id = $1 AND aid = $2 \
+    // Written before the answer: a retry sent on receiving it finds the line.
+    if let Err(error) = sqlx::query(
+        "INSERT INTO agent_audit_log (user_id, credential_id, aid, event, detail) \
+         SELECT $1, $2, $3, 'agent_send_refused', '{}'::jsonb \
+         WHERE NOT EXISTS (SELECT 1 FROM agent_audit_log WHERE user_id = $1 AND aid = $3 \
            AND event = 'agent_send_refused' AND created_at > NOW() - INTERVAL '1 minute')",
     )
     .bind(user_uuid)
+    .bind(*credential_id)
     .bind(aid)
-    .fetch_one(&pool)
+    .execute(&pool)
     .await
-    .map_err(|e| internal_error("audit lookup failed", e))?;
-    if !noted {
-        record_audit_event(
-            pool,
-            user_uuid,
-            Some(*credential_id),
-            Some(aid.clone()),
-            "agent_send_refused",
-            serde_json::json!({}),
-        );
+    {
+        // The send is refused all the same.
+        tracing::warn!(error = %error, "refused send could not be recorded");
     }
     Err((
         StatusCode::FORBIDDEN,

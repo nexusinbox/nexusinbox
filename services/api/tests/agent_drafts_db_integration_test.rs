@@ -673,16 +673,13 @@ async fn draft_only_refuses_the_ai_and_lets_the_person_send() {
     let (status, out) = call(&app, "POST", "/messages", &me.auth, Some(own)).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{out}");
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Recorded before each refusal is answered, so there is nothing to wait for.
     let refused = audit_events(&pool, me.user_id)
         .await
         .into_iter()
         .filter(|e| e == "agent_send_refused")
         .count();
-    assert!(
-        (1..=2).contains(&refused),
-        "retries share a line: {refused}"
-    );
+    assert_eq!(refused, 1, "retries share a line");
 
     set_agent_flags(&pool, &me, false, false).await;
     let (status, out) = call(&app, "POST", "/messages", &token, Some(message)).await;
