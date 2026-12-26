@@ -104,7 +104,7 @@ test("a draft names its recipient without an identifier, and one outside the con
     });
   }, { did, privateKey });
   await page.goto("/");
-  await page.getByRole("button", { name: "下書きを確認" }).click();
+  await page.getByRole("button", { name: "読んで送る" }).click();
   await expect(page.locator(".home-bubble")).toContainText("金曜15時はいかがですか。");
   // The recipient is named right above the buttons; no technical id is shown.
   const recipient = page.getByTestId("draft-recipient");

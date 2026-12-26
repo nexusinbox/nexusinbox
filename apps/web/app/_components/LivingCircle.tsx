@@ -1,21 +1,40 @@
 "use client";
 
-import { groupConversations, avatarColorIndex, avatarInitial } from "../../lib/inbox/conversations";
+import { avatarColorIndex, avatarInitial } from "../../lib/inbox/conversations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { useAgentsQuery, useMessagesQuery, useContactsQuery } from "../../lib/api/hooks";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
+import { recentAutoReplies } from "../../lib/agents/agent-status";
+import { useAuditLogQuery, useContactsQuery, useMessagesQuery } from "../../lib/api/hooks";
+import { formatPartyLabel, indexContactsByDid, resolveParticipantLabel } from "../../lib/api/labels";
+import type { Agent } from "../../lib/api/types";
+import type { AttentionItem } from "../../lib/home/attention";
+import { buildCircle, replyExpected, type CircleState } from "../../lib/home/circle";
 import { useTranslation } from "../../lib/i18n";
 import { conversationsHref } from "../../lib/url/conversations";
 
+/** One sign per person; the caller decides which matters most. */
+export type PointMark = "wait" | "in" | "out" | "unread" | "done" | "quiet";
 type Point = {
   did: string;
   key: string;
   name: string;
   agent?: string;
-  unread?: number;
+  mark?: PointMark;
+  /** What the mark says in words, under the name. */
+  note?: string;
+  unregistered?: boolean;
+  /** Something is wrong with what they sent. */
   warning?: string;
 };
+const LEGEND = ["flow", "wait", "done", "unread", "unregistered", "quiet"] as const;
+
+function inLegend(p: Point): (typeof LEGEND)[number][] {
+  return [
+    ...(p.mark === "in" || p.mark === "out" ? (["flow"] as const) : p.mark ? [p.mark] : []),
+    ...(p.unregistered ? (["unregistered"] as const) : []),
+  ];
+}
 const slots = [
   [24, 24],
   [74, 24],
@@ -87,6 +106,8 @@ export function LivingCircle({
   const start = offset < points.length ? offset : 0;
   const current = points.slice(start, start + 6);
   const coords = positions[current.length - 1] ?? [];
+  const pathId = useId();
+  const shown = new Set(current.flatMap(inLegend));
   return (
     <div className="circle-wrap">
       <div className="circle-sky">
@@ -106,15 +127,33 @@ export function LivingCircle({
           ))}
           {current.map((p, i) => {
             const [x, y] = slots[coords[i]];
+            const flows = p.mark === "in" || p.mark === "out";
             return (
-              <path
-                key={p.key}
-                className={active === p.key ? "circle-path-active" : ""}
-                d={`M300 220 Q${x * 3 + 184} ${y * 2.2 + 72} ${x * 6} ${y * 4.4}`}
-                fill="none"
-                stroke={p.unread ? "var(--sky-unread)" : "var(--sky-accent)"}
-                strokeOpacity={p.unread ? 1 : 0.55}
-              />
+              <Fragment key={p.key}>
+                <path
+                  id={`${pathId}${i}`}
+                  className={
+                    "circle-path" +
+                    (p.mark === "wait" ? " wait" : flows ? " flow" : "") +
+                    (active === p.key ? " circle-path-active" : "")
+                  }
+                  d={`M300 220 Q${x * 3 + 184} ${y * 2.2 + 72} ${x * 6} ${y * 4.4}`}
+                />
+                {flows ? (
+                  // Out from the person's AI, or in towards it.
+                  <circle className="circle-light" r="4" key={p.mark}>
+                    <animateMotion
+                      dur="2.4s"
+                      repeatCount="indefinite"
+                      calcMode="linear"
+                      keyTimes="0;1"
+                      keyPoints={p.mark === "in" ? "1;0" : "0;1"}
+                    >
+                      <mpath href={`#${pathId}${i}`} />
+                    </animateMotion>
+                  </circle>
+                ) : null}
+              </Fragment>
             );
           })}
         </svg>
@@ -132,8 +171,8 @@ export function LivingCircle({
           const full = [
             p.name,
             p.agent,
-            p.warning,
-            p.unread ? t("messages.unreadCount", { count: p.unread }) : null,
+            p.warning ?? (p.unregistered ? t("messages.tagUnknown") : null),
+            p.note,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -141,7 +180,8 @@ export function LivingCircle({
             <button
               key={p.key}
               type="button"
-              className="circle-point"
+              className={"circle-point" + (p.unregistered ? " unregistered" : "")}
+              data-mark={p.mark}
               data-testid="circle-node"
               aria-pressed={active === p.key}
               title={full}
@@ -153,12 +193,27 @@ export function LivingCircle({
                 {avatarInitial(p.name)}
               </span>
               <b dir="auto">{p.name}</b>
-              {p.agent ? <small>{p.agent}</small> : null}
-              {p.warning || p.unread ? <i>{p.warning ? "!" : p.unread}</i> : null}
+              {p.note || p.agent ? <small>{p.note ?? p.agent}</small> : null}
+              {p.warning ? (
+                <i className="warn">!</i>
+              ) : p.mark === "unread" ? (
+                <i className="unread" />
+              ) : p.mark === "done" ? (
+                <i className="done">✓</i>
+              ) : null}
             </button>
           );
         })}
       </div>
+      {shown.size > 0 ? (
+        <ul className="circle-legend" data-testid="circle-legend">
+          {LEGEND.filter((k) => shown.has(k)).map((k) => (
+            <li key={k} data-k={k}>
+              {t(`circle.legend.${k}`)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {points.length > 6 ? (
         <div className="circle-pages">
           <button
@@ -186,78 +241,133 @@ export function LivingCircle({
   );
 }
 
-type HomeProps = { as?: string; label?: string };
-type Entry = Point & { href: string };
+type HomeProps = {
+  agents: Agent[];
+  /** One picked agent; null for all of them. */
+  only: Agent | null;
+  waiting: AttentionItem[];
+  /** Open what waits in the list beside the drawing. */
+  onWaiting: (attentionKey: string) => void;
+};
+type Entry = Point & { href: string; attentionKey?: string };
 
-export function ContactCircle({ as, label }: HomeProps) {
-  const query = useContactsQuery();
+const ALL = { agentDid: "all", status: "all", page: 1, perPage: 100 } as const;
+
+/** Home's network. Reads the lists only: never bodies, and marks nothing read. */
+export function ContactCircle({ agents, only, waiting, onWaiting }: HomeProps) {
   const { t } = useTranslation();
-  if (query.isPending) return <p>{t("home.loading")}</p>;
-  if (query.isError)
+  const contacts = useContactsQuery();
+  const inbox = useMessagesQuery(
+    { ...ALL, folder: "inbox" },
+    // The server does not announce a reply being written: look while one may be.
+    { refetchInterval: (data) => (replyExpected(data?.messages ?? [], Date.now()) ? 5_000 : false) },
+  );
+  const sent = useMessagesQuery({ ...ALL, folder: "sent" });
+  // The same query as 「AI が対応したこと」, so it is fetched once.
+  const audit = useAuditLogQuery(
+    { event: "auto_reply_sent", limit: 40, ...(only ? { aid: only.aid } : {}) },
+    { refetchInterval: 30_000 },
+  );
+  // What just happened stops being "just now" by itself.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const people = useMemo(() => contacts.data?.contacts ?? [], [contacts.data]);
+  const entries = useMemo<Entry[]>(() => {
+    const list = (q: typeof inbox) => ({
+      messages: q.data?.messages ?? [],
+      // Not read yet or failed: say nothing that needs the older ones.
+      complete: q.data !== undefined && q.data.total <= q.data.messages.length,
+    });
+    const byDid = indexContactsByDid(people);
+    return buildCircle({
+      agents,
+      as: only?.did ?? null,
+      contacts: people,
+      inbox: list(inbox),
+      sent: list(sent),
+      waiting,
+      replies: recentAutoReplies(audit.data?.events ?? [], 40),
+      // Data can be newer than the last tick.
+      now: Math.max(now, inbox.dataUpdatedAt, audit.dataUpdatedAt),
+    }).map((e) => ({
+      key: e.did,
+      did: e.did,
+      name: formatPartyLabel(resolveParticipantLabel(e.did, e.serverLabel, byDid, agents), t),
+      unregistered: e.unregistered,
+      ...marked(e.state, t),
+      href: e.ownDid ? conversationsHref({ with: e.did, as: e.ownDid }) : "/compose?with=" + encodeURIComponent(e.did),
+    }));
+  }, [agents, only, people, inbox, sent, waiting, audit.data, audit.dataUpdatedAt, now, t]);
+
+  if (contacts.isPending || inbox.isPending) return <p>{t("home.loading")}</p>;
+  if (contacts.isError)
     return (
       <div className="home-error" role="alert">
         <span>{t("circle.failed")}</span>
-        <button type="button" className="home-btn" onClick={() => void query.refetch()}>
+        <button type="button" className="home-btn" onClick={() => void contacts.refetch()}>
           {t("home.retry")}
         </button>
       </div>
     );
-  if (!query.data.contacts.length) return <RecentCircle as={as} label={label} />;
-  const entries = query.data.contacts
-    .filter((c) => c.readable)
-    .map((c) => ({
-      key: c.did,
-      did: c.did,
-      name: c.person_name,
-      agent: c.agent_label ?? undefined,
-      href: as
-        ? conversationsHref({ with: c.did, as })
-        : "/compose?with=" + encodeURIComponent(c.did),
-    }));
-  return <HomeCircle as={as} label={label} entries={entries} locked={!entries.length} />;
-}
-
-// Reuse the conversation index cache. Never fetch bodies or mark messages read here.
-function RecentCircle({ as, label }: HomeProps) {
-  const { t } = useTranslation();
-  const agents = useAgentsQuery();
-  const inbox = useMessagesQuery({
-    agentDid: "all",
-    status: "all",
-    folder: "inbox",
-    page: 1,
-    perPage: 100,
-  });
-  if (inbox.isPending) return <p>{t("home.loading")}</p>;
-  if (inbox.isError)
+  if (inbox.isError && !people.length)
     return (
       <Link className="home-link" href="/conversations">
         {t("inbox.fetchError")} · {t("nav.conversations")} →
       </Link>
     );
-  const entries = groupConversations(inbox.data.messages, agents.data?.agents ?? [])
-    .filter((c) => c.ownAgent && (!as || as === c.ownAgent.did))
-    .map((c) => ({
-      key: c.key,
-      did: c.counterpartDid,
-      name: c.latest.entry.sender_label || t("messages.tagUnknown"),
-      agent: as ? undefined : c.ownAgent?.label,
-      unread: c.unread,
-      warning: t("messages.tagUnknown"),
-      href: conversationsHref({ with: c.counterpartDid, as: c.ownAgent?.did }),
-    }));
   return (
-    <HomeCircle key={as} as={as} label={label} entries={entries} recent={entries.length > 0} />
+    <HomeCircle
+      key={only?.did}
+      only={only ?? (agents.length === 1 ? agents[0] : null)}
+      entries={entries}
+      recent={!people.length && entries.length > 0}
+      locked={people.length > 0 && !people.some((c) => c.readable)}
+      onWaiting={onWaiting}
+    />
   );
 }
 
+function marked(
+  state: CircleState,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): Pick<Entry, "mark" | "note" | "attentionKey"> {
+  switch (state.kind) {
+    case "wait":
+      return { mark: "wait", note: t(`circle.note.${state.why}`), attentionKey: state.attentionKey };
+    case "replying":
+      return { mark: "out", note: t("circle.note.replying") };
+    case "replied":
+      return { mark: "out", note: t(`circle.note.${state.action}`) };
+    case "arrived":
+      return { mark: "in", note: t("circle.note.arrived") };
+    case "unread":
+      return { mark: "unread", note: t("messages.unreadCount", { count: state.n }) };
+    case "done":
+      return { mark: "done", note: t(`circle.note.${state.action}`) };
+    case "quiet":
+      return { mark: "quiet" };
+    case "none":
+      return {};
+  }
+}
+
 function HomeCircle({
-  as,
-  label,
+  only,
   entries,
   recent,
   locked,
-}: HomeProps & { entries: Entry[]; recent?: boolean; locked?: boolean }) {
+  onWaiting,
+}: {
+  only: Agent | null;
+  entries: Entry[];
+  recent: boolean;
+  locked: boolean;
+  onWaiting: (attentionKey: string) => void;
+}) {
   const { t } = useTranslation();
   const router = useRouter();
   const [map, setMap] = useState(true);
@@ -271,7 +381,6 @@ function HomeCircle({
         <h2>{t(recent ? "circle.recent" : "circle.title")}</h2>
         {entries.length > 0 ? <CircleSwitch map={map} onChange={setMap} /> : null}
       </div>
-      {recent ? <small className="home-muted">{t("circle.unlisted")}</small> : null}
       {entries.length > 0 ? (
         <input
           type="search"
@@ -296,10 +405,11 @@ function HomeCircle({
         <LivingCircle
           key={search}
           points={points}
-          center={label}
+          center={only?.label}
           select={(key) => {
             const entry = points.find((p) => p.key === key);
-            if (entry) router.push(entry.href);
+            if (entry?.attentionKey) onWaiting(entry.attentionKey);
+            else if (entry) router.push(entry.href);
           }}
         />
       ) : (
@@ -307,15 +417,16 @@ function HomeCircle({
           {points.map((p) => (
             <Link key={p.key} href={p.href} prefetch={false}>
               <b>{p.name}</b>
-              <small>{p.agent}</small> →
+              <small>{p.note ?? (p.unregistered ? t("messages.tagUnknown") : "")}</small> →
             </Link>
           ))}
         </div>
       )}
+      {points.some((p) => p.unregistered) ? <p className="home-note">{t("circle.unlisted")}</p> : null}
       <div className="circle-links">
         <Link href="/contacts">{t("nav.contacts")}</Link>
         <Link href="/conversations">{t("nav.conversations")}</Link>
-        <Link href={as ? "/settings/agents?agent=" + encodeURIComponent(as) : "/settings/agents"}>
+        <Link href={only ? "/settings/agents?agent=" + encodeURIComponent(only.did) : "/settings/agents"}>
           {t("nav.agentSettings")} ↗
         </Link>
       </div>

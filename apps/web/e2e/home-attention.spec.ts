@@ -181,15 +181,15 @@ test("home: the old 確認が必要 lands on Home, and held messages are let in 
   const section = page.getByTestId("home-attention");
   const count = page.getByTestId("home-attention-count");
   await expect(count).toHaveText("2 件");
-  // The breakdown says what kind of work it is (docs/41 §6.1).
-  await expect(section).toContainText("受信の許可 2");
+  // One kind of work only: the count says it all, and spam stays out of the drawing.
+  await expect(section).not.toContainText("受信の許可");
   await expect(page.getByTestId("mailbox-count-attention").first()).toHaveText("2");
 
   // The subject is ciphertext for the recipient agent and is never shown
   // as text; each row is told apart by why it was held.
   await expect(page.getByText("怪しい件名A")).toHaveCount(0);
   const burst = page.getByTestId("home-attention-row").filter({ hasText: "短時間に大量の送信" });
-  await burst.getByRole("button", { name: "決める" }).click();
+  await burst.getByRole("button", { name: "確認する" }).click();
   await expect(burst.getByText("件名は暗号化されています")).toBeVisible();
   await burst.getByRole("button", { name: "受け取る" }).click();
   await expect(page.getByText("受信に入れました。")).toBeVisible();
@@ -197,7 +197,7 @@ test("home: the old 確認が必要 lands on Home, and held messages are let in 
 
   // Throw the other away → nothing left.
   const denylist = page.getByTestId("home-attention-row").filter({ hasText: "迷惑な送信者の一覧に一致" });
-  await denylist.getByRole("button", { name: "決める" }).click();
+  await denylist.getByRole("button", { name: "確認する" }).click();
   await denylist.getByRole("button", { name: "捨てる" }).click();
   await expect(page.getByText("ゴミ箱に移しました。")).toBeVisible();
   await expect(page.getByTestId("home-attention-none")).toBeVisible();
@@ -279,7 +279,6 @@ test("home: more than one page of held messages is counted, and the rest can be 
 
   await page.goto("/");
   await expect(page.getByTestId("home-attention-count")).toHaveText("150 件");
-  await expect(page.getByTestId("home-attention")).toContainText("受信の許可 150");
   const more = page.getByTestId("home-attention-more");
   await expect(more).toContainText("ほかに 50 件");
   await expect(page.getByTestId("home-attention-row")).toHaveCount(100);

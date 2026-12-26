@@ -17,9 +17,11 @@ import { HomeActivity } from "./_components/home/HomeActivity";
 import { HomeAttention } from "./_components/home/HomeAttention";
 import { HomeStatus } from "./_components/home/HomeStatus";
 import { useAgentsQuery } from "../lib/api/hooks";
-import { agentOfItem, narrowAttention } from "../lib/home/attention";
+import { agentOfItem, narrowAttention, type AttentionItem } from "../lib/home/attention";
 import { useAttention, type Attention } from "../lib/home/use-attention";
 import { useTranslation } from "../lib/i18n";
+
+const NOTHING: AttentionItem[] = [];
 
 export default function HomePage() {
   const { t } = useTranslation();
@@ -35,6 +37,8 @@ export default function HomePage() {
   // With two or more agents, one can be picked; "" is all of them.
   const [only, setOnly] = useState("");
   const picked = agents.find((a) => a.id === only) ?? null;
+  // A person tapped in the drawing: their row in the list opens.
+  const [opened, setOpened] = useState<{ key: string; n: number } | null>(null);
   const shownAgents = picked ? [picked] : agents;
   const shown: Attention =
     picked && attention.state === "ready"
@@ -85,13 +89,15 @@ export default function HomePage() {
           <>
             <div className="circle-dashboard">
               <div className="circle-judgment">
-                <HomeAttention attention={shown} agents={agents} />
+                <HomeAttention attention={shown} agents={agents} opened={opened} />
               </div>
               {shownAgents.length > 0 ? (
                 <>
                   <ContactCircle
-                    as={shownAgents.length === 1 ? shownAgents[0].did : undefined}
-                    label={shownAgents.length === 1 ? shownAgents[0].label : undefined}
+                    agents={agents}
+                    only={picked}
+                    waiting={shown.state === "ready" ? shown.now : NOTHING}
+                    onWaiting={(key) => setOpened((o) => ({ key, n: (o?.n ?? 0) + 1 }))}
                   />
                   <ColumnHandle column="home" />
                 </>

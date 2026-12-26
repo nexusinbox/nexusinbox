@@ -1,7 +1,7 @@
 {
   "circle": {
     "recent": "最近の受信相手",
-    "unlisted": "未登録の相手です。会話を開き、送信者を確認してください。",
+    "unlisted": "点線の相手はまだ登録していません。名前は、相手が名乗ったものです。",
     "find": "受信相手を検索",
     "failed": "連絡先を読み込めませんでした。",
     "title": "つながり",
@@ -13,7 +13,24 @@
     "search": "連絡先を検索",
     "empty": "連絡先を追加すると、ここに相手が表示されます。",
     "locked": "連絡先でこの端末のアクセス状態を確認してください。",
-    "none": "一致する連絡先はありません。"
+    "none": "一致する連絡先はありません。",
+    "legend": {
+      "flow": "やり取りの最中",
+      "wait": "あなたの判断待ち",
+      "done": "AI が対応した",
+      "unread": "未読",
+      "unregistered": "未登録の相手",
+      "quiet": "しばらく連絡なし"
+    },
+    "note": {
+      "held": "判断待ち",
+      "draft": "下書きあり",
+      "replying": "AI が返信中",
+      "accept": "AI が承諾",
+      "decline": "AI が辞退",
+      "reply": "AI が返事",
+      "arrived": "届きました"
+    }
   },
   "brand": "NexusInbox",
   "columns": {
@@ -1943,18 +1960,15 @@
       "newDeviceAccepted": "あなたがつないだ端末として記録しました。",
       "notMine": "心当たりがない場合は、端末を確認",
       "chooseDevices": "端末を決める",
-      "draftReply": "{name} への返事の下書き",
-      "draftNew": "{name} へのメッセージの下書き",
-      "draftWhy": "AI が作りました。送る前に、あなたの確認が要ります。",
-      "reviewDraft": "下書きを確認",
+      "draftReply": "AI が返事を下書きしました。",
+      "draftNew": "AI がメッセージを下書きしました。",
+      "reviewDraft": "読んで送る",
       "close": "閉じる",
-      "heldWhat": "{name} からのメッセージ",
-      "heldWhy": "受信を許可するか確認してください",
-      "heldLowTrust": "まだ信頼の低い相手",
-      "heldTo": "宛先: {agent}",
-      "decide": "決める",
+      "decide": "確認する",
       "remove": "外す",
-      "check": "確かめる"
+      "check": "確かめる",
+      "heldContact": "受け取るか決めてください。",
+      "heldUnregistered": "まだ登録していない相手です。"
     },
     "activity": {
       "title": "AI が対応したこと",

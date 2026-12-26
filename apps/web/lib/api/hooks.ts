@@ -17,6 +17,7 @@ import {
   ContactsResponse,
   CreateContactRequest,
   MessageListQuery,
+  MessageListResponse,
   OutboundAttachmentRef,
   PutAutoReplyPolicyRequest,
   UpdateAgentRequest,
@@ -218,12 +219,16 @@ export function useAgentsQuery() {
   });
 }
 
-export function useMessagesQuery(query: MessageListQuery) {
-  return useQuery({
+export function useMessagesQuery(
+  query: MessageListQuery,
+  options?: { refetchInterval?: (data: MessageListResponse | undefined) => number | false },
+) {
+  return useQuery<MessageListResponse>({
     queryKey: queryKeys.messages(query),
     queryFn: () => defaultApiClient.listMessages(query),
     staleTime: 30_000,
     retry: 1,
+    refetchInterval: options?.refetchInterval && ((q) => options.refetchInterval!(q.state.data)),
   });
 }
 

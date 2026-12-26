@@ -1,7 +1,7 @@
 {
   "circle": {
     "recent": "Recent senders",
-    "unlisted": "These senders are outside your contacts. Check their identity in the conversation.",
+    "unlisted": "People in a dotted ring are not in your contacts. They chose the names themselves.",
     "find": "Search senders",
     "failed": "Could not load contacts.",
     "title": "Your circle",
@@ -13,7 +13,24 @@
     "search": "Search contacts",
     "empty": "Add a contact to start your circle.",
     "locked": "Open Contacts to check access on this device.",
-    "none": "No matching contacts."
+    "none": "No matching contacts.",
+    "legend": {
+      "flow": "In progress",
+      "wait": "Waiting for you",
+      "done": "Handled by your AI",
+      "unread": "Unread",
+      "unregistered": "Not in contacts",
+      "quiet": "Quiet for a while"
+    },
+    "note": {
+      "held": "Waiting for you",
+      "draft": "Draft ready",
+      "replying": "AI is replying",
+      "accept": "AI accepted",
+      "decline": "AI declined",
+      "reply": "AI replied",
+      "arrived": "Just arrived"
+    }
   },
   "brand": "NexusInbox",
   "columns": {
@@ -1943,18 +1960,15 @@
       "newDeviceAccepted": "Recorded as a device you connected.",
       "notMine": "If you don't recognize it, check the devices",
       "chooseDevices": "Choose devices",
-      "draftReply": "Draft reply to {name}",
-      "draftNew": "Draft message to {name}",
-      "draftWhy": "Written by the AI. It needs your check before it is sent.",
-      "reviewDraft": "Review draft",
+      "draftReply": "Your AI drafted a reply.",
+      "draftNew": "Your AI drafted a message.",
+      "reviewDraft": "Read and send",
       "close": "Close",
-      "heldWhat": "Message from {name}",
-      "heldWhy": "Decide whether to let it in",
-      "heldLowTrust": "Sender not trusted yet",
-      "heldTo": "To: {agent}",
-      "decide": "Decide",
+      "decide": "Review",
       "remove": "Remove",
-      "check": "Check"
+      "check": "Check",
+      "heldContact": "Decide whether to let it in.",
+      "heldUnregistered": "Not in your contacts yet."
     },
     "activity": {
       "title": "What the AI did",

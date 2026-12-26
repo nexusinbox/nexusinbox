@@ -703,10 +703,15 @@ function MessagesPageInner() {
                       did: c.counterpartDid,
                       name: counterpartName(c),
                       agent: agentList.length > 1 ? c.ownAgent?.label : undefined,
-                      unread: c.unread,
+                      ...(requestChips[c.key]?.waiting
+                        ? { mark: "wait" as const, note: t("requests.listWaiting") }
+                        : c.unread > 0
+                          ? { mark: "unread" as const, note: t("messages.unreadCount", { count: c.unread }) }
+                          : {}),
+                      unregistered: !isKnown(c.counterpartDid),
                       warning: !c.latest.mine && previews[previewKey(c)]?.unverified
                         ? t("senderCheck.inboxMark")
-                        : !isKnown(c.counterpartDid) ? t("messages.tagUnknown") : undefined,
+                        : undefined,
                     }))}
                   />
                 ) : null}

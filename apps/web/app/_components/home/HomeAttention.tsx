@@ -6,7 +6,7 @@
 // needs another page.
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { elapsed } from "../../../lib/agents/agent-status";
 import { formatPartyLabel, indexContactsByDid, resolveParticipantLabel } from "../../../lib/api/labels";
@@ -15,6 +15,7 @@ import type { Agent, MessageIndexEntry } from "../../../lib/api/types";
 import { agentOfItem, attentionKey, canPutOff, groupOf, type AttentionItem } from "../../../lib/home/attention";
 import { acceptNewDevices } from "../../../lib/home/device-attention";
 import type { Attention } from "../../../lib/home/use-attention";
+import { avatarColorIndex, avatarInitial } from "../../../lib/inbox/conversations";
 import { formatListTimestamp } from "../../../lib/format/messageTime";
 import { useTranslation } from "../../../lib/i18n";
 import { deviceName } from "../AgentDevices";
@@ -36,7 +37,16 @@ const TAG_TONE: Record<AttentionItem["kind"], "danger" | "warn" | "info" | ""> =
   computer_stopped: "",
 };
 
-export function HomeAttention({ attention, agents }: { attention: Attention; agents: Agent[] }) {
+export function HomeAttention({
+  attention,
+  agents,
+  opened = null,
+}: {
+  attention: Attention;
+  agents: Agent[];
+  /** The row to open, asked for from the drawing; `n` counts the asks. */
+  opened?: { key: string; n: number } | null;
+}) {
   const { t } = useTranslation();
   const [showLater, setShowLater] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -49,11 +59,11 @@ export function HomeAttention({ attention, agents }: { attention: Attention; age
         <h2 id="home-attention-title" className="home-section-title">
           {t("home.attention.title")}
         </h2>
-        <span className="home-count" data-testid="home-attention-count">
+        <span className={"home-count" + (count ? " some" : "")} data-testid="home-attention-count">
           {count === null ? "—" : t("home.attention.count", { n: count })}
         </span>
       </div>
-      {attention.state === "ready" && attention.breakdown.length > 0 ? (
+      {attention.state === "ready" && attention.breakdown.length > 1 ? (
         <p className="home-breakdown">
           {attention.breakdown.map((b) => t("home.group.count", { group: t(`home.group.${b.group}`), n: b.n })).join("・")}
         </p>
@@ -95,6 +105,7 @@ export function HomeAttention({ attention, agents }: { attention: Attention; age
                   key={attentionKey(item)}
                   item={item}
                   agents={agents}
+                  asked={opened?.key === attentionKey(item) ? opened.n : 0}
                   onPutOff={canPutOff(item.kind) ? () => attention.putOff(item) : undefined}
                   onDone={(text) => {
                     setStatus(text);
@@ -158,11 +169,13 @@ export function HomeAttention({ attention, agents }: { attention: Attention; age
 function AttentionRow({
   item,
   agents,
+  asked = 0,
   onPutOff,
   onDone,
 }: {
   item: AttentionItem;
   agents: Agent[];
+  asked?: number;
   onPutOff?: () => void;
   onDone: (text: string) => void;
 }) {
@@ -171,6 +184,12 @@ function AttentionRow({
   const contactsQuery = useContactsQuery();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    setOpen(true);
+    row.current?.scrollIntoView({ block: "nearest" });
+  }, [asked]);
   const contacts = useMemo(() => indexContactsByDid(contactsQuery.data?.contacts), [contactsQuery.data]);
   const party = (did: string, label: string | null | undefined) =>
     formatPartyLabel(resolveParticipantLabel(did, label ?? null, contacts), t);
@@ -181,6 +200,8 @@ function AttentionRow({
   let why: string;
   let action: React.ReactNode = null;
   let extra: React.ReactNode = null;
+  /** The other person, when the row is about one. */
+  let who: { did: string; name: string } | null = null;
 
   switch (item.kind) {
     case "list_wrong":
@@ -256,8 +277,9 @@ function AttentionRow({
       break;
     case "draft": {
       const name = draftRecipientName(item.draft, t);
-      what = item.draft.in_reply_to ? t("home.item.draftReply", { name }) : t("home.item.draftNew", { name });
-      why = t("home.item.draftWhy");
+      who = { did: item.draft.recipient_did, name };
+      what = name;
+      why = item.draft.in_reply_to ? t("home.item.draftReply") : t("home.item.draftNew");
       action = (
         <button type="button" className={open ? "home-link" : "home-btn primary"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? t("home.item.close") : t("home.item.reviewDraft")}
@@ -266,8 +288,10 @@ function AttentionRow({
       break;
     }
     case "held": {
-      what = t("home.item.heldWhat", { name: party(item.message.sender_did, item.message.sender_label) });
-      why = heldWhy(item.message, agents, t);
+      const name = party(item.message.sender_did, item.message.sender_label);
+      who = { did: item.message.sender_did, name };
+      what = name;
+      why = heldWhy(item.message, contactsQuery.data !== undefined && !contacts.has(item.message.sender_did), t);
       action = (
         <button type="button" className={open ? "home-link" : "home-btn primary"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? t("home.item.close") : t("home.item.decide")}
@@ -295,10 +319,19 @@ function AttentionRow({
 
   const group = groupOf(item.kind);
   return (
-    <div className="home-row" data-testid="home-attention-row" data-kind={item.kind}>
-      <span className={`home-tag ${TAG_TONE[item.kind]}`}>{t(`home.group.${group}`)}</span>
+    <div className="home-row" ref={row} data-testid="home-attention-row" data-kind={item.kind}>
+      {who ? (
+        <span className={`dm-av dm-c${avatarColorIndex(who.did)}`} aria-hidden="true">
+          {avatarInitial(who.name)}
+        </span>
+      ) : (
+        <span className={`home-sign ${TAG_TONE[item.kind]}`} aria-hidden="true">
+          !
+        </span>
+      )}
       <div className="home-row-text">
         {chipAgent ? <span className="home-chip">{chipAgent.label}</span> : null}
+        {who ? null : <span className={`home-tag ${TAG_TONE[item.kind]}`}>{t(`home.group.${group}`)}</span>}
         <span className="home-what">{what}</span>
         <div className="home-muted">{why}</div>
         {extra}
@@ -317,13 +350,10 @@ function AttentionRow({
   );
 }
 
-function heldWhy(message: MessageIndexEntry, agents: Agent[], t: (key: string, vars?: Record<string, string | number>) => string): string {
-  const to = agents.find((a) => a.did === message.recipient_did || (a.dids ?? []).includes(message.recipient_did));
-  const reason =
-    message.ai_category === "spam_denylist" || message.ai_category === "spam_burst"
-      ? t(`pending.categoryName.${message.ai_category}`)
-      : t("home.item.heldLowTrust");
-  return [t("home.item.heldWhy"), reason, to ? t("home.item.heldTo", { agent: to.label }) : null].filter(Boolean).join(" · ");
+function heldWhy(message: MessageIndexEntry, unregistered: boolean, t: (key: string) => string): string {
+  if (message.ai_category === "spam_denylist" || message.ai_category === "spam_burst")
+    return t(`pending.categoryName.${message.ai_category}`);
+  return t(unregistered ? "home.item.heldUnregistered" : "home.item.heldContact");
 }
 
 /** The old 「確認が必要」 actions: let it in, throw it away, or block the sender. */
