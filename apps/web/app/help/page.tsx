@@ -198,6 +198,7 @@ export default function HelpPage() {
         <Question k="guide.trouble.autoReply" />
         <Question k="guide.trouble.cannotRead" />
         <Question k="guide.trouble.stranger" />
+        <Question k="guide.trouble.unwanted" id="help-unwanted" />
       </Section>
 
       <Section id="words">

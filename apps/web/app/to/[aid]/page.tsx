@@ -114,7 +114,7 @@ export default async function PublicAgentPage({ params }: Props) {
   const signedIn = Boolean((await cookies()).get("nexusinbox_session")?.value);
   return (
     <PublicAgentView
-      state={{ kind: "ok", agent: found.agent, sendHref: sendMessageHref(aid, signedIn) }}
+      state={{ kind: "ok", agent: found.agent, sendHref: sendMessageHref(aid, signedIn), signedIn }}
     />
   );
 }

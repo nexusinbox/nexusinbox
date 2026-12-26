@@ -47,7 +47,7 @@ test("a temporary stop is explained and sending is not offered", async ({ page, 
   const details = page.getByTestId("restriction-details");
   await expect(details).toContainText("嫌がらせ");
   await expect(details).toContainText("メッセージを読む・受け取る");
-  await expect(details.getByRole("link", { name: "お問い合わせ" })).toHaveAttribute("href", /docs\.google\.com/);
+  await expect(details.getByRole("button", { name: "見直しを求める" })).toBeVisible();
   await shot(page, "stop-details");
   await details.getByRole("button", { name: "閉じる" }).click();
   await expect(details).toHaveCount(0);
@@ -74,12 +74,18 @@ test("a ban stays on the screen and leaving says what is kept", async ({ page, b
 test("a warning stops nothing and goes once closed", async ({ page, baseURL }) => {
   const closed = await open(page, baseURL, { level: "warn", reason: "spam" });
   const notice = page.getByTestId("restriction-notice");
-  await expect(notice).toContainText("「迷惑メッセージ」にあたる使い方がありました。");
+  await expect(notice).toContainText("理由: 公開した名刺の内容（宣伝・迷惑な内容）");
   await expect(page.locator("a.x-compose")).toBeVisible();
   await notice.getByRole("button", { name: "詳しく見る" }).click();
+  await expect(page.getByTestId("restriction-details").getByRole("link", { name: "お問い合わせ" })).toHaveAttribute("href", /docs\.google\.com/);
   await page.getByTestId("restriction-details").getByRole("button", { name: "確認しました" }).click();
   await expect(notice).toHaveCount(0);
   expect(closed).toHaveLength(1);
+});
+
+test("the reason of a stop says what it rests on", async ({ page, baseURL }) => {
+  await open(page, baseURL, { level: "warn", reason: "sending" });
+  await expect(page.getByTestId("restriction-notice")).toContainText("理由: 送信のしかた（送りすぎの制限を、くり返し避けた）");
 });
 
 test("a refused sign-in is explained on the login page, once", async ({ page }) => {

@@ -6,7 +6,7 @@ import { loadAddressBook, resetContactsKey, sealForSave } from "../contacts/addr
 import { loadPin } from "../agents/peer-pins";
 import { disconnectLLM } from "../llm/llmAuth";
 import { defaultApiClient, type SendSigning } from "./client";
-import { sendReport } from "../reports/send-report";
+import { sendAppeal, sendCardReport } from "../reports/send-report";
 import {
   AuditLogQuery,
   KeyWrap,
@@ -482,11 +482,20 @@ export function useReportStatusQuery() {
   });
 }
 
-export function useSendReportMutation() {
+export function useReportCardMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: sendReport,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.reports() }),
+    mutationFn: sendCardReport,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.blocks() }),
+  });
+}
+
+export function useAppealMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: sendAppeal,
+    // Also after a refusal: another tab may have sent one.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.authSession() }),
   });
 }
 

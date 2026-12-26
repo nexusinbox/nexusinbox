@@ -48,11 +48,16 @@ export type AuthSessionUser = {
 /** A warning, temporary stop or ban (docs/51). */
 export type AccountRestriction = {
   id: string;
-  level: "warn" | "suspend" | "ban";
+  /** "lifted": a stop that ended on the person's appeal, until they close the notice. */
+  level: "warn" | "suspend" | "ban" | "lifted";
   reason: "spam" | "harassment" | "fraud" | "illegal" | "other";
   created_at: string;
   /** When a temporary stop ends. */
   until: string | null;
+  /** The agent whose card was taken down with this decision; "" if it is gone. */
+  card?: string;
+  /** The person's one appeal against the stop. `at`: received, or decided. */
+  appeal?: { open: boolean; at: string };
 };
 
 export type AuthSessionResponse = {
@@ -745,12 +750,13 @@ export type BrowserPairing = {
 /** GET /reports: what the report dialog needs before it opens (docs/51 §3). */
 export type ReportStatus = {
   remaining: number;
-  reported_message_ids: string[];
+  reported_card_aids: string[];
 };
 
-export type CreateReportRequest = {
+/** POST /reports/card: the note is sealed, the card is what the server has. */
+export type ReportCardRequest = {
+  aid: string;
   reason: string;
-  /** Opens only with the operator's private key. */
   sealed: string;
-  message_ids: string[];
+  block: boolean;
 };

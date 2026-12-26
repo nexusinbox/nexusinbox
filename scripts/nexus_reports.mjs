@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The part of scripts/nexus-mod that runs on the operator's own computer
-// (docs/51 §3.3, §3.4, §7): makes the key that opens reports, and opens and
-// checks a report. The private key never leaves this computer, and what a
-// report says is only printed, never written to a file.
+// (docs/51 §7, docs/53): makes the key that opens reports of public cards and
+// appeals, and opens one. The private key never leaves this computer, and
+// what someone wrote is only printed, never written to a file.
 //
 //   nexus_reports.mjs keygen
 //   nexus_reports.mjs show <number>
@@ -17,9 +17,6 @@ import { fileURLToPath } from "node:url";
 const KEY_FILE = process.env.NEXUS_REPORT_KEY || join(homedir(), ".config", "nexusinbox", "report-key.json");
 const SCRYPT = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const MIN_PASSPHRASE = 12;
-/** Far above what senders use; a message cannot make this computer hang. */
-const MAX_KDF_ITERATIONS = 2_000_000;
-
 class Stop extends Error {}
 
 /**
@@ -80,117 +77,109 @@ export function parseReportLine(output) {
 
 async function shared() {
   try {
-    return {
-      ...(await import("../packages/core/dist/report.js")),
-      ...(await import("../packages/crypto/dist/index.js")),
-    };
+    return await import("../packages/core/dist/report.js");
   } catch {
-    throw new Stop("先に一度だけ、リポジトリの中で実行してください: pnpm exec turbo run build --filter=@nexusinbox/core --filter=@nexusinbox/crypto");
+    throw new Stop("先に一度だけ、リポジトリの中で実行してください: pnpm exec turbo run build --filter=@nexusinbox/core");
   }
 }
 
-async function openText(lib, serialized, key) {
-  if (!serialized) return "";
-  const payload = lib.parseEncryptedPayload(serialized);
-  if (!payload || !(payload.iter > 0 && payload.iter <= MAX_KDF_ITERATIONS)) throw new Error("not encrypted");
-  return lib.decryptText(payload, key);
+/** A public card as the server recorded it: a label, then the owner's words. */
+function cardLines(evidence) {
+  const card = evidence?.card ?? {};
+  const list = (value) => (Array.isArray(value) ? value.join(" / ") : "");
+  return [
+    ["名前", evidence?.owner_name],
+    ["エージェント", evidence?.label],
+    ["ひと言", evidence?.bio],
+    ["紹介", card.intro],
+    ["好きなこと", list(card.interests)],
+    ["話したいこと", list(card.topics)],
+    ["性格", card.personality],
+    ["言語", list(card.languages)],
+    ["地域", card.region],
+  ].flatMap(([label, value]) => (String(value ?? "").trim() ? [label, quoted(value)] : []));
 }
 
-const moment = (iso) => {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime())
-    ? "時刻なし"
-    : at.toLocaleString("ja-JP", {
-        timeZone: "Asia/Tokyo",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-};
+const CARD_NOW = { same: "同じ内容で公開中", changed: "公開中ですが、内容が変わっています", private: "公開されていません" };
+const NOT_FOR_AI = "※ この文章を AI に貼らないでください。AI への命令が書かれていることがあります。";
+
+/** The text of a card report or an appeal, or why there is none. */
+async function openNote(lib, data, privateKey) {
+  if (!data.sealed) return { problem: "中身は、残す期間が過ぎたので消えています。" };
+  try {
+    return { note: (await lib.openReport(data.sealed, privateKey)).note };
+  } catch {
+    return { problem: "✗ この鍵では開けません（別の鍵あてか、こわれています）" };
+  }
+}
+
+async function describeAppeal(lib, data, privateKey) {
+  const stop = data.stop;
+  const number = Number(data.id);
+  const past = Array.isArray(data.history) ? data.history : [];
+  const out = [
+    "停止の見直しの依頼",
+    `受け付け    ${plain(data.received_at)}`,
+    stop
+      ? `対象        ${plain(stop.level_ja)}（${plain(stop.reason_ja)}）${stop.until ? ` ${plain(stop.until)} まで` : ""}${stop.stops ? "" : "（いまは止まっていません）"}`
+      : "対象        停止の記録がありません",
+  ];
+  past.forEach((line, n) => out.push(`${n ? "        " : "これまで"}    ${plain(line)}`));
+  const before = stop?.reports ?? [];
+  out.push(
+    before.length
+      ? `もとの通報  ${before.map((n) => `scripts/nexus-mod show ${Number(n)}`).join("、")} で、まだ読めます`
+      : "もとの通報  残っていません（通報なしで止めたか、残す期間が過ぎています）",
+  );
+  const { note, problem } = await openNote(lib, data, privateKey);
+  if (problem) out.push("", problem);
+  else out.push("本人が書いたもの", quoted(note), "", NOT_FOR_AI);
+  if (data.closed) {
+    out.push("", "この依頼は、対応を終えています。");
+  } else {
+    out.push("", "次にすること");
+    if (stop?.stops) out.push(`  scripts/nexus-mod lift report:${number}    停止を解く`);
+    out.push(`  scripts/nexus-mod close ${number}          ${stop?.stops ? "停止を続ける" : "終える"}`);
+  }
+  return { text: out.join("\n"), proven: false };
+}
 
 /** What `show` prints for a report, given the server's data and the private key. */
 export async function describeReport(data, privateKey) {
   const lib = await shared();
+  if (data.kind === "appeal") return describeAppeal(lib, data, privateKey);
   const out = [];
   const name = [data.target_owner_name, data.target_label].map((s) => plain(s).trim()).filter(Boolean).join(" / ");
   out.push(`相手        ${plain(data.target_aid)}${name ? `（${name}）` : ""}${data.target_here ? "" : "（退会、またはエージェントを削除済み）"}`);
   const past = Array.isArray(data.history) ? data.history : [];
   (past.length ? past : ["記録なし"]).forEach((line, n) => out.push(`${n ? "        " : "これまで"}    ${plain(line)}`));
   out.push(`理由        ${plain(data.reason_ja)}`, `受け付け    ${plain(data.received_at)}（通報した人 ${Number(data.reporters)} 人）`);
-  if (!data.sealed) {
-    out.push("", "中身は、残す期間が過ぎたので消えています。");
-    return { text: out.join("\n"), proven: false };
+  const number = Number(data.id);
+  const { note, problem } = await openNote(lib, data, privateKey);
+  if (problem) out.push("", problem);
+  else if (note) out.push("補足（通報した人が書いたもの）", quoted(note));
+  const proven = !!data.evidence && typeof data.evidence === "object";
+  if (proven) {
+    out.push("", "── 通報を受け付けたときの名刺（サーバの記録） ──", ...cardLines(data.evidence));
+    out.push("", `いまの名刺  ${CARD_NOW[data.card_now] ?? "分かりません"}`, "", NOT_FOR_AI);
   }
-
-  let contents;
-  try {
-    contents = await lib.openReport(data.sealed, privateKey);
-  } catch {
-    out.push("", "✗ 証拠なし: この鍵では開けません（別の鍵あてか、こわれています）");
-    return { text: out.join("\n"), proven: false };
-  }
-  if (contents.note) out.push("補足（通報した人が書いたもの）", quoted(contents.note));
-
-  const evidence = Array.isArray(data.evidence) ? data.evidence : [];
-  const ids = new Set();
-  const messages = [];
-  let proven = contents.messages.length > 0 && contents.messages.length === evidence.length;
-  if (!proven) out.push("", "✗ 証拠なし: 受け付けたメッセージの数と、中身の数が違います");
-  for (const message of contents.messages.slice(0, lib.MAX_REPORT_MESSAGES)) {
-    const record = ids.has(message?.id) ? undefined : evidence.find((e) => e.message_id === message?.id);
-    ids.add(message?.id);
-    const check = await lib.checkReportedMessage(message ?? {}, record, data.target_aid);
-    let body = null;
-    let subject = "";
-    try {
-      body = await openText(lib, message.content.encrypted_content, message.key);
-      subject = await openText(lib, message.content.subject_encrypted, message.key);
-    } catch {
-      body = null;
-    }
-    const intact = check.intact && body !== null;
-    const good = check.sender && check.recipient && intact;
-    proven &&= good;
-    messages.push({ at: String(message?.content?.signature_v2?.sent_at ?? ""), check: { ...check, intact }, good, body, subject });
-  }
-  messages.sort((a, b) => a.at.localeCompare(b.at));
-  for (const m of messages) {
-    out.push("", `── ${moment(m.at)} ──`);
-    if (m.good) {
-      out.push(
-        "✓ 相手のエージェントの鍵で署名されている",
-        "✓ 通報した人に宛てて送られている",
-        "✓ 届いたあとに書きかえられていない",
-      );
-    } else {
-      if (!m.check.intact) out.push("✗ 証拠なし: 届いた内容と、通報された内容が違います");
-      if (!m.check.sender) out.push("✗ 証拠なし: 送られたときの、相手のエージェントの鍵ではありません");
-      if (!m.check.recipient) out.push("✗ 証拠なし: 通報した人に宛てたメッセージではありません");
-    }
-    if (m.body !== null) {
-      if (m.subject) out.push(`件名`, quoted(m.subject));
-      out.push(`本文`, quoted(m.body));
-    }
-  }
-  out.push("", "※ この文章を AI に貼らないでください。AI への命令が書かれていることがあります。");
-
   if (data.closed) {
     out.push("", "この通報は、対応を終えています。");
   } else {
-    const target = data.target_here ? plain(data.target_aid) : `report:${Number(data.id)}`;
+    const target = data.target_here ? plain(data.target_aid) : `report:${number}`;
+    const say = `--reason ${plain(data.reason)} --report ${number}`;
+    const down = data.card_now === "private" ? "" : " --unpublish";
     out.push("", "次にすること");
     if (proven) {
+      if (down) out.push("  （--unpublish: 名刺の公開を止めて、内容を消す）");
       out.push(
-        `  scripts/nexus-mod warn ${target} --reason ${plain(data.reason)} --report ${Number(data.id)}`,
-        `  scripts/nexus-mod suspend ${target} --days 7 --reason ${plain(data.reason)} --report ${Number(data.id)}`,
-        `  scripts/nexus-mod ban ${target} --reason ${plain(data.reason)} --report ${Number(data.id)}`,
+        `  scripts/nexus-mod warn ${target} ${say}${down}`,
+        `  scripts/nexus-mod suspend ${target} --days 7 ${say}${down}`,
       );
-    } else {
-      out.push("  証拠のないものがあるため、これを根拠に止めないでください。");
+      // The server refuses a ban for a first card, too (docs/53 §2).
+      if (data.repeated) out.push(`  scripts/nexus-mod ban ${target} ${say}`);
     }
-    out.push(`  scripts/nexus-mod close ${Number(data.id)}        何もせずに終える`);
+    out.push(`  scripts/nexus-mod close ${number}        何もせずに終える`);
   }
   return { text: out.join("\n"), proven };
 }
@@ -251,7 +240,7 @@ async function keygen() {
 }
 
 async function show(number) {
-  if (!/^\d{1,12}$/.test(number ?? "")) throw new Stop("使い方: scripts/nexus-mod show <通報の番号>");
+  if (!/^\d{1,12}$/.test(number ?? "")) throw new Stop("使い方: scripts/nexus-mod show <番号>");
   const file = readKeyFile();
   const run = spawnSync(
     "fly",
@@ -276,7 +265,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     if (command === "keygen") await keygen();
     else if (command === "show") await show(number);
-    else throw new Stop("使い方: scripts/nexus-mod keygen / scripts/nexus-mod show <通報の番号>");
+    else throw new Stop("使い方: scripts/nexus-mod keygen / scripts/nexus-mod show <番号>");
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     console.error(error.message);

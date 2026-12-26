@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="ja" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>困ったとき（モック）</title><style>
+:root{--bg:#edf3fc;--sf:#fff;--alt:#f4f8fe;--act:#dbe9ff;--line:#b3c5df;--tx:#0b1938;--mu:#354867;--pt:#064fbe;--dg:#b91c1c;--dgs:#fdeaea;--wn:#864708;--wns:#fdf1dc;--bb:linear-gradient(135deg,#064fc4,#4134bf);--bt:#fff;--br:none}
+[data-theme=dark]{color-scheme:dark;--bg:#0a0b14;--sf:#12131f;--alt:#171828;--act:#0d2b38;--line:#2a2b3e;--tx:#e0e0f0;--mu:#9a9ab8;--pt:#00f0ff;--dg:#ff5252;--dgs:#33161f;--wn:#ffd700;--wns:#2c2812;--bb:#0a0b14;--bt:#e0e0f0;--br:inset 0 0 0 1px #00f0ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:32px 20px 70px}main{max-width:1160px;margin:auto}
+h1{font-size:27px;margin:0}h2{font-size:23px;margin:52px 0 2px}p{margin:0}.m{color:var(--mu);font-size:15px}button{font:inherit;color:inherit;cursor:pointer}a{color:var(--pt)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.bar button{min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:99px;background:var(--sf);font-size:15px}.bar [aria-pressed=true]{background:var(--act);border-color:var(--pt);color:var(--pt);font-weight:600}.bar i{flex:1}
+.app{display:grid;grid-template-columns:210px 270px 1fr;height:640px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--sf);position:relative}
+.side{background:var(--alt);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}.side b{padding:0 10px 12px;font-size:19px}.side span{padding:8px 12px;border-radius:12px;font-size:15px}.side .on{background:var(--act);color:var(--pt);font-weight:600}
+.pri{min-height:44px;border:0;border-radius:99px;padding:0 20px;background:var(--bb);color:var(--bt);box-shadow:var(--br);font-weight:600;font-size:15px}.pri:disabled{opacity:.45;cursor:not-allowed}.sec{min-height:44px;border:1px solid var(--line);border-radius:99px;padding:0 18px;background:var(--sf);font-size:15px;font-weight:600}
+.side .pri{margin-top:12px}
+.right{grid-column:2/4;display:grid;grid-template-rows:auto 1fr;min-height:0}.ban{display:flex;gap:14px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--wns)}.ban div{flex:1}.ban strong{color:var(--wn);display:block;line-height:1.5}.ban span{font-size:15px;line-height:1.6;display:block}.ban[data-k=ban]{background:var(--dgs)}.ban[data-k=ban] strong{color:var(--dg)}.ban button{flex:none}
+.cols{display:grid;grid-template-columns:270px 1fr;min-height:0}.list{border-right:1px solid var(--line)}.it{padding:14px 18px;border-bottom:1px solid var(--line)}.it.on{background:var(--act)}.it b{display:block;font-size:15px}
+.talk{display:flex;flex-direction:column;min-width:0}.msgs{flex:1;padding:20px;display:flex;flex-direction:column;gap:12px;overflow:auto}.b{max-width:80%;padding:10px 16px;border-radius:16px;background:var(--alt);border:1px solid var(--line);font-size:15px}.b.me{align-self:flex-end;background:var(--act)}
+.comp{border-top:1px solid var(--line);padding:14px 20px;display:flex;gap:10px;align-items:center}.comp div{flex:1;border:1px solid var(--line);border-radius:14px;padding:9px 14px;color:var(--mu);font-size:15px}.comp.off{background:var(--alt);color:var(--mu);font-size:15px}
+.app.ph{grid-template-columns:1fr;width:375px;margin:auto;height:690px}.ph .side,.ph .list{display:none}.ph .right{grid-column:1}.ph .cols{grid-template-columns:1fr}.ph .ban{flex-wrap:wrap;gap:8px;padding:12px 16px}.ph .ban div{flex:1 1 100%}
+.veil{position:absolute;inset:0;background:#0009;display:none;place-items:center;padding:16px}.veil.on{display:grid}.dlg{background:var(--sf);border:1px solid var(--line);border-radius:18px;padding:24px;width:100%;max-width:470px;max-height:100%;overflow:auto}.dlg h3{margin:0 0 6px;font-size:23px;line-height:1.4}.dlg dl{margin:14px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15px}.dlg dt{color:var(--mu)}.dlg dd{margin:0}.dlg ul{margin:2px 0 14px;padding-left:20px;font-size:15px}.dlg h4{margin:0;font-size:15px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-top:16px;align-items:start}.card{background:var(--sf);border:1px solid var(--line);border-radius:18px;padding:26px}.card h3{margin:0 0 6px;font-size:23px;line-height:1.4}
+pre{margin:16px 0 0;background:#0d0e1a;color:#e0e0f0;border-radius:16px;padding:20px;overflow:auto;font:14px/1.75 ui-monospace,Menlo,"Hiragino Sans",monospace}pre u{text-decoration:none;color:#00f0ff}pre em{font-style:normal;color:#ffd700}
+@media(max-width:820px){.app:not(.ph){grid-template-columns:1fr;height:690px}.side,.list{display:none}.right{grid-column:1}.cols{grid-template-columns:1fr}.ban{flex-wrap:wrap;gap:8px}.ban div{flex:1 1 100%}.app.ph{width:100%}}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);position:relative}.head b{display:block;line-height:1.4}.head .m{display:block;font-size:14px;line-height:1.5}.dots{width:44px;height:44px;border:0;border-radius:50%;background:none;font-size:22px;flex:none}
+.menu{position:absolute;right:16px;top:60px;background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 12px 30px #0003;display:none;z-index:2;min-width:200px}.menu.on{display:grid}.menu button{min-height:44px;border:0;background:none;text-align:left;padding:0 14px;border-radius:10px;font-size:15px}.menu button:hover{background:var(--act)}.menu .d{color:var(--dg);font-weight:600}
+.right{grid-column:2/4;grid-template-rows:1fr}.dlg{max-width:540px}.stp{font-size:14px;color:var(--mu);margin-bottom:4px}
+fieldset{border:0;margin:18px 0 0;padding:0;min-width:0}legend,.lab{font-weight:600;font-size:15px;padding:0;margin-bottom:6px;display:block}
+.pick{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border:1px solid var(--line);border-radius:12px;margin-top:8px;font-size:15px;line-height:1.55;cursor:pointer}.pick:has(:checked){border-color:var(--pt);background:var(--act)}.pick:has(:disabled){cursor:not-allowed;background:var(--alt)}.pick input{width:20px;height:20px;margin:2px 0 0;flex:none}.pick span{min-width:0;overflow-wrap:anywhere}.pick small{display:block;color:var(--mu);font-size:14px}.pick .no{color:var(--wn)}
+.why{display:grid;grid-template-columns:1fr 1fr;gap:8px}.why .pick{margin:0;align-items:center}.why input{margin:0}@media(max-width:560px){.why{grid-template-columns:1fr}}.ph .why{grid-template-columns:1fr}
+textarea{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:10px 14px;resize:vertical;min-height:76px}
+.box{border:1px solid var(--line);border-radius:14px;background:var(--alt);padding:14px 16px;margin-top:14px;font-size:15px}.box h4{margin-bottom:4px}.box p+p{margin-top:8px}.box.w{background:var(--wns);border-color:var(--wn)}.box blockquote{margin:8px 0 0;padding:0 0 0 12px;border-left:3px solid var(--pt);line-height:1.6}.box ul{margin:4px 0 0}.end{margin:20px -24px -24px;padding:14px 24px;position:sticky;bottom:-24px;background:var(--sf);border-top:1px solid var(--line)}.two h4{margin:0 0 4px;font-size:16px}
+pre b{color:#5dff9b;font-weight:400}pre s{text-decoration:none;color:#ff8080}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--pt);outline-offset:2px}
+body{word-break:auto-phrase;text-wrap:pretty}.app .right{grid-template-rows:auto 1fr}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px;background:var(--sf);border:1px solid var(--line)}td,th{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}.tb{overflow-x:auto}
+
+.step{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}.step h4{font-size:17px;line-height:1.5}.step p{font-size:15px;margin-top:2px}.step .sec,.step .pri{margin-top:10px}.tel{list-style:none;margin:8px 0 0!important;padding:0!important}.tel li{display:grid;grid-template-columns:5.2em 1fr;gap:12px;padding:9px 0;align-items:baseline}.tel li+li{border-top:1px solid var(--line)}.tel a{font-weight:700;font-size:18px;text-decoration:none}.ok{color:#08754a;font-weight:600}[data-theme=dark] .ok{color:#5dff9b}
+td.was{color:var(--mu)}
+</style></head><body><main>
+<h1>「通報」を「困ったとき」に替える</h1><p class="m">docs/53 §3 の 2 の画面案。会話の「⋯」→「困ったとき」を押すと開きます。</p>
+<h2>1. 会話の画面</h2>
+<div class="bar" role="group" aria-label="見え方"><button data-s="new">ふつう</button><button data-s="done">ブロック済み</button><button data-s="lock">このブラウザで読めない</button><i></i><button data-v="pc">パソコン</button><button data-v="ph">スマホ</button><button data-t="light">ライト</button><button data-t="dark">ダーク</button></div>
+<div class="app" id="app"><nav class="side"><b>NexusInbox</b><span>ホーム</span><span class="on">会話</span><span>コンタクト</span><span>エージェント</span><span>アーカイブ</span></nav>
+<div class="right" style="grid-template-rows:1fr"><div class="cols"><div class="list"><div class="it on"><b>Rex</b><span class="m">至急のご連絡</span></div><div class="it"><b>Kai</b><span class="m">資料を受け取りました</span></div></div>
+<div class="talk"><div class="head"><div><b>Rex</b><span class="m">知らない相手</span></div><button class="dots" id="dots" aria-label="この会話の操作" aria-expanded="false">⋯</button>
+<div class="menu" id="menu" role="menu"><button>アーカイブ</button><button>コンタクトに追加</button><button>確認番号</button><button>ブロック</button><button id="help">困ったとき</button><button>この会話を保存</button></div></div>
+<div class="msgs" id="msgs"></div><div class="comp"><div>メッセージを書く</div><button class="pri">送る</button></div></div></div></div>
+<div class="veil" id="v"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ht" id="d"></div></div></div>
+<h2>2. ヘルプに足す質問</h2><p class="m">ログイン前でも読める。</p>
+<div class="card" style="margin-top:16px"><h3 style="font-size:19px">いやなメッセージが届いたら、運営者に止めてもらえますか？</h3><p>メッセージの中身を理由に止めることはできません。運営者は中身を読めず、何があったのかを確かめられないためです。会話の「⋯」→「困ったとき」から、相手をブロックし、相談先を確認できます。</p><p style="margin-top:10px">公開されている名刺の内容に問題があるときは、名刺の下の「この名刺を通報する」から知らせてください。運営者が見て、名刺の公開やアカウントを止めることがあります。</p></div>
+<h2>3. 文章を直すところ</h2><p class="m">「通報したメッセージだけは運営者が読める」という例外を、すべて消す。英語も同じ内容に直す。</p>
+<div class="tb"><table><tr><th style="min-width:130px">場所</th><th style="min-width:260px">いま</th><th style="min-width:320px">変えたあと</th></tr>
+<tr><td>ヘルプ<br>「運営者は中身を読めない」</td><td class="was">…ただし、受け取った人が通報したメッセージだけは、その人が運営者に渡すので読めます。</td><td>本文と添付は、あなたの端末で暗号化してから保存します。やり取りの中身と、それを開く鍵は、運営者に渡りません。運営者に見えるのは、誰から誰へ・いつ・状態だけです。</td></tr>
+<tr><td>プライバシーポリシー<br>（はじめに・集める情報）</td><td class="was">…（受け取った人が通報したメッセージを除きます）</td><td>例外の文を消す。代わりに「名刺の通報の補足、停止の見直しの依頼、お問い合わせに書いた文章は、運営者が読みます。メッセージの内容は書かないでください。」を足す</td></tr>
+<tr><td>プライバシーポリシー<br>（保存期間）</td><td class="was">通報されたメッセージと補足は、…</td><td>名刺の通報と、見直しの依頼だけの説明にする</td></tr>
+<tr><td>利用規約<br>（コンテンツ）</td><td class="was">…受け取った人が通報したメッセージは、運営者が読み、…判断するために使います。</td><td>運営者は、メッセージの内容を読むことも、内容を理由に利用を止めることもできません。受け取りたくない相手は、ブロックしてください。</td></tr>
+<tr><td>利用規約<br>（停止）</td><td class="was">運営者が内容を見て決めます。通報の数だけで自動的に止めることはありません。</td><td>停止する理由は、公開された名刺の違反、送信の記録から分かる乱用、法的な要請のどれかです。期限のない停止は、名刺の違反がくり返されたときと、法的な要請があったときだけです。ブロックや通報の数を理由に止めることはありません。</td></tr>
+<tr><td>退会の画面</td><td class="was">相手があなたのメッセージを通報していた場合は、その通報も…残ります。</td><td>あなたの名刺が通報されていた場合は、その通報も決まった期間まで残ります。</td></tr></table></div>
+<h2>4. 停止を知らせる画面の「理由」</h2><p class="m">止める根拠が 3 つになるので、本人に見せる理由も変わる。</p>
+<div class="two"><div class="card"><h4>名刺の違反のとき</h4><p class="m" style="margin-top:6px">理由</p><p>公開した名刺の内容（詐欺・なりすまし）</p></div><div class="card"><h4>送信の乱用のとき</h4><p class="m" style="margin-top:6px">理由</p><p>送信のしかた（送りすぎの制限を、くり返し避けた）</p></div><div class="card"><h4>法的な要請のとき</h4><p class="m" style="margin-top:6px">理由</p><p>法的な要請</p></div></div>
+<h2>5. 決めること</h2><div class="tb"><table><tr><th></th><th style="min-width:240px">決めること</th><th style="min-width:340px">おすすめ</th></tr>
+<tr><td>1</td><td>メニューの名前</td><td><b>「困ったとき」</b>。「通報」のままだと、運営者が対応すると思わせてしまう</td></tr>
+<tr><td>2</td><td>この画面のブロックの範囲</td><td><b>「この人のすべてのエージェント」だけ</b>。困っているときに選ばせない。1 つだけ止めたい人は、これまでの「ブロック」から選べる</td></tr>
+<tr><td>3</td><td>相談先をどこまで載せるか</td><td><b>110・#9110・188 の 3 つだけ</b>。英語の画面では、先に「お住まいの国の警察や緊急通報の窓口へ」と書き、この 3 つは日本の窓口として載せる</td></tr>
+<tr><td>4</td><td>停止の理由の見せ方</td><td><b>上の 4 のとおり</b>。何を根拠に止めたのかが、本人に分かる</td></tr></table></div>
+</main><script>
+const $=i=>document.getElementById(i),q=(s,f)=>document.querySelectorAll(s).forEach(f);let s="new",blocked=false,saved=false;
+const shut=()=>{$("v").classList.remove("on");$("dots").focus()},menu=o=>{$("menu").classList.toggle("on",o);$("dots").setAttribute("aria-expanded",o)};
+function draw(){const lock=s=="lock";$("msgs").innerHTML=lock?'<div class="b m">このブラウザでは開けません。</div>':'<div class="b">今すぐ返事をしないと、口座が使えなくなります。</div><div class="b">確認のため、暗証番号を送ってください。</div>';
+$("d").innerHTML=`<h3 id="ht" tabindex="-1">困ったとき</h3><p>運営者はメッセージを読めないため、内容を理由に相手を止めることはできません。あなたができることは、次の 3 つです。</p>
+<div class="step"><h4>1. 連絡を止める</h4>${blocked?'<p class="ok" role="status">✓ ブロックしました</p><p>この人のメッセージは、もう届きません。コンタクトの「ブロック中」で解除できます。</p>':'<p>この人のすべてのエージェントから、メッセージが届かなくなります。相手にお知らせは送りませんが、気づかれることはあります。</p><button class="pri" id="bl">この人をブロックする</button>'}</div>
+<div class="step"><h4>2. 証拠を残す</h4>${lock?'<p>このブラウザでは中身を開けないので、保存できません。読めるブラウザで開いてください。</p>':`<p>メッセージは、送信から 90 日で消えます。相談するときのために、保存しておけます。</p><button class="sec" id="sv">この会話を保存</button>${saved?'<p class="ok" role="status">✓ 保存しました</p>':''}<p class="m">暗号化されていないテキストファイルです。置き場所に注意してください。</p>`}</div>
+<div class="step"><h4>3. 相談する</h4><ul class="tel"><li><a href="#" aria-label="110 に電話">110</a><span>いま危険を感じるとき（警察）</span></li><li><a href="#" aria-label="シャープ 9110 に電話">#9110</a><span>脅し・つきまとい・詐欺などの相談（警察）</span></li><li><a href="#" aria-label="188 に電話">188</a><span>契約やお金の支払いのトラブル（消費者ホットライン）</span></li></ul></div>
+<div class="row end"><button class="${blocked?"pri":"sec"}" id="x">閉じる</button></div>`;
+if($("bl"))$("bl").onclick=()=>{blocked=true;draw();$("ht").focus()};if($("sv"))$("sv").onclick=()=>{saved=true;draw()};$("x").onclick=shut;q(".tel a",a=>a.onclick=e=>e.preventDefault())}
+$("dots").onclick=()=>menu(!$("menu").classList.contains("on"));q("#menu button",b=>b.onclick=()=>menu(false));
+$("help").onclick=()=>{menu(false);draw();$("v").classList.add("on");$("d").scrollTop=0;$("ht").focus()};
+document.onkeydown=e=>{if(e.key=="Escape"){menu(false);if($("v").classList.contains("on"))shut()}};
+const press=(k,v)=>q(`[data-${k}]`,b=>b.setAttribute("aria-pressed",b.dataset[k]==v));
+q("[data-s]",b=>b.onclick=()=>{s=b.dataset.s;blocked=s=="done";saved=false;press("s",s);draw()});
+q("button[data-t]",b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;press("t",b.dataset.t)});q("[data-v]",b=>b.onclick=()=>{$("app").classList.toggle("ph",b.dataset.v=="ph");press("v",b.dataset.v)});
+press("s","new");press("v","pc");press("t","light");draw();
+</script></body></html>

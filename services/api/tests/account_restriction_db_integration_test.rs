@@ -448,7 +448,7 @@ async fn a_banned_person_looks_like_nobody_to_others() {
     let to_banned = message_body(&app, &friend, &banned.did, 3).await;
     moderate(
         &pool,
-        &format!("ban {} --reason fraud", banned.aid),
+        &format!("ban {} --reason legal", banned.aid),
         "ban\n",
     )
     .await
@@ -571,7 +571,7 @@ async fn a_ban_outlives_the_account_and_a_stop_goes_on_in_the_new_one() {
     // The list gives the number to lift it with.
     let listed = moderate(&pool, "list", "").await.unwrap();
     assert!(
-        listed.contains("BAN（詐欺・なりすまし）（退会済み）"),
+        listed.contains("BAN（名刺: 詐欺・なりすまし）（退会済み）"),
         "{listed}"
     );
     let number = listed.split_whitespace().next().unwrap();

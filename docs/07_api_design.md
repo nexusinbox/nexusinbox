@@ -355,17 +355,8 @@ Response 200:
 }
 ```
 
-### POST /reports
-コミュニティ通報。
-
-```
-Request:
-{
-  "target_did": "did:key:...",
-  "reason_category": "spam",
-  "evidence_message_id": "uuid"
-}
-```
+### POST /reports/card
+公開中の名刺の通報（[51](./51_report_and_ban.md) §3）。私信の通報は受け付けない（[53](./53_content_blind_moderation.md)）。
 
 ## 7. ストレージ設定 API
 

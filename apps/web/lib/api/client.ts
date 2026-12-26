@@ -28,7 +28,7 @@ import {
   UpdateAgentRequest,
   UpdateAgentResponse,
   BlockFromMessageRequest,
-  CreateReportRequest,
+  ReportCardRequest,
   ReportStatus,
   BlockFromMessageResponse,
   CreateBlockRequest,
@@ -891,9 +891,17 @@ export class NexusInboxApiClient {
     return this.request<ReportStatus>("/reports");
   }
 
-  /** Hands a sealed report to the operator (docs/51 §3). */
-  async createReport(payload: CreateReportRequest): Promise<void> {
-    await this.requestNoContent("/reports", { method: "POST", body: JSON.stringify(payload) });
+  /** Reports a public card to the operator (docs/51 §3.1). */
+  async reportCard(payload: ReportCardRequest): Promise<void> {
+    await this.requestNoContent("/reports/card", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  /** Asks once for a stop to be looked at again (docs/51 §8). */
+  async appeal(id: string, sealed: string): Promise<void> {
+    await this.requestNoContent("/auth/restrictions/" + encodeURIComponent(id) + "/appeal", {
+      method: "POST",
+      body: JSON.stringify({ sealed }),
+    });
   }
 
   async acknowledgeWarning(id: string): Promise<void> {

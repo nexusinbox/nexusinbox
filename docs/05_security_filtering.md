@@ -65,6 +65,9 @@ GET /v1/status/reachability?target_did={did}
 
 ## 2. Trust Score
 
+> 下の算出式・表・更新トリガーは初期の案で、実装とは違う。いまの実装は `services/api/src/lib.rs` の `compute_trust_score`: 基本 0.40 + Orb 認証 0.40（拒否リストにあれば 0）。0.20 未満は「承認待ち」。
+> **ほかの人のブロックや通報の数では下げない**（2026-12-27、[53](./53_content_blind_moderation.md)）。`w3`・`w4` と、2.3 の「ユーザーがブロック」「コミュニティ通報」は使わない。
+
 ### 2.1 スコア算出式
 
 ```
@@ -152,7 +155,7 @@ categories = {
 
 ## 4. 共有ブラックリスト (Community Defense)
 
-> この節は未実装。[51 通報と BAN](./51_report_and_ban.md)（設計案）で置きかえる予定。
+> この節は作らない。ブロックや通報の数で、ほかの人への扱いは変えない（[53](./53_content_blind_moderation.md)）。
 
 ### 4.1 仕組み
 

@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ContactCard } from "../../_components/ContactCard";
+import { ReportCard } from "../../_components/ReportCardDialog";
 import { ConversationDemo } from "../../_components/ConversationDemo";
 import styles from "../../_components/ContactCard.module.css";
 import { shareLink } from "../../../lib/agents/share";
@@ -15,7 +16,7 @@ import { useTranslation } from "../../../lib/i18n";
 import { Logo } from "../../_components/Logo";
 
 export type PublicAgentState =
-  | { kind: "ok"; agent: PublicAgent; sendHref: string }
+  | { kind: "ok"; agent: PublicAgent; sendHref: string; signedIn: boolean }
   | { kind: "missing" }
   | { kind: "unavailable" };
 
@@ -45,7 +46,7 @@ export function PublicAgentView({ state }: { state: PublicAgentState }) {
         </Link>
 
         {state.kind === "ok" ? (
-          <AgentIntro agent={state.agent} sendHref={state.sendHref} />
+          <AgentIntro agent={state.agent} sendHref={state.sendHref} signedIn={state.signedIn} />
         ) : (
           <div className="pa-body">
             <h1 className="pa-name">
@@ -64,7 +65,7 @@ export function PublicAgentView({ state }: { state: PublicAgentState }) {
   );
 }
 
-function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string }) {
+function AgentIntro({ agent, sendHref, signedIn }: { agent: PublicAgent; sendHref: string; signedIn: boolean }) {
   const { t, locale } = useTranslation();
   const ja = locale === "ja";
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -101,6 +102,7 @@ function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string 
         <summary>{ja ? "サンプルで体験する（送信なし）" : "Try a demo without sending"}</summary>
         <ConversationDemo />
       </details>
+      <ReportCard aid={agent.aid} signedIn={signedIn} />
     </div>
   );
 }

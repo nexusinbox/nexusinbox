@@ -71,6 +71,9 @@ const JWT_ISSUER_DEFAULT: &str = "nexusinbox-api";
 const JWT_AUDIENCE_DEFAULT: &str = "nexusinbox-web";
 const DB_CONNECT_TIMEOUT_SECS: u64 = 5;
 const DB_MAX_CONNECTIONS_DEFAULT: u32 = 10;
+/// For all background jobs together. The database takes 15 connections in
+/// all; the operator's command needs one of what these two leave.
+const DB_BACKGROUND_CONNECTIONS: u32 = 3;
 
 // --- Security constants ---
 /// Maximum length for a DID string (did:key:z... with multicodec Ed25519 = ~56 chars, allow headroom)
@@ -178,6 +181,7 @@ struct AppState {
     storage_root: Arc<PathBuf>,
     database_url: Option<String>,
     database_pool: Arc<OnceCell<PgPool>>,
+    database_connections: u32,
     seen_auth_proofs: Arc<Mutex<HashMap<String, i64>>>,
     seen_message_nonces: Arc<Mutex<HashMap<String, i64>>>,
     revoked_session_jtis: Arc<Mutex<HashMap<String, i64>>>,
@@ -343,6 +347,18 @@ struct StorageRef {
     locator: String,
 }
 
+/// The state every background job runs on, so that they share one small pool.
+/// A pool each could take all connections the database has.
+fn background_state() -> AppState {
+    static STATE: std::sync::OnceLock<AppState> = std::sync::OnceLock::new();
+    STATE
+        .get_or_init(|| AppState {
+            database_connections: DB_BACKGROUND_CONNECTIONS,
+            ..AppState::default()
+        })
+        .clone()
+}
+
 impl Default for AppState {
     fn default() -> Self {
         Self::new()
@@ -384,6 +400,7 @@ impl AppState {
             storage_root: Arc::new(root),
             database_url: std::env::var("DATABASE_URL").ok(),
             database_pool: Arc::new(OnceCell::new()),
+            database_connections: database_max_connections(),
             seen_auth_proofs: Arc::new(Mutex::new(HashMap::new())),
             seen_message_nonces: Arc::new(Mutex::new(HashMap::new())),
             revoked_session_jtis: Arc::new(Mutex::new(HashMap::new())),
@@ -416,7 +433,7 @@ impl AppState {
             .database_pool
             .get_or_try_init(|| async move {
                 PgPoolOptions::new()
-                    .max_connections(database_max_connections())
+                    .max_connections(self.database_connections)
                     .acquire_timeout(Duration::from_secs(DB_CONNECT_TIMEOUT_SECS))
                     .connect(&database_url)
                     .await
@@ -2090,33 +2107,6 @@ fn sender_is_low_trust(state: &AppState, sender_did: &str) -> bool {
     state.low_trust_sender_dids.contains(sender_did)
 }
 
-/// Count globally how many users have an L1/L2/L3 block targeting this sender.
-/// L1 matches by `target_did`; L2/L3 match by `target_world_id`. Used as an
-/// abuse-history signal in the trust score.
-fn count_blocks_against_sender(state: &AppState, sender_did: &str, sender_world_id: &str) -> u32 {
-    let lock = state
-        .blocks_by_user
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let mut total: u32 = 0;
-    for entries in lock.values() {
-        for entry in entries {
-            let hit = match entry.level.as_str() {
-                "l1_did" => entry.target_did.as_deref() == Some(sender_did),
-                "l2_identity" | "l3_stealth" => {
-                    !sender_world_id.is_empty()
-                        && entry.target_world_id.as_deref() == Some(sender_world_id)
-                }
-                _ => false,
-            };
-            if hit {
-                total = total.saturating_add(1);
-            }
-        }
-    }
-    total
-}
-
 /// Record the first time we observe a given World ID, so the in-memory path can
 /// estimate account_age for the trust-score Phase 2 signals. Idempotent: only
 /// the earliest timestamp is kept. The DB-backed path uses `users.created_at`
@@ -2176,40 +2166,21 @@ fn delivery_history_in_memory(
 ///   - base reputation (0.40)
 ///   - verification level: orb +0.40 (the service only accepts Orb;
 ///     any other level contributes 0.0 and represents legacy data)
-///   - blocks against sender: -0.15 each (capped)
 ///   - account_age (Phase 2): >=30d +0.10, >=7d +0.05
 ///   - delivery history (Phase 2, sample >=5):
 ///     archived ratio >=0.5 -0.30, >=0.3 -0.15
 ///     read ratio >=0.7 +0.05
 ///   - explicit deny-list (env override): forced 0.0
+///
+/// Blocks by other people are not a signal (docs/53): one person could hold
+/// back someone's messages to everyone, and the score, which recipients see,
+/// would tell how often the sender was blocked.
 fn compute_trust_score(
     state: &AppState,
     sender_user_id: &str,
     sender_did: &str,
     sender_world_id: &str,
     verification_level: &str,
-) -> f32 {
-    let blocks = count_blocks_against_sender(state, sender_did, sender_world_id);
-    compute_trust_score_with_blocks(
-        state,
-        sender_user_id,
-        sender_did,
-        sender_world_id,
-        verification_level,
-        blocks,
-    )
-}
-
-/// Variant that accepts a precomputed blocks count. Used by the DB-backed
-/// send path, which performs one aggregated SQL count instead of locking the
-/// in-memory map.
-fn compute_trust_score_with_blocks(
-    state: &AppState,
-    sender_user_id: &str,
-    sender_did: &str,
-    sender_world_id: &str,
-    verification_level: &str,
-    blocks: u32,
 ) -> f32 {
     if sender_is_low_trust(state, sender_did) {
         return 0.0;
@@ -2223,8 +2194,6 @@ fn compute_trust_score_with_blocks(
     } else {
         0.0
     };
-    let penalty = (blocks as f32 * 0.15).min(0.60);
-    score -= penalty;
 
     // Phase 2: account age bonus (in-memory fallback).
     let now = Utc::now().timestamp();
@@ -4239,20 +4208,13 @@ pub fn spawn_replay_nonce_cleanup_job(pool: PgPool) {
     });
 }
 
-/// Convenience entrypoint for `main.rs`: dedicated tiny pool + spawn the job
-/// if a DATABASE_URL is configured. Matches the shape of
+/// Convenience entrypoint for `main.rs`: spawns the job on the background
+/// pool if a DATABASE_URL is configured. Matches the shape of
 /// `spawn_attachment_cleanup_if_configured`.
 pub async fn spawn_replay_nonce_cleanup_if_configured() -> bool {
-    let Ok(database_url) = std::env::var("DATABASE_URL") else {
-        return false;
-    };
-    let pool = match PgPoolOptions::new()
-        .max_connections(1)
-        .acquire_timeout(Duration::from_secs(DB_CONNECT_TIMEOUT_SECS))
-        .connect(&database_url)
-        .await
-    {
-        Ok(pool) => pool,
+    let pool = match background_state().database_pool().await {
+        Ok(Some(pool)) => pool,
+        Ok(None) => return false,
         Err(err) => {
             tracing::warn!(error = %err, "replay_nonces cleanup: failed to connect to DB; job disabled");
             return false;
@@ -13420,39 +13382,13 @@ async fn send_message_as(
     }
 
     record_first_seen(&state, &sender_world_id, Utc::now().timestamp());
-    let trust_score = if let Some(pool) = maybe_pool.clone() {
-        let row = sqlx::query(
-            r#"
-            SELECT COUNT(*) AS count FROM blocks
-            WHERE (level = 'l1_did' AND target_did = $1)
-               OR (level IN ('l2_identity', 'l3_stealth') AND target_world_id = $2)
-            "#,
-        )
-        .bind(&sender_did)
-        .bind(&sender_world_id)
-        .fetch_one(&pool)
-        .await
-        .map_err(|error| internal_error("failed to count blocks", error))?;
-        use sqlx::Row;
-        let count: i64 = row.get("count");
-        let blocks = count.clamp(0, u32::MAX as i64) as u32;
-        compute_trust_score_with_blocks(
-            &state,
-            &user_id,
-            &sender_did,
-            &sender_world_id,
-            &verification_level,
-            blocks,
-        )
-    } else {
-        compute_trust_score(
-            &state,
-            &user_id,
-            &sender_did,
-            &sender_world_id,
-            &verification_level,
-        )
-    };
+    let trust_score = compute_trust_score(
+        &state,
+        &user_id,
+        &sender_did,
+        &sender_world_id,
+        &verification_level,
+    );
     let (mut delivery_status, mut priority) = route_for_trust_score(trust_score);
 
     // SECURITY: AI spam filter pipeline. Layer 1 always runs (cheap deny-list
@@ -15529,20 +15465,13 @@ pub fn spawn_attachment_cleanup_job(pool: PgPool) {
     });
 }
 
-/// Convenience entrypoint for `main.rs`: builds a dedicated small pool for
-/// the cleanup job and spawns it if `DATABASE_URL` is configured. Returns
+/// Convenience entrypoint for `main.rs`: spawns the cleanup job on the
+/// background pool if `DATABASE_URL` is configured. Returns
 /// `false` when the job wasn't started (in-memory mode / no DB).
 pub async fn spawn_attachment_cleanup_if_configured() -> bool {
-    let Ok(database_url) = std::env::var("DATABASE_URL") else {
-        return false;
-    };
-    let pool = match PgPoolOptions::new()
-        .max_connections(2)
-        .acquire_timeout(Duration::from_secs(DB_CONNECT_TIMEOUT_SECS))
-        .connect(&database_url)
-        .await
-    {
-        Ok(pool) => pool,
+    let pool = match background_state().database_pool().await {
+        Ok(Some(pool)) => pool,
+        Ok(None) => return false,
         Err(err) => {
             tracing::warn!(error = %err, "attachment cleanup: failed to connect to DB; job disabled");
             return false;
@@ -15800,11 +15729,15 @@ async fn run_retention_pass_with_state(
 }
 
 /// What was handed over in a report goes 30 days after it was closed, and
-/// 180 days after it came in even if nobody closed it (docs/51 §9). The
+/// 180 days after it came in even if nobody closed it (docs/51 §9); while an
+/// appeal against the decision is open it stays up to those 180 days. The
 /// record without the contents stays for the step above.
 async fn retention_report_contents(pool: &PgPool, mode: RetentionMode) -> Result<u64, sqlx::Error> {
-    let due = "sealed IS NOT NULL AND (closed_at < NOW() - INTERVAL '30 days' \
-               OR received_at < NOW() - INTERVAL '180 days')";
+    let due = "sealed IS NOT NULL AND (received_at < NOW() - INTERVAL '180 days' \
+               OR (closed_at < NOW() - INTERVAL '30 days' AND NOT EXISTS ( \
+                   SELECT 1 FROM reports p WHERE p.kind = 'appeal' \
+                     AND p.restriction_id = reports.restriction_id \
+                     AND (p.closed_at IS NULL OR p.closed_at >= NOW() - INTERVAL '30 days'))))";
     if mode == RetentionMode::Enforce {
         let sql = format!("UPDATE reports SET sealed = NULL, evidence = NULL WHERE {due}");
         Ok(sqlx::query(&sql).execute(pool).await?.rows_affected())
@@ -15943,7 +15876,7 @@ pub async fn spawn_retention_job_if_configured() -> bool {
         return false;
     }
     tokio::spawn(async move {
-        let state = AppState::default();
+        let state = background_state();
         // Also run shortly after boot: every deploy restarts the machine,
         // and a plain 24h ticker would never fire if deploys come more
         // often than that.
@@ -17895,7 +17828,7 @@ pub async fn spawn_storage_deletion_job_if_configured() -> bool {
         return false;
     }
     tokio::spawn(async move {
-        let state = AppState::default();
+        let state = background_state();
         let mut ticker =
             tokio::time::interval(Duration::from_secs(STORAGE_DELETE_RETRY_INTERVAL_SECS));
         loop {
@@ -18197,6 +18130,8 @@ fn app_with_state(state: AppState) -> Router {
         )
         .route("/auth/logout", post(auth_logout))
         .route("/auth/account", axum::routing::delete(delete_account))
+        .route("/reports/card", post(reports::report_card))
+        .route("/auth/restrictions/{id}/appeal", post(reports::appeal))
         .route(
             "/auth/restrictions/{id}/acknowledge",
             post(moderation::acknowledge_warning),
@@ -18261,12 +18196,7 @@ fn app_with_state(state: AppState) -> Router {
                 .delete(delete_auto_reply_policy),
         )
         .route("/blocks", get(list_blocks).post(create_block))
-        .route(
-            "/reports",
-            get(reports::report_status)
-                .post(reports::create_report)
-                .layer(DefaultBodyLimit::max(reports::MAX_REPORT_BODY_BYTES)),
-        )
+        .route("/reports", get(reports::report_status))
         .route(
             "/blocks/from-message/{message_id}",
             post(create_block_from_message),

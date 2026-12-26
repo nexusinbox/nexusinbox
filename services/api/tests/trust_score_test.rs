@@ -228,7 +228,7 @@ async fn non_orb_sender_receives_no_level_bonus() {
 }
 
 #[tokio::test]
-async fn blocks_against_sender_lower_trust_score() {
+async fn blocks_by_others_do_not_lower_the_trust_score() {
     let app = common::test_app();
     let sender_did =
         create_agent(&app, SENDER_USER, SENDER_WID, "orb", "sender", SENDER_PRIV).await;
@@ -242,9 +242,9 @@ async fn blocks_against_sender_lower_trust_score() {
     )
     .await;
 
-    // Two independent third-party owners install L2 identity bans against the sender's wid.
-    // Each block subtracts 0.15 → expected score = 0.80 - 0.30 = 0.50.
-    for i in 0..2_u8 {
+    // Third-party owners install L2 identity bans against the sender's wid.
+    // A block is between two people (docs/53): the score stays 0.80.
+    for i in 0..5_u8 {
         let owner_sub = format!("00000000-0000-0000-0000-0000000000{:02x}", 0xc0 + i);
         let owner_wid = format!("0xowner-{i}");
         let response = app
@@ -280,92 +280,8 @@ async fn blocks_against_sender_lower_trust_score() {
     let messages = listed["messages"].as_array().unwrap();
     let score = messages[0]["trust_score"].as_f64().unwrap();
     assert!(
-        (score - 0.50).abs() < 1e-3,
-        "expected score 0.50 after 2 blocks, got {score}"
+        (score - 0.80).abs() < 1e-3,
+        "expected score 0.80 whatever others block, got {score}"
     );
     assert_eq!(messages[0]["priority"], "normal");
-}
-
-#[tokio::test]
-async fn unverified_sender_routes_to_pending_approval() {
-    // A non-orb verification_level yields no level bonus (the service only
-    // accepts Orb at login, so any other value here is legacy/unexpected)
-    // and therefore starts at baseline 0.40. Walk the send threshold:
-    //   - 1 L2 block against the sender: 0.40 - 0.15 = 0.25 → still delivered
-    //   - 2 L2 blocks:                   0.40 - 0.30 = 0.10 → pending_approval
-    let app = common::test_app();
-    let sender_did =
-        create_agent(&app, SENDER_USER, SENDER_WID, "orb", "sender", SENDER_PRIV).await;
-    let recipient_did = create_agent(
-        &app,
-        SENDER_USER,
-        SENDER_WID,
-        "orb",
-        "recipient",
-        RECIPIENT_PRIV,
-    )
-    .await;
-
-    let add_block = |suffix: u8| {
-        let app = app.clone();
-        async move {
-            let owner_sub = format!("00000000-0000-0000-0000-0000000000{:02x}", 0xd0 + suffix);
-            let owner_wid = format!("0xowner-low-{suffix}");
-            let response = app
-                .oneshot(
-                    Request::builder()
-                        .method("POST")
-                        .uri("/blocks")
-                        .header("authorization", auth(&owner_sub, &owner_wid, "orb"))
-                        .header("content-type", "application/json")
-                        .body(Body::from(
-                            json!({ "level": "l2_identity", "target_world_id": SENDER_WID })
-                                .to_string(),
-                        ))
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::CREATED);
-        }
-    };
-
-    add_block(0).await;
-
-    // 0.40 - 0.15 = 0.25, above the 0.20 pending threshold → delivered.
-    let body = send(
-        &app,
-        SENDER_USER,
-        SENDER_WID,
-        "device",
-        &sender_did,
-        &recipient_did,
-        "n-low",
-    )
-    .await;
-    assert_eq!(body["status"], "delivered");
-
-    add_block(1).await;
-
-    // 0.40 - 0.30 = 0.10, below threshold → routed to pending_approval.
-    let body2 = send(
-        &app,
-        SENDER_USER,
-        SENDER_WID,
-        "device",
-        &sender_did,
-        &recipient_did,
-        "n-low2",
-    )
-    .await;
-    assert_eq!(body2["status"], "pending_approval");
-
-    let listed = list_messages(&app, SENDER_USER, SENDER_WID, "orb", &recipient_did).await;
-    let messages = listed["messages"].as_array().unwrap();
-    assert_eq!(messages.len(), 2);
-    // In-memory list returns insertion order, so the second send is at index 1.
-    let last = &messages[1];
-    assert_eq!(last["priority"], "background");
-    let score = last["trust_score"].as_f64().unwrap();
-    assert!(score < 0.20, "expected score < 0.20, got {score}");
 }
