@@ -28,7 +28,8 @@ import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { cloudAccessStatus, computerStatus } from "../../lib/agents/agent-status";
 import { type AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
 import { createAgentWithLocalKeys } from "../../lib/agents/create-agent";
-import { selfTestCandidates, selfTestSettled, selfTestState, type SelfTestState } from "../../lib/agents/self-test";
+import { sendSelfTest } from "../../lib/agents/send-self-test";
+import { selfTestSettled, selfTestState, type SelfTestState } from "../../lib/agents/self-test";
 import { defaultApiClient } from "../../lib/api/client";
 import {
   queryKeys,
@@ -40,13 +41,11 @@ import {
   useSetCloudAccessMutation,
 } from "../../lib/api/hooks";
 import type { Agent, AgentCredential, MessageIndexEntry, OAuthGrant } from "../../lib/api/types";
-import { planSend } from "../../lib/crypto/device-wraps";
-import { getSigningPrivateKey, hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
+import { hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
 import { acknowledgeDevicesAfterConnect } from "../../lib/home/device-attention";
 import { useTranslation } from "../../lib/i18n";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { onboardingHref, parseAi, resumeStep, stepsFor, type OnboardingAi, type Step } from "../../lib/onboarding/flow";
-import { sendScheduleProposal } from "../../lib/protocol/send-propose";
 
 type Screen = Step | "mobile" | "resume" | "elsewhere";
 type NewAgent = { id: string; aid: string; did: string; label: string };
@@ -619,24 +618,8 @@ function TestStep({
     setSending(true);
     setError(null);
     try {
-      const signingPrivateKey = await getSigningPrivateKey(agent.did);
-      if (!signingPrivateKey) throw new Error(t("firstRun.test.noKey"));
-      // By AID, so a connected computer's key is the one used.
-      const resolved = await defaultApiClient.resolveRecipient(agent.aid);
-      const plan = await planSend(resolved, agent.aid, agent.did);
-      const title = t("firstRun.test.eventTitle");
-      const { messageId } = await sendScheduleProposal(
-        {
-          senderDid: agent.did,
-          signingPrivateKey,
-          plan,
-          subject: title,
-          body: t("firstRun.test.body"),
-          payload: { event_title: title, candidates: selfTestCandidates(new Date()), required_participants: [] },
-        },
-        sendMessage.mutateAsync,
-      );
-      setSent({ messageId, recipientDid: plan.recipient.did, at: Date.now() });
+      const test = await sendSelfTest(agent, t, sendMessage.mutateAsync);
+      setSent({ ...test, at: Date.now() });
       setWaitFrom(Date.now());
     } catch (err) {
       setError(t("firstRun.test.failed", { error: err instanceof Error ? err.message : String(err) }));

@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ContactCircle } from "./_components/LivingCircle";
+import { ContactCircle, HOME_LISTS } from "./_components/LivingCircle";
 import { AppShell } from "./_components/AppShell";
 import { ColumnHandle } from "./_components/ColumnHandle";
 import { AiQuickStart } from "./_components/AiQuickStart";
@@ -15,13 +15,28 @@ import { InboxAgentBar } from "./_components/InboxAgentBar";
 import { DeviceUpkeep } from "./_components/home/DeviceUpkeep";
 import { HomeActivity } from "./_components/home/HomeActivity";
 import { HomeAttention } from "./_components/home/HomeAttention";
+import { FirstRunDrawing, FirstRunHead, FirstRunSteps } from "./_components/home/FirstRunHome";
 import { HomeStatus } from "./_components/home/HomeStatus";
-import { useAgentsQuery } from "../lib/api/hooks";
+import { useAgentsQuery, useContactsQuery, useMessagesQuery } from "../lib/api/hooks";
+import type { Agent } from "../lib/api/types";
 import { agentOfItem, narrowAttention, type AttentionItem } from "../lib/home/attention";
+import { isFirstRun } from "../lib/home/first-run";
 import { useAttention, type Attention } from "../lib/home/use-attention";
 import { useTranslation } from "../lib/i18n";
 
 const NOTHING: AttentionItem[] = [];
+
+/** Nobody but the person's own agents yet (docs/49 stage 2). */
+function useFirstRun(agents: Agent[], attention: Attention): boolean {
+  const contacts = useContactsQuery().data?.contacts;
+  const inbox = useMessagesQuery(HOME_LISTS.inbox).data;
+  const sent = useMessagesQuery(HOME_LISTS.sent).data;
+  const waiting = attention.state === "ready" ? attention.now : null;
+  const maybe = isFirstRun({ agents, contacts, lists: [inbox, sent], waiting });
+  // Asked only of those who look new: the archive may hold older people.
+  const archive = useMessagesQuery(HOME_LISTS.archive, { enabled: maybe }).data;
+  return maybe && isFirstRun({ agents, contacts, lists: [archive], waiting });
+}
 
 export default function HomePage() {
   const { t } = useTranslation();
@@ -44,6 +59,8 @@ export default function HomePage() {
     picked && attention.state === "ready"
       ? { ...attention, ...narrowAttention(attention, (item) => agentOfItem(item, agents)?.id === picked.id) }
       : attention;
+
+  const first = useFirstRun(agents, attention) ? shownAgents[0] : null;
 
   return (
     <AppShell title={t("home.title")} activePath="/">
@@ -87,24 +104,34 @@ export default function HomePage() {
           </section>
         ) : (
           <>
-            <div className="circle-dashboard">
+            {first ? <FirstRunHead agent={first} /> : null}
+            <div className={"circle-dashboard" + (first ? " first" : "")}>
               <div className="circle-judgment">
-                <HomeAttention attention={shown} agents={agents} opened={opened} />
+                {first && shown.state === "ready" && shown.now.length + shown.later.length === 0 ? null : (
+                  <HomeAttention attention={shown} agents={agents} opened={opened} />
+                )}
+                {first ? <FirstRunSteps key={first.id} agent={first} /> : null}
               </div>
               {shownAgents.length > 0 ? (
                 <>
-                  <ContactCircle
-                    agents={agents}
-                    only={picked}
-                    waiting={shown.state === "ready" ? shown.now : NOTHING}
-                    onWaiting={(key) => setOpened((o) => ({ key, n: (o?.n ?? 0) + 1 }))}
-                  />
+                  {first ? (
+                    <FirstRunDrawing agent={first} />
+                  ) : (
+                    <ContactCircle
+                      agents={agents}
+                      only={picked}
+                      waiting={shown.state === "ready" ? shown.now : NOTHING}
+                      onWaiting={(key) => setOpened((o) => ({ key, n: (o?.n ?? 0) + 1 }))}
+                    />
+                  )}
                   <ColumnHandle column="home" />
                 </>
               ) : null}
-              <div className="circle-activity">
-                <HomeActivity agents={agents} only={picked} />
-              </div>
+              {first ? null : (
+                <div className="circle-activity">
+                  <HomeActivity agents={agents} only={picked} />
+                </div>
+              )}
             </div>
             <details className="agent-experience-card">
               <summary>{t("agentExperience.askAi")}</summary>

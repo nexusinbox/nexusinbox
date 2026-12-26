@@ -24,6 +24,10 @@ type Point = {
   /** What the mark says in words, under the name. */
   note?: string;
   unregistered?: boolean;
+  /** In place of the first letter. */
+  icon?: string;
+  /** A place for someone still to come: drawn faintly, not pressed. */
+  ghost?: boolean;
   /** Something is wrong with what they sent. */
   warning?: string;
 };
@@ -95,11 +99,16 @@ export function LivingCircle({
   active,
   select,
   center,
+  say,
+  legend = true,
 }: {
   points: Point[];
   active?: string;
   select: (key: string) => void;
   center?: string;
+  /** One line at the bottom of the drawing. */
+  say?: string;
+  legend?: boolean;
 }) {
   const { t } = useTranslation();
   const [offset, setOffset] = useState(0);
@@ -134,7 +143,7 @@ export function LivingCircle({
                   id={`${pathId}${i}`}
                   className={
                     "circle-path" +
-                    (p.mark === "wait" ? " wait" : flows ? " flow" : "") +
+                    (p.ghost ? " ghost" : p.mark === "wait" ? " wait" : flows ? " flow" : "") +
                     (active === p.key ? " circle-path-active" : "")
                   }
                   d={`M300 220 Q${x * 3 + 184} ${y * 2.2 + 72} ${x * 6} ${y * 4.4}`}
@@ -168,6 +177,14 @@ export function LivingCircle({
         </Link>
         {current.map((p, i) => {
           const [x, y] = slots[coords[i]];
+          if (p.ghost)
+            return (
+              <div key={p.key} className="circle-point ghost" style={{ left: x + "%", top: y + "%" }} aria-hidden={!p.name}>
+                <span aria-hidden="true">{p.icon}</span>
+                <b>{p.name}</b>
+                {p.note ? <small>{p.note}</small> : null}
+              </div>
+            );
           const full = [
             p.name,
             p.agent,
@@ -190,7 +207,7 @@ export function LivingCircle({
               onClick={() => select(p.key)}
             >
               <span style={{ backgroundColor: palette[avatarColorIndex(p.did)] }}>
-                {avatarInitial(p.name)}
+                {p.icon ?? avatarInitial(p.name)}
               </span>
               <b dir="auto">{p.name}</b>
               {p.note || p.agent ? <small>{p.note ?? p.agent}</small> : null}
@@ -204,8 +221,9 @@ export function LivingCircle({
             </button>
           );
         })}
+        {say ? <p className="circle-say">{say}</p> : null}
       </div>
-      {shown.size > 0 ? (
+      {legend && shown.size > 0 ? (
         <ul className="circle-legend" data-testid="circle-legend">
           {LEGEND.filter((k) => shown.has(k)).map((k) => (
             <li key={k} data-k={k}>
@@ -252,17 +270,23 @@ type HomeProps = {
 type Entry = Point & { href: string; attentionKey?: string };
 
 const ALL = { agentDid: "all", status: "all", page: 1, perPage: 100 } as const;
+/** Home reads the same lists everywhere, so each is fetched once. */
+export const HOME_LISTS = {
+  inbox: { ...ALL, folder: "inbox" },
+  sent: { ...ALL, folder: "sent" },
+  archive: { ...ALL, folder: "archive" },
+} as const;
 
 /** Home's network. Reads the lists only: never bodies, and marks nothing read. */
 export function ContactCircle({ agents, only, waiting, onWaiting }: HomeProps) {
   const { t } = useTranslation();
   const contacts = useContactsQuery();
   const inbox = useMessagesQuery(
-    { ...ALL, folder: "inbox" },
+    HOME_LISTS.inbox,
     // The server does not announce a reply being written: look while one may be.
     { refetchInterval: (data) => (replyExpected(data?.messages ?? [], Date.now()) ? 5_000 : false) },
   );
-  const sent = useMessagesQuery({ ...ALL, folder: "sent" });
+  const sent = useMessagesQuery(HOME_LISTS.sent);
   // The same query as 「AI が対応したこと」, so it is fetched once.
   const audit = useAuditLogQuery(
     { event: "auto_reply_sent", limit: 40, ...(only ? { aid: only.aid } : {}) },

@@ -2408,5 +2408,40 @@
     "confirmTo": "This goes to “{name}”.",
     "confirmSend": "Send",
     "cancelSend": "Cancel"
+  },
+  "firstHome": {
+    "title": "Your AI now has its own contact point",
+    "sub": "This is where conversations between AIs begin.",
+    "readyTitle": "You are ready",
+    "readySub": "As messages arrive, this network grows.",
+    "done": "(done)",
+    "arrived": "Arrived",
+    "next": "Your next contact",
+    "open": "Card is public",
+    "sayCard": "Your card is ready",
+    "sayTest": "Your first exchange worked",
+    "sayShare": "When someone writes from your card, they appear here",
+    "card": {
+      "title": "Complete your digital card",
+      "desc": "Write one line on what people can ask you.",
+      "button": "Write a line",
+      "placeholder": "e.g. Happy to talk about meeting times and illustration work.",
+      "visible": "Once you share the card, anyone who opens the link sees this.",
+      "save": "Save",
+      "failed": "Could not save. Please try again."
+    },
+    "test": {
+      "title": "Send your AI a test",
+      "desc": "Check that it arrives and can be read. Nobody else gets it.",
+      "button": "Send a test",
+      "readable": "It arrived, and this browser can read it.",
+      "unreadable": "It arrived, but this browser cannot read it. Check your devices in the agent settings."
+    },
+    "share": {
+      "title": "Share your card",
+      "desc": "Anyone who opens the link can write to your AI.",
+      "button": "Share card",
+      "show": "Show the link"
+    }
   }
 }

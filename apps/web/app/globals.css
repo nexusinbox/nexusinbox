@@ -5743,6 +5743,30 @@ details[open] .help-accordion-chevron {
 }
 /* The bright line stays; only the travelling light goes. */
 @media (prefers-reduced-motion:reduce) { .circle-light { display:none; } }
+.circle-path.ghost { stroke-dasharray:3 7; stroke-opacity:.2; }
+.circle-point.ghost { cursor:default; color:#c7d6ee; }
+.circle-point.ghost > span { background:none; border:1.5px dashed #ffffff55; box-shadow:none; color:#ffffff9c; }
+.circle-point.ghost:hover > span { outline:none; }
+.circle-say { position:absolute; left:18px; right:18px; bottom:14px; margin:0; font-size:var(--fs-xs); color:#cfe0f5; }
+.circle-say::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--sky-accent); }
+/* はじめてのホーム (docs/49 stage 2) */
+.first-head { margin:0 0 18px; }
+.first-head h2 { margin:0 0 4px; font-size:var(--fs-xl); font-weight:600; letter-spacing:-.02em; word-break:auto-phrase; }
+.first-head p { margin:0; color:var(--text-muted); font-size:var(--fs-sm); }
+.first-step .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.first-steps { list-style:none; margin:0; padding:0; }
+.first-step { display:grid; grid-template-columns:34px minmax(0,1fr); gap:0 12px; padding:18px 20px; border-top:1px solid var(--line); word-break:auto-phrase; }
+.first-step:first-child { border-top:0; }
+.first-step strong { display:block; font-weight:600; line-height:30px; }
+.first-step p { margin:2px 0 0; }
+.first-step > div > button { margin-top:8px; }
+.first-num { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; border:1px solid var(--line-strong); font-size:var(--fs-sm); }
+.first-step.done .first-num { border-color:var(--ok); color:var(--ok); }
+.first-step:not(.done):not(.now) strong { color:var(--text-muted); }
+.first-form { display:grid; gap:8px; margin-top:10px; }
+.first-form textarea { width:100%; resize:vertical; }
+.first-step .home-acts { justify-content:flex-start; }
+.first-step .first-failed { color:var(--danger); }
 .circle-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:10px 2px 0; padding:0; list-style:none; color:var(--text-muted); font-size:var(--fs-xs); }
 .circle-legend li { display:inline-flex; align-items:center; gap:6px; }
 .circle-legend li::before { content:""; box-sizing:border-box; width:10px; height:10px; border-radius:50%; background:var(--text-muted); }
@@ -5772,6 +5796,7 @@ details[open] .help-accordion-chevron {
   .circle-judgment,.circle-activity,.circle-home { grid-column:1; grid-row:auto; }
   .circle-dashboard > .col-handle { display:none; }
 }
+@media(max-width:1120px) { .circle-dashboard.first .circle-home { order:-1; } }
 @media(max-width:600px) {
   .circle-bar h2 { font-size:var(--fs-lg); }
   .circle-switch button { padding:8px; }

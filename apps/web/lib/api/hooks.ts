@@ -221,13 +221,14 @@ export function useAgentsQuery() {
 
 export function useMessagesQuery(
   query: MessageListQuery,
-  options?: { refetchInterval?: (data: MessageListResponse | undefined) => number | false },
+  options?: { refetchInterval?: (data: MessageListResponse | undefined) => number | false; enabled?: boolean },
 ) {
   return useQuery<MessageListResponse>({
     queryKey: queryKeys.messages(query),
     queryFn: () => defaultApiClient.listMessages(query),
     staleTime: 30_000,
     retry: 1,
+    enabled: options?.enabled,
     refetchInterval: options?.refetchInterval && ((q) => options.refetchInterval!(q.state.data)),
   });
 }
