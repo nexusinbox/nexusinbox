@@ -45,6 +45,11 @@ async fn main() {
         tracing::info!("replay_nonces cleanup job started");
     }
 
+    // Files whose rows were deleted but that storage did not remove yet.
+    if nexusinbox_api::spawn_storage_deletion_job_if_configured().await {
+        tracing::info!("stored file removal job started");
+    }
+
     // Daily data-retention pass (docs/28). Unless AGENT_INBOX_RETENTION_MODE
     // is `enforce`, it only logs how many rows would be deleted.
     if nexusinbox_api::spawn_retention_job_if_configured().await {

@@ -42,7 +42,7 @@ async fn db_pool() -> PgPool {
 
 async fn reset_schema(pool: &PgPool) {
     sqlx::query(
-        "TRUNCATE TABLE agent_audit_log, agent_tokens, agent_credentials, \
+        "TRUNCATE TABLE storage_deletions, agent_audit_log, agent_tokens, agent_credentials, \
          message_attachments, attachment_uploads, blocks, message_index, sessions, \
          replay_nonces, agent_identity_keys, agent_identities, agents, users \
          RESTART IDENTITY CASCADE",
@@ -694,4 +694,133 @@ async fn deleting_an_agent_deletes_its_messages_but_not_the_others() {
     // Its old DID belongs to no agent, but the message named this agent too.
     assert_eq!(rows_of(&pool, alice.user_id).await, 0);
     assert_eq!(rows_of(&pool, bob.user_id).await, 2);
+}
+
+async fn queued(pool: &PgPool) -> Vec<(String, i32)> {
+    sqlx::query_as("SELECT storage_ref, attempts FROM storage_deletions ORDER BY storage_ref")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// Every stored body under `dir`.
+fn json_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "json") {
+            out.push(path);
+        } else if path.is_dir() {
+            out.extend(json_files(&path));
+        }
+    }
+    out
+}
+
+/// Storage that refuses: a directory where the file was cannot be unlinked.
+fn block_removal(path: &Path) {
+    std::fs::remove_file(path).unwrap();
+    std::fs::create_dir(path).unwrap();
+}
+
+fn allow_removal(path: &Path) {
+    std::fs::remove_dir(path).unwrap();
+    std::fs::write(path, "{}").unwrap();
+}
+
+#[tokio::test]
+#[serial]
+async fn a_file_storage_refuses_to_remove_is_removed_later() {
+    if !db_tests_enabled() {
+        eprintln!("skipping: set AGENT_INBOX_DB_TESTS=1 to run DB integration tests");
+        return;
+    }
+    ensure_db_env();
+    let storage = StorageRoot::new();
+    let app = common::test_app();
+    let pool = db_pool().await;
+    reset_schema(&pool).await;
+    let alice = seed_user_with_agent(&pool, "0xalice-queue", 0x81).await;
+
+    // An agent, a message and an account: each is deleted all the same.
+    for (n, step) in ["agent", "message", "account"].into_iter().enumerate() {
+        let extra = if step == "agent" {
+            Some(seed_extra_agent(&pool, &alice, 0x82).await)
+        } else {
+            None
+        };
+        let from = extra.as_ref().unwrap_or(&alice);
+        let message = send(&app, from, from, 0x83 + n as u8).await;
+        let files = json_files(&storage.path);
+        assert_eq!(files.len(), 1, "{step}");
+        block_removal(&files[0]);
+
+        let status = match step {
+            "agent" => delete_agent(&app, &alice.auth, agent_id_of(&pool, &from.did).await).await,
+            "message" => {
+                let request = Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/messages/{message}"))
+                    .header("authorization", &alice.auth)
+                    .body(Body::empty())
+                    .unwrap();
+                app.clone().oneshot(request).await.unwrap().status()
+            }
+            _ => delete_account(&app, &alice.auth).await.0,
+        };
+        assert_eq!(status, StatusCode::NO_CONTENT, "{step}");
+        assert_eq!(rows_of(&pool, alice.user_id).await, 0, "{step}");
+        let waiting = queued(&pool).await;
+        assert_eq!(waiting.len(), 1, "{step}");
+        assert_eq!(waiting[0].1, 1, "{step}: tried once");
+
+        // Still refused: it stays, and is counted.
+        assert_eq!(
+            nexusinbox_api::run_storage_deletion_pass().await,
+            (0, 1),
+            "{step}"
+        );
+        assert_eq!(queued(&pool).await[0].1, 2, "{step}");
+
+        allow_removal(&files[0]);
+        assert_eq!(
+            nexusinbox_api::run_storage_deletion_pass().await,
+            (1, 0),
+            "{step}"
+        );
+        assert!(json_files(&storage.path).is_empty(), "{step}");
+        assert!(queued(&pool).await.is_empty(), "{step}: no record is kept");
+    }
+}
+
+#[tokio::test]
+#[serial]
+async fn a_queued_file_another_person_still_needs_is_kept() {
+    if !db_tests_enabled() {
+        eprintln!("skipping: set AGENT_INBOX_DB_TESTS=1 to run DB integration tests");
+        return;
+    }
+    ensure_db_env();
+    let storage = StorageRoot::new();
+    let app = common::test_app();
+    let pool = db_pool().await;
+    reset_schema(&pool).await;
+    let alice = seed_user_with_agent(&pool, "0xalice-shared", 0x91).await;
+    let bob = seed_user_with_agent(&pool, "0xbob-shared", 0x92).await;
+    send(&app, &alice, &bob, 0x93).await;
+
+    assert_eq!(
+        delete_agent(&app, &alice.auth, agent_id_of(&pool, &alice.did).await).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(count_json_files(&storage.path), 1, "Bob still reads it");
+    assert!(queued(&pool).await.is_empty());
+
+    // Bob was the last one.
+    assert_eq!(
+        delete_agent(&app, &bob.auth, agent_id_of(&pool, &bob.did).await).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(count_json_files(&storage.path), 0);
+    assert!(queued(&pool).await.is_empty());
 }

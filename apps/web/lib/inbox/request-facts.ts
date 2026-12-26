@@ -77,12 +77,13 @@ export type ConversationChips = {
    * Requests that need checking: contradictions, missing originals, unknown
    * since the AI started, or left out without a mark of their own.
    */
-  unresolved: boolean;
+  unresolved: "conflict" | "missing_original" | "ai_unknown" | "left_out" | null;
   /** A request whose sender did not check out: the row's one red mark. */
   alarm: boolean;
 };
 
-const UNRESOLVED: RequestState[] = ["conflict", "missing_original", "ai_unknown"];
+const UNRESOLVED = ["conflict", "missing_original", "ai_unknown"] as const;
+const isUnresolved = (state: RequestState) => (UNRESOLVED as readonly RequestState[]).includes(state);
 
 /** Where one conversation's requests stand, for its row in the list. */
 export async function conversationChips(
@@ -116,9 +117,11 @@ export async function conversationChips(
   }
   const out = conversationRequests(messages, new Date(now).toISOString());
   const waiting = out.requests.some((r) => r.state === "waiting_for_you");
-  const unresolved = out.unverified.some((id) => !marked.has(id)) || out.requests.some((r) => UNRESOLVED.includes(r.state));
+  const unresolved =
+    UNRESOLVED.find((state) => out.requests.some((r) => r.state === state)) ??
+    (out.unverified.some((id) => !marked.has(id)) ? "left_out" : null);
   const inProgress = out.requests.filter(
-    (r) => !isFinished(r.state) && !UNRESOLVED.includes(r.state) && r.state !== "waiting_for_you",
+    (r) => !isFinished(r.state) && !isUnresolved(r.state) && r.state !== "waiting_for_you",
   ).length;
   return { waiting, inProgress, unresolved, alarm: out.unverified.some((id) => marked.get(id) === "alarm") };
 }

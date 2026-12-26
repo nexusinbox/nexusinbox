@@ -21,6 +21,7 @@ import type {
   TaskDeclinePayload,
   TaskDelegatePayload,
 } from "@nexusinbox/core/a2a";
+import { formatMoment } from "../../../lib/format/moment";
 import { useTranslation } from "../../../lib/i18n";
 import type { TaskActionPayload } from "../../../lib/protocol/a2aReply";
 
@@ -106,6 +107,7 @@ type DelegateViewProps = {
 };
 
 function DelegateView({ payload, bodyText, readOnly, onRespond, unverified, t }: DelegateViewProps) {
+  const { locale } = useTranslation();
   const [pending, setPending] = useState<"idle" | "accepting" | "declining" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
   const busy = pending !== "idle";
@@ -169,7 +171,7 @@ function DelegateView({ payload, bodyText, readOnly, onRespond, unverified, t }:
 
       {payload.due_date ? (
         <p className="ai-protocol-meta" data-testid="task-due-date">
-          {t("a2a.taskDueDate", { time: formatTimestamp(payload.due_date) })}
+          {t("a2a.taskDueDate", { time: formatMoment(payload.due_date, { locale }) })}
         </p>
       ) : null}
 
@@ -306,17 +308,4 @@ function TaskCompleteView({
       ) : null}
     </section>
   );
-}
-
-function formatTimestamp(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  return new Date(ms).toLocaleString(undefined, {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
 }

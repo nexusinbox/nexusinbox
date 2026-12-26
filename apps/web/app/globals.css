@@ -643,6 +643,13 @@ button, input, textarea, select {
   color: var(--text-muted);
 }
 
+.dm-none { display: grid; flex: 1; place-content: center; justify-items: center; gap: 6px; }
+.dm-none h2 { margin: 0; color: var(--text); font-size: var(--fs-lg); }
+.dm-none p { margin: 0; }
+.dm-none-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.dm-none-links a { min-height: 44px; padding: 9px 18px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
+.dm-none-links a:hover { background: var(--surface-hover); }
+
 .dm-chips {
   position: sticky;
   top: 0;
@@ -715,7 +722,8 @@ button, input, textarea, select {
 }
 .dm-name {
   min-width: 0;
-  font-weight: 600;
+  color: var(--text-muted);
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -739,8 +747,23 @@ button, input, textarea, select {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Unread stands out; what was read steps back. */
+.dm-row.unread:not(.active) {
+  background: var(--surface-alt);
+}
+.dm-row.unread .dm-name {
+  color: var(--text);
+  font-weight: 800;
+}
+.dm-row.active .dm-name {
+  color: var(--text);
+}
 .dm-row.unread .dm-preview {
   color: var(--text);
+  font-weight: 700;
+}
+.dm-row.unread .dm-time {
+  color: var(--unread);
   font-weight: 700;
 }
 .dm-dot {
@@ -1058,6 +1081,17 @@ button, input, textarea, select {
 .dm-card .ai-protocol-body {
   margin: 0 0 8px;
 }
+/* Where a request stands: green settled, amber for the person to check, red
+   only for a sender that did not check out (docs/49). */
+.ai-state { font-size: var(--fs-sm); font-weight: 700; color: var(--text-muted); }
+.ai-state[data-tone=ok] { color: var(--ok); }
+.ai-state[data-tone=warn] { color: var(--warn); }
+.ai-state[data-tone=bad] { color: var(--danger); }
+.gone .ai-state[data-tone=bad] { color: var(--text-muted); }
+.ai-slot small { display: block; color: var(--text-muted); font-size: var(--fs-xs); }
+.dm-card .ai-slot + .ai-protocol-body { margin-top: 8px; }
+.ai-protocol-note { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.ai-protocol-sent > summary { color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
 .dm-card .ai-protocol-candidates {
   display: grid;
   gap: 6px;
@@ -5873,7 +5907,7 @@ details[open] .help-accordion-chevron {
 /* Quieter screens (docs/49, mock docs/quiet_screens_mock.html). */
 .dm-kind { margin-right:6px; vertical-align:-3px; }
 .dm-marks { display:flex; flex-wrap:wrap; gap:0 12px; margin-top:2px; color:var(--text-muted); font-size:var(--fs-xs); }
-.dm-marks .you { color:var(--warn); font-weight:600; }
+.dm-marks .you, .dm-marks .check { color:var(--warn); font-weight:600; }
 .dm-marks .bad { color:var(--danger); }
 .dm-marks .bad::before { content:"⚠ "; }
 .dm-list .circle-bar { flex-wrap:nowrap; padding-bottom:12px; border-bottom:1px solid var(--line); }

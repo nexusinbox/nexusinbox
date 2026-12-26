@@ -15,6 +15,7 @@ import type { A2AProtocolBlock } from "./parseProtocolBody";
 import { ScheduleNegotiationCard } from "./ScheduleNegotiationCard";
 import { TaskDelegationCard } from "./TaskDelegationCard";
 import type { MessageFolder } from "../../../lib/api/types";
+import type { CardStanding } from "../../../lib/inbox/card-standing";
 import {
   canRespondToProtocol,
   type A2ARespondPayload,
@@ -54,6 +55,10 @@ export type ProtocolMessageRouterProps = {
   context: ProtocolMessageContext;
   /** The sender was not verified: nothing in it is shown as settled. */
   unverified?: boolean;
+  /** Where its request stands in this conversation. */
+  standing?: CardStanding;
+  /** The request's title, when its first message was read. */
+  title?: string | null;
   /**
    * Called when the recipient acts on a propose / delegate. The
    * specific reply shape is a union across every A2A type; the
@@ -69,6 +74,8 @@ export function ProtocolMessageRouter({
   bodyText,
   context,
   unverified = false,
+  standing,
+  title,
   onRespond,
 }: ProtocolMessageRouterProps) {
   const canRespond = canRespondToProtocol({ folder: context.folder, protocol });
@@ -80,6 +87,9 @@ export function ProtocolMessageRouter({
         bodyText={bodyText}
         readOnly={!canRespond}
         unverified={unverified}
+        standing={standing}
+        mine={context.folder === "sent"}
+        title={title}
         onRespond={onRespond as ((reply: ScheduleActionPayload) => void | Promise<void>) | undefined}
       />
     );

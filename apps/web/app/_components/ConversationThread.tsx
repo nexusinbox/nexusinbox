@@ -22,7 +22,8 @@ import {
   readCiphertextWithLimit,
   sha256OfBytes,
 } from "../../lib/crypto/attachment";
-import { useTranslation } from "../../lib/i18n";
+import { formatSlot, zoneName } from "../../lib/format/moment";
+import { useTranslation, type Locale } from "../../lib/i18n";
 import type { AttachmentMetadataPlain } from "../../lib/api/types";
 
 function formatBytes(bytes: number): string {
@@ -34,12 +35,15 @@ function formatBytes(bytes: number): string {
 export function summariseReply(
   reply: A2ARespondPayload,
   t: (key: string, params?: Record<string, string | number>) => string,
+  locale: Locale,
 ): string {
   switch (reply.action) {
     case "accept":
       if ("selected_candidate" in reply && reply.selected_candidate) {
-        return t("a2a.acceptedAt", {
-          time: `${reply.selected_candidate.start} – ${reply.selected_candidate.end}`,
+        const { start, end } = reply.selected_candidate;
+        return t("a2a.acceptBody", {
+          time: formatSlot(start, end, { locale }),
+          zone: zoneName(start, { locale }),
         });
       }
       // task_delegation accept — no candidate to echo.

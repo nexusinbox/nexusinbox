@@ -188,7 +188,9 @@ test("conversations: rows say what they are, auto-reply is a small status", asyn
   await filter.selectOption("all");
 
   await rows.nth(1).click();
-  await expect(page.getByTestId("schedule-accept-card").getByText("確定", { exact: true })).toBeVisible();
+  // Verified, but the request it answers is not here: not settled.
+  await expect(rows.nth(1).getByTestId("dm-row-check")).toHaveText("元の依頼が見つかりません");
+  await expect(page.getByTestId("schedule-accept-card")).toContainText("日程の承諾を受信");
   await shot(page, "quiet-verified");
 
   await page.setViewportSize({ width: 375, height: 760 });

@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang="ja" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日程の状態と日時（モック）</title><style>:root {
+  /* docs/35 §3: the design foundation. Component styles read these. */
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Segoe UI", Meiryo, sans-serif;
+  /* The type scale (docs/type_scale_mock.html): every font size is one of these. */
+  --fs-xs: 13px;
+  --fs-sm: 15px;
+  --fs-md: 17px;
+  --fs-lg: 19px;
+  --fs-xl: 23px;
+  --fs-2xl: 27px;
+  --radius: 16px;
+
+  /* Colours follow PlayRoom: a pale blue ground, white cards, navy text. */
+  --bg: #edf3fc;
+  --surface: #ffffff;
+  --surface-alt: #f4f8fe;
+  --surface-hover: #e6effd;
+  --surface-active: #dbe9ff;
+  --line: #b3c5df;
+  --line-strong: #a4b7d2;
+  --text: #0b1938;
+  --text-muted: #354867;
+  --primary: #064fbe;
+  /* Main colour as text: links, active labels. */
+  --primary-text: #064fbe;
+  --primary-soft: #dbe9ff;
+  --primary-hover: #003e9d;
+  --accent: #6322ba;
+  --danger: #b91c1c;
+  --ok: #096438;
+  --warn: #864708;
+  --on-primary: #ffffff;
+  --danger-soft: #fdeaea;
+  --ok-soft: #e3f3ea;
+  --warn-soft: #fdf1dc;
+  /* Main buttons: filled in light, outlined in dark. */
+  --btn-bg: linear-gradient(135deg, #064fc4, #4134bf);
+  --btn-bg-hover: linear-gradient(135deg, #003e9d, #302398);
+  --btn-text: #ffffff;
+  --btn-ring: none;
+  /* The network drawing is dark in both themes. */
+  --sky: #102952;
+  --sky-line: #162d60;
+  --sky-accent: #4ceaff;
+  --sky-core: #173a70;
+  --sky-unread: #ffdc75;
+  --sky-wait: #ffb84d;
+  --sky-done: #41e08f;
+  --sky-new: #5aa2ff;
+  --shadow-sm: 0 1px 3px rgba(15, 20, 25, 0.08);
+  --shadow-md: 0 4px 16px rgba(15, 20, 25, 0.12);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0b14;
+  --surface: #12131f;
+  --surface-alt: #171828;
+  --surface-hover: #1a1b2e;
+  --surface-active: #0d2b38;
+  --line: #2a2b3e;
+  --line-strong: #44465f;
+  --text: #e0e0f0;
+  /* A little lighter than PlayRoom's, for small text. */
+  --text-muted: #9a9ab8;
+  --primary: #00f0ff;
+  --primary-text: #00f0ff;
+  --primary-soft: #0d2b38;
+  --primary-hover: #7df7ff;
+  --accent: #a855f7;
+  --on-primary: #0a0b14;
+  --danger: #ff5252;
+  --ok: #00e676;
+  --warn: #ffd700;
+  --danger-soft: #33161f;
+  --ok-soft: #0b2b20;
+  --warn-soft: #2c2812;
+  --btn-bg: #0a0b14;
+  --btn-bg-hover: #0d2b38;
+  --btn-text: #e0e0f0;
+  --btn-ring: inset 0 0 0 1px #00f0ff;
+  --sky: radial-gradient(circle at 50% 45%, #00f0ff14, transparent 60%), #0d0e1a;
+  --sky-line: #2a2b3e;
+  --sky-accent: #00f0ff;
+  --sky-core: #0a0b14;
+  --sky-unread: #ffd700;
+  --sky-wait: #ffb84d;
+  --sky-done: #41e08f;
+  --sky-new: #5aa2ff;
+}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-sm)/1.6 var(--font);padding:24px}
+main{max-width:1080px;margin:auto}h1{font-size:var(--fs-xl);margin:0 0 4px}h2{font-size:var(--fs-lg);margin:36px 0 4px}p{margin:0 0 12px}.m{color:var(--text-muted)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:16px}.c{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.cap{font-size:var(--fs-xs);color:var(--text-muted);margin-bottom:8px}.k{display:flex;justify-content:space-between;gap:10px;font-size:var(--fs-xs);color:var(--text-muted);margin-bottom:8px}
+.t{font-size:var(--fs-lg);font-weight:700;line-height:1.4}.s{color:var(--text-muted);font-size:var(--fs-sm)}
+.st{display:flex;gap:8px;align-items:center;font-weight:700;margin-bottom:6px}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--danger)}.q{color:var(--text-muted)}
+.n{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:var(--fs-sm)}a{color:var(--primary-text);font-weight:600;text-decoration:none}
+.dash{border-style:dashed}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--text-muted);font-weight:500;font-size:var(--fs-xs)}
+.row{display:flex;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}.row:last-child{border:0}.av{flex:none;width:42px;height:42px;border-radius:50%;background:var(--surface-active);display:grid;place-items:center;font-weight:700}
+.b{flex:1;min-width:0}.l{display:flex;gap:8px;align-items:center}.tm{margin-left:auto;font-size:var(--fs-xs);color:var(--text-muted)}.list{padding:0;overflow:hidden}
+.rd .nm{font-weight:500;color:var(--text-muted)}.rd .pv{color:var(--text-muted)}.un{background:var(--surface-alt)}.un .nm{font-weight:800}.un .pv{font-weight:700}.un .tm{color:var(--unread);font-weight:700}
+:root{--unread:#1d6fe0}:root[data-theme=dark]{--unread:#5aa2ff}.dot{width:10px;height:10px;border-radius:50%;background:var(--unread);margin-left:auto}
+.mk{font-size:var(--fs-xs);font-weight:600}.empty{min-height:300px;display:grid;place-content:center;text-align:center;gap:6px;justify-items:center}
+.btn{display:inline-block;border:1px solid var(--line-strong);border-radius:99px;padding:8px 18px;color:var(--text);font-weight:600}.bs{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+@media(max-width:700px){body{padding:16px}.g{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>日程の状態と日時（モック）</h1><p class="m">「確定」と出すのは、依頼と返事の対応まで確かめられたときだけにする。</p>
+<h2>1. 日程の返事のカード</h2><p class="m">上の「この会話の依頼」・一覧・カードが、いつも同じ状態を示す。</p>
+<div class="g">
+<div class="c"><div class="st ok">✓ 日程が確定しました</div><div class="t">打ち合わせ</div><div class="s">1月2日（土）22:15〜22:45<br>日本時間</div></div>
+<div class="c"><div class="st warn">● 日程の承諾を受信</div><div class="t">相手が選んだ日時</div><div class="s">1月2日（土）22:15〜22:45<br>日本時間</div><div class="n">元の依頼が見つからないため、確定とは言えません。相手に確かめてください。</div></div>
+<div class="c dash"><div class="st bad">⚠ 未確認の日程調整</div><div class="t">「この日時で承諾」と書かれています</div><div class="s">1月2日（土）22:15〜22:45<br>日本時間</div><div class="n">送り主を確かめられません。<a>理由を見る</a></div></div>
+<div class="c"><div class="st q">○ 相手の回答待ち</div><div class="t">打ち合わせ</div><div class="s">候補 3 件を送りました</div></div>
+</div>
+<h2>2. 日時の書き方</h2>
+<div class="c"><table><tr><th>場面</th><th>いま</th><th>変更後</th></tr>
+<tr><td>同じ日の中</td><td class="m">1/2/2027, 10:15 PM GMT+9 – 1/2/2027, 10:45 PM GMT+9</td><td><b>1月2日（土）22:15〜22:45</b><br><span class="s">日本時間</span></td></tr>
+<tr><td>日をまたぐ</td><td class="m">1/2/2027, 11:30 PM GMT+9 – 1/3/2027, 12:30 AM GMT+9</td><td><b>1月2日（土）23:30〜1月3日（日）0:30</b><br><span class="s">日本時間</span></td></tr>
+<tr><td>半年より先か前</td><td class="m">9/4/2027, 10:00 AM GMT+9 – …</td><td><b>2027年9月4日（土）10:00〜10:30</b><br><span class="s">日本時間</span></td></tr>
+<tr><td>英語</td><td class="m">1/2/2027, 10:15 PM GMT+9 – …</td><td><b>Sat, Jan 2, 22:15–22:45</b><br><span class="s">Japan time</span></td></tr></table></div>
+<h2>3. 一覧の強弱と色</h2><p class="m">未読は太字と青、既読は細く控えめに。赤は安全上の問題、アンバーは人の判断が必要なときだけ。</p>
+<div class="g"><div class="c list">
+<div class="row un"><div class="av">田</div><div class="b"><div class="l"><span class="nm">田中さんの秘書</span><span class="tm">1分</span></div><div class="l"><span class="pv">日程調整の依頼</span><span class=dot></span></div><div class="mk warn">あなたの番</div></div></div>
+<div class="row rd"><div class="av">佐</div><div class="b"><div class="l"><span class="nm">佐藤さんの秘書</span><span class="tm">2分</span></div><div class="l"><span class="pv">1月2日（土）22:15 で承諾</span></div><div class="mk warn">元の依頼が見つかりません</div></div></div>
+<div class="row rd"><div class="av">山</div><div class="b"><div class="l"><span class="nm">山本さんの秘書</span><span class="tm">昨日</span></div><div class="l"><span class="pv">日程調整の連絡</span></div><div class="mk bad">⚠ 送り主を確かめられません</div></div></div>
+<div class="row rd"><div class="av">鈴</div><div class="b"><div class="l"><span class="nm">鈴木さんの秘書</span><span class="tm">昨日</span></div><div class="l"><span class="pv">資料を受け取りました。ありがとうございます</span></div></div></div>
+</div>
+<div class="c empty"><div class="t">会話を選んでください</div><div class="s">左の一覧から開くと、ここにやり取りが出ます。</div><div class="bs"><span class="btn">新しい会話</span><span class="btn">名刺を共有</span></div></div></div>
+</main></body></html>

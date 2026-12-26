@@ -71,6 +71,7 @@ import { useTranslation, type Locale } from "../../../lib/i18n";
 import { localDeviceDid, readableElsewhere } from "../../../lib/agents/local-device";
 import { elsewhereText } from "../AgentDevices";
 import { conversationRequests, type RequestMessage, type RequestSummary } from "@nexusinbox/core/request-state";
+import { cardStandings } from "../../../lib/inbox/card-standing";
 import { RequestPanel } from "./RequestPanel";
 import { useNow } from "../AgentStatusCard";
 
@@ -332,10 +333,12 @@ export function ConversationView({
   const requestFacts = useMemo(() => {
     const facts: RequestMessage[] = [];
     let incomplete = false;
+    let loading = false;
     for (const m of messages) {
       const r = rendered[m.entry.id];
       if (!r || r.state === "loading" || r.state !== "readable" || r.checked === "unchecked") {
         incomplete = true;
+        loading ||= !r || r.state === "loading";
         continue;
       }
       const p = r.protocol;
@@ -358,7 +361,8 @@ export function ConversationView({
           : { claimed_at: m.entry.auto_reply_claimed_at ?? null, sent_at: m.entry.auto_reply_sent_at ?? null },
       });
     }
-    return { facts: conversationRequests(facts, new Date(now).toISOString()), incomplete };
+    const out = conversationRequests(facts, new Date(now).toISOString());
+    return { facts: out, incomplete, standings: cardStandings(out, loading) };
   }, [messages, rendered, now]);
   // Messages marked in the conversation, and the newest of each reason: the
   // explanation is given there, once.
@@ -383,6 +387,10 @@ export function ConversationView({
       return typeof title === "string" && title.trim() ? title : null;
     }
     return null;
+  };
+  const titleFor = (messageId: string): string | null => {
+    const request = requestFacts.facts.requests.find((r) => r.evidence.includes(messageId));
+    return request ? requestTitle(request) : null;
   };
   const openMessage = (messageId: string) => {
     document.getElementById(`dm-item-${messageId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -432,7 +440,7 @@ export function ConversationView({
       threadId: entry.thread_id ?? entry.id,
       originalProtocolId,
       subject: replySubject,
-      bodySummary: summariseReply(reply, t),
+      bodySummary: summariseReply(reply, t, locale),
       viewerAgentDid: deviceDid,
       proposerDid: entry.sender_did,
       senderEncryptionKey:
@@ -673,6 +681,8 @@ export function ConversationView({
                   bodyText={r.text}
                   // One's own copies are shown as sent unless they fail the check.
                   unverified={mine ? receivedWarns(r.checked) : r.sender !== "verified"}
+                  standing={requestFacts.standings.get(entry.id)}
+                  title={titleFor(entry.id)}
                   context={{
                     // My own requests are never answerable from my side.
                     folder: mine ? "sent" : entry.folder,

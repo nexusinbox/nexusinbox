@@ -4,6 +4,7 @@
 // conversation as chat bubbles. Wide screens show both side by side;
 // phones show the list, then the conversation full screen.
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -22,8 +23,9 @@ import {
   EmptyConversationView,
 } from "../_components/messages/ConversationView";
 import { parseProtocolBody } from "../_components/protocol/parseProtocolBody";
-import { useTranslation } from "../../lib/i18n";
+import { useTranslation, type Locale } from "../../lib/i18n";
 import { formatListTimestamp } from "../../lib/format/messageTime";
+import { formatMoment } from "../../lib/format/moment";
 import {
   formatPartyLabel,
   indexContactsByDid,
@@ -251,14 +253,8 @@ function repliedByAi(c: Conversation): boolean {
   return c.latest.mine && c.messages.some((m) => !m.mine && m.entry.auto_reply_message_id === c.latest.entry.id);
 }
 
-function previewTime(iso: string, locale: string): string {
-  return new Date(iso).toLocaleString(locale === "ja" ? "ja-JP" : "en-US", {
-    month: locale === "ja" ? "long" : "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+function previewTime(iso: string, locale: Locale): string {
+  return formatMoment(iso, { locale });
 }
 
 /** What kind of line the preview is. */
@@ -828,7 +824,13 @@ function MessagesPageInner() {
                                 {t("senderCheck.inboxMark")}
                               </span>
                             ) : requests?.unresolved ? (
-                              <span className="bad">{t("requests.listUnresolved")}</span>
+                              <span className="check" data-testid="dm-row-check">
+                                {t(
+                                  requests.unresolved === "left_out"
+                                    ? "requests.listUnresolved"
+                                    : `requests.state.${requests.unresolved}`,
+                                )}
+                              </span>
                             ) : gone ? (
                               <span data-testid="dm-row-gone">
                                 {t(gone === "former_agent" ? "senderCheck.formerMark" : "senderCheck.goneMark")}
@@ -892,7 +894,16 @@ function MessagesPageInner() {
                 />
               )
             ) : (
-              <div className="dm-empty">{t("messages.selectPrompt")}</div>
+              <div className="dm-empty dm-none" data-testid="no-conversation">
+                <h2>{t("messages.selectTitle")}</h2>
+                <p>{t("messages.selectPrompt")}</p>
+                {archiveView ? null : (
+                  <div className="dm-none-links">
+                    <Link href="/compose">{t("nav.newConversation")}</Link>
+                    <Link href="/settings/agents">{t("share.button")}</Link>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </section>

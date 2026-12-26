@@ -104,9 +104,9 @@ test("conversation: unsigned requests, ours included, are left out and counted a
   await expect(panel.getByTestId("request-unverified")).toContainText("状態に含めていない依頼 1 件");
   await expect(page.getByTestId("sender-unverified")).toHaveCount(1);
   const theirs = page.getByTestId("schedule-accept-card");
-  await expect(theirs).toContainText("日程調整の連絡（未確認）");
-  await expect(theirs).toContainText("で確定」と書かれています。");
-  await expect(theirs.getByText("確定", { exact: true })).toHaveCount(0);
+  await expect(theirs).toHaveAttribute("data-standing", "unverified");
+  await expect(theirs).toContainText("未確認の日程調整");
+  await expect(theirs).not.toContainText("確定");
   await expect(panel.locator('[data-state="waiting_for_them"]')).toHaveCount(0);
   await expect(panel.locator('[data-state="agreed"]')).toHaveCount(0);
   // The list: one sign that something is wrong, nothing under way.

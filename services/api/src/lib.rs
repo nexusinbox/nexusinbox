@@ -5366,9 +5366,9 @@ const ACCOUNT_DELETE_REAUTH_SECS: i64 = 10 * 60;
 /// them before the delete (the link from their message would otherwise
 /// block it). Everything else cascades from `users`: agents, identities,
 /// credentials, tokens, contacts, blocks, sessions, the audit log, this
-/// person's message rows and unshared uploads. Storage objects are removed
-/// after the commit; the bucket's lifecycle rule (docs/28 §5) catches any
-/// that fail.
+/// person's message rows and unshared uploads. Storage objects are recorded
+/// in `storage_deletions` with it and removed after the commit, again and
+/// again if that fails.
 async fn delete_account(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -5440,19 +5440,11 @@ async fn delete_account(
     .await
     .map_err(|e| internal_error("failed to hand over shared attachments", e))?;
 
-    // Storage to remove once the rows are gone: bodies no other person's
-    // row references, and this person's remaining (unshared) uploads.
-    let message_blobs: Vec<String> = sqlx::query_scalar(
-        r#"
-        SELECT DISTINCT m.storage_ref
-        FROM message_index m
-        WHERE m.owner_user_id = $1
-          AND m.storage_ref <> ''
-          AND NOT EXISTS (
-            SELECT 1 FROM message_index o
-            WHERE o.storage_ref = m.storage_ref AND o.owner_user_id <> $1
-          )
-        "#,
+    // Storage to remove once the rows are gone: this person's bodies (one
+    // another person's row references is kept when its turn comes) and their
+    // remaining (unshared) uploads.
+    let mut stored: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT storage_ref FROM message_index WHERE owner_user_id = $1",
     )
     .bind(user_uuid)
     .fetch_all(&mut *tx)
@@ -5465,6 +5457,14 @@ async fn delete_account(
     .fetch_all(&mut *tx)
     .await
     .map_err(|e| internal_error("failed to collect attachment storage", e))?;
+    stored.extend(
+        attachment_objects
+            .iter()
+            .map(|key| format!("{}:v1://{key}", StorageBackend::S3.storage_ref_scheme())),
+    );
+    queue_storage_deletions(&mut tx, &stored)
+        .await
+        .map_err(|e| internal_error("failed to record storage to remove", e))?;
 
     // This person's own attachment links go first: the link to an upload is
     // ON DELETE RESTRICT, checked immediately, so leaving it to the cascade
@@ -5483,29 +5483,9 @@ async fn delete_account(
         .await
         .map_err(|e| internal_error("failed to commit account deletion", e))?;
 
-    let mut storage_failures = 0usize;
-    for storage_ref in &message_blobs {
-        if delete_storage_object_by_ref(&state, &claims.sub, storage_ref)
-            .await
-            .is_err()
-        {
-            storage_failures += 1;
-        }
-    }
-    if !attachment_objects.is_empty() {
-        let client = Client::new();
-        for object_key in &attachment_objects {
-            if s3_delete_object(&client, object_key).await.is_err() {
-                storage_failures += 1;
-            }
-        }
-    }
-    tracing::info!(
-        message_blobs = message_blobs.len(),
-        attachment_objects = attachment_objects.len(),
-        storage_failures,
-        "account deleted"
-    );
+    let files = stored.len();
+    purge_after_commit(&state, &pool, stored).await;
+    tracing::info!(files, "account deleted");
 
     let mut response_headers = HeaderMap::new();
     response_headers.insert(
@@ -8132,18 +8112,9 @@ async fn update_agent(
     ))
 }
 
-/// DELETE /agents/{id}
-///
-/// Retire an agent owned by the authenticated user. Cascade deletes
-/// agent_identities, agent_identity_keys, agent_credentials, and
-/// agent_tokens via ON DELETE CASCADE. message_index rows are NOT
-/// deleted — they belong to the user, not the agent, so past
-/// conversations remain accessible. Note that the DID stays
-/// technically resolvable by anyone who still has it cached — this
-/// is a best-effort "forget" rather than a revoke.
-/// Deletes an agent with its messages and drafts in one transaction. Returns
-/// the stored bodies no row references any more, or None when the person has
-/// no such agent.
+/// Deletes an agent with its messages and drafts in one transaction, which
+/// also records the stored bodies to remove. Returns those, or None when the
+/// person has no such agent.
 async fn delete_agent_rows(
     pool: &PgPool,
     user_id: Uuid,
@@ -8204,16 +8175,9 @@ async fn delete_agent_rows(
     .bind(&kept)
     .fetch_all(&mut *tx)
     .await?;
+    queue_storage_deletions(&mut tx, &refs).await?;
     tx.commit().await?;
-
-    sqlx::query_scalar(
-        "SELECT DISTINCT r FROM UNNEST($1::text[]) AS r \
-         WHERE r <> '' AND NOT EXISTS (SELECT 1 FROM message_index m WHERE m.storage_ref = r)",
-    )
-    .bind(&refs)
-    .fetch_all(pool)
-    .await
-    .map(Some)
+    Ok(Some(refs))
 }
 
 /// DELETE /agents/{id}
@@ -8245,22 +8209,13 @@ async fn delete_agent(
         )
         .await?;
         let user_uuid = parse_user_uuid(&user_id)?;
-        if let Some(blobs) = delete_agent_rows(&pool, user_uuid, agent_id)
+        if let Some(refs) = delete_agent_rows(&pool, user_uuid, agent_id)
             .await
             .map_err(|error| internal_error("failed to delete agent", error))?
         {
-            // The rows are gone; the bucket's lifecycle rule (docs/28 §5)
-            // removes any object that fails here.
-            let mut failures = 0u32;
-            for storage_ref in &blobs {
-                if let Err(error) =
-                    delete_storage_object_by_ref(&state, &user_id, storage_ref).await
-                {
-                    tracing::warn!(error = %error, "agent deletion: blob delete failed");
-                    failures += 1;
-                }
-            }
-            tracing::info!(message_blobs = blobs.len(), failures, "agent deleted");
+            let messages = refs.len();
+            purge_after_commit(&state, &pool, refs).await;
+            tracing::info!(messages, "agent deleted");
             return Ok(StatusCode::NO_CONTENT);
         }
     } else {
@@ -13687,7 +13642,7 @@ async fn send_message_as(
 
         if let Err(error) = tx_result {
             if let Err(cleanup_error) =
-                delete_storage_object_by_ref(&state, &user_id, &message.storage_ref).await
+                delete_storage_object_by_ref(&state, Some(&user_id), &message.storage_ref).await
             {
                 audit_storage_event(
                     "storage_rollback_cleanup",
@@ -15690,94 +15645,55 @@ async fn retention_delete_messages(
     summary: &mut RetentionSummary,
 ) {
     for _ in 0..RETENTION_MAX_MESSAGE_BATCHES {
-        let rows = match sqlx::query(
-            r#"
-            DELETE FROM message_index
-            WHERE id IN (
-              SELECT id FROM message_index
-              WHERE created_at < NOW() - ($1::bigint * INTERVAL '1 day')
-              ORDER BY created_at
-              LIMIT $2
-            )
-            RETURNING owner_user_id::text AS owner_user_id, storage_ref
-            "#,
-        )
-        .bind(days)
-        .bind(RETENTION_MESSAGE_BATCH_SIZE)
-        .fetch_all(pool)
-        .await
-        {
-            Ok(rows) => rows,
+        // A cross-user send stores one blob for two rows. A blob is removed
+        // only once no row references it, the same rule as delete_message.
+        let refs = match retention_delete_message_batch(pool, days).await {
+            Ok(refs) => refs,
             Err(error) => {
                 tracing::warn!(error = %error, "retention: message delete failed");
                 summary.errors += 1;
                 return;
             }
         };
-        if rows.is_empty() {
+        if refs.is_empty() {
             return;
         }
-        summary.messages += rows.len() as u64;
-
-        // A cross-user send stores one blob for two rows. Delete a blob
-        // only once no row references it, the same rule as delete_message.
-        let mut blobs: HashMap<String, Vec<String>> = HashMap::new();
-        for row in &rows {
-            let storage_ref: String = row.get("storage_ref");
-            if !storage_ref.is_empty() {
-                let owner: String = row.get("owner_user_id");
-                let owners = blobs.entry(storage_ref).or_default();
-                if !owners.contains(&owner) {
-                    owners.push(owner);
-                }
-            }
-        }
-        for (storage_ref, owners) in blobs {
-            match sqlx::query_scalar::<_, i64>(
-                "SELECT COUNT(*) FROM message_index WHERE storage_ref = $1",
-            )
-            .bind(&storage_ref)
-            .fetch_one(pool)
-            .await
-            {
-                Ok(0) => {
-                    // Local backends file the blob under the storing user's
-                    // directory, which may be either owner; a miss is a
-                    // no-op. Remote backends ignore the user, so one call
-                    // is enough.
-                    let local = matches!(
-                        parse_storage_ref(&storage_ref).map(|parsed| parsed.backend),
-                        Some(StorageBackend::LocalFs | StorageBackend::GoogleDriveMock)
-                    );
-                    let tries = if local { owners.len() } else { 1 };
-                    let mut failed = false;
-                    for owner in owners.iter().take(tries) {
-                        if let Err(error) =
-                            delete_storage_object_by_ref(state, owner, &storage_ref).await
-                        {
-                            // The bucket's lifecycle rule removes it later
-                            // (docs/28 §5).
-                            tracing::warn!(error = %error, "retention: blob delete failed");
-                            failed = true;
-                        }
-                    }
-                    if failed {
-                        summary.errors += 1;
-                    } else {
-                        summary.message_blobs += 1;
-                    }
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(error = %error, "retention: blob ref count failed");
-                    summary.errors += 1;
-                }
-            }
-        }
-        if (rows.len() as i64) < RETENTION_MESSAGE_BATCH_SIZE {
+        summary.messages += refs.len() as u64;
+        let (removed, failed) = purge_storage_refs(state, pool, &refs).await;
+        summary.message_blobs += removed;
+        summary.errors += failed;
+        if (refs.len() as i64) < RETENTION_MESSAGE_BATCH_SIZE {
             return;
         }
     }
+}
+
+/// Deletes one batch of expired messages and records their stored bodies to
+/// remove. Returns one storage ref per message.
+async fn retention_delete_message_batch(
+    pool: &PgPool,
+    days: i64,
+) -> Result<Vec<String>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let refs: Vec<String> = sqlx::query_scalar(
+        r#"
+        DELETE FROM message_index
+        WHERE id IN (
+          SELECT id FROM message_index
+          WHERE created_at < NOW() - ($1::bigint * INTERVAL '1 day')
+          ORDER BY created_at
+          LIMIT $2
+        )
+        RETURNING storage_ref
+        "#,
+    )
+    .bind(days)
+    .bind(RETENTION_MESSAGE_BATCH_SIZE)
+    .fetch_all(&mut *tx)
+    .await?;
+    queue_storage_deletions(&mut tx, &refs).await?;
+    tx.commit().await?;
+    Ok(refs)
 }
 
 /// Starts the daily retention job. Returns false when no database is
@@ -17371,9 +17287,10 @@ async fn delete_message(
     // otherwise the peer's read path breaks from under them.
     //
     // Order is critical:
-    //   1. DELETE this owner's row, RETURNING storage_ref.
-    //   2. Count remaining rows that still reference that storage_ref.
-    //   3. Only when the ref count hits zero, GC the blob.
+    //   1. DELETE this owner's row, RETURNING storage_ref, and record that
+    //      ref in `storage_deletions`, in one transaction.
+    //   2. Look for rows that still reference that storage_ref.
+    //   3. Only when there are none, GC the blob (retried until it works).
     //
     // Fetching `storage_ref` up front and THEN deleting would technically
     // work for the common case, but the DELETE-RETURNING form keeps the
@@ -17406,51 +17323,39 @@ async fn delete_message(
             let recipient_did: String = row.get("recipient_did");
             enforce_agent_may_modify_message(&pool, &ctx, &sender_did, &recipient_did).await?;
         }
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(|error| internal_error("failed to start message deletion", error))?;
         let deleted_storage_ref: Option<String> = sqlx::query_scalar(
             "DELETE FROM message_index WHERE id = $1 AND owner_user_id = $2 \
              RETURNING storage_ref",
         )
         .bind(message_id)
         .bind(user_uuid)
-        .fetch_optional(&pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|error| internal_error("failed to delete message index row", error))?;
 
-        let storage_ref = match deleted_storage_ref {
-            Some(s) => s,
-            None => {
-                return Err((
-                    StatusCode::NOT_FOUND,
-                    Json(ErrorResponse {
-                        error: "not_found".to_string(),
-                        message: "message not found".to_string(),
-                    }),
-                ));
-            }
+        let Some(storage_ref) = deleted_storage_ref else {
+            return Err((
+                StatusCode::NOT_FOUND,
+                Json(ErrorResponse {
+                    error: "not_found".to_string(),
+                    message: "message not found".to_string(),
+                }),
+            ));
         };
-
-        // Are any other owners still pointing at this blob?
-        let remaining_refs: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM message_index WHERE storage_ref = $1")
-                .bind(&storage_ref)
-                .fetch_one(&pool)
-                .await
-                .map_err(|error| internal_error("failed to count storage_ref refs", error))?;
-
-        if remaining_refs == 0 {
-            gc_message_storage(&state, &user_id, message_id, &storage_ref).await?;
-        } else {
-            // Peer still references the blob; leave it alone. The owning
-            // peer's later DELETE (or auto-purge) will collect it.
-            audit_storage_event(
-                "storage_delete",
-                state.storage_backend,
-                &user_id,
-                Some(message_id),
-                "skipped_shared_ref",
-                None,
-            );
-        }
+        let refs = vec![storage_ref];
+        queue_storage_deletions(&mut tx, &refs)
+            .await
+            .map_err(|error| internal_error("failed to record storage to remove", error))?;
+        tx.commit()
+            .await
+            .map_err(|error| internal_error("failed to commit message deletion", error))?;
+        // The message is deleted, whatever storage answers. While a peer's
+        // row still references the body, it is kept.
+        purge_after_commit(&state, &pool, refs).await;
     } else {
         // --- In-memory path ---
         // Same shape as the DB: drop this user's row first, then sweep
@@ -17618,9 +17523,161 @@ async fn gc_message_storage(
 /// Delete the BYOS object referenced by `storage_ref` without touching the
 /// index row. Used by the retention job and the send rollback. Returns Ok(())
 /// on success and on idempotent "already missing" cases.
+/// How long one file's removal may take before it counts as failed.
+const STORAGE_DELETE_TIMEOUT_SECS: u64 = 15;
+/// How long a request waits for the files it deleted. The rest goes on
+/// without it, and the retry job finishes what is left.
+const STORAGE_DELETE_REQUEST_WAIT_SECS: u64 = 5;
+const STORAGE_DELETE_RETRY_INTERVAL_SECS: u64 = 10 * 60;
+const STORAGE_DELETE_RETRY_BATCH: i64 = 200;
+/// A pass gives up after this many failures in a row: storage is down.
+const STORAGE_DELETE_MAX_FAILURES_IN_A_ROW: u32 = 5;
+
+/// Records files to remove, in the transaction that deletes their rows, so
+/// neither can happen without the other. Recording one again renews
+/// `queued_at`: a removal pass that looked before this commit must not drop
+/// the entry.
+async fn queue_storage_deletions(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    refs: &[String],
+) -> Result<(), sqlx::Error> {
+    // In one order everywhere, so two deletions cannot block each other.
+    sqlx::query(
+        "INSERT INTO storage_deletions (storage_ref) \
+         SELECT DISTINCT r FROM UNNEST($1::text[]) AS r WHERE r <> '' ORDER BY r \
+         ON CONFLICT (storage_ref) DO UPDATE SET queued_at = clock_timestamp()",
+    )
+    .bind(refs)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Removes the queued files among `refs`. A file some message still needs is
+/// kept, and leaves the queue: deleting that message records it again.
+/// Returns (removed, failed); a failed one stays queued.
+async fn purge_storage_refs(state: &AppState, pool: &PgPool, refs: &[String]) -> (u64, u64) {
+    let (mut removed, mut failed, mut in_a_row) = (0u64, 0u64, 0u32);
+    for storage_ref in refs {
+        if in_a_row >= STORAGE_DELETE_MAX_FAILURES_IN_A_ROW {
+            break;
+        }
+        match purge_storage_ref(state, pool, storage_ref).await {
+            Ok(gone) => {
+                removed += u64::from(gone);
+                in_a_row = 0;
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "stored file not removed; it stays queued");
+                failed += 1;
+                in_a_row += 1;
+            }
+        }
+    }
+    (removed, failed)
+}
+
+/// Whether the file was removed now (false: not queued, or still needed).
+async fn purge_storage_ref(
+    state: &AppState,
+    pool: &PgPool,
+    storage_ref: &str,
+) -> Result<bool, String> {
+    let queued: Option<(String, bool)> = sqlx::query_as(
+        "UPDATE storage_deletions d \
+         SET attempts = attempts + 1, last_attempt_at = clock_timestamp() \
+         WHERE d.storage_ref = $1 \
+         RETURNING d.queued_at::text, \
+           EXISTS (SELECT 1 FROM message_index m WHERE m.storage_ref = d.storage_ref)",
+    )
+    .bind(storage_ref)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| format!("queue lookup failed: {e}"))?;
+    let Some((queued_at, needed)) = queued else {
+        return Ok(false);
+    };
+    if !needed {
+        tokio::time::timeout(
+            Duration::from_secs(STORAGE_DELETE_TIMEOUT_SECS),
+            delete_storage_object_by_ref(state, None, storage_ref),
+        )
+        .await
+        .map_err(|_| "storage did not answer in time".to_string())??;
+    }
+    // Only the entry that was looked at: one renewed since stays.
+    sqlx::query(
+        "DELETE FROM storage_deletions WHERE storage_ref = $1 AND queued_at = $2::timestamptz",
+    )
+    .bind(storage_ref)
+    .bind(&queued_at)
+    .execute(pool)
+    .await
+    .map_err(|e| format!("queue update failed: {e}"))?;
+    Ok(!needed)
+}
+
+/// After a request's commit: removes the files on a task of its own, so a
+/// closed connection does not stop it, and waits a moment for it.
+async fn purge_after_commit(state: &AppState, pool: &PgPool, refs: Vec<String>) {
+    let (state, pool) = (state.clone(), pool.clone());
+    let task = tokio::spawn(async move { purge_storage_refs(&state, &pool, &refs).await });
+    let _ = tokio::time::timeout(Duration::from_secs(STORAGE_DELETE_REQUEST_WAIT_SECS), task).await;
+}
+
+/// One retry pass over the queue, the ones tried longest ago first. Returns
+/// (removed, failed). Public so DB integration tests can drive a pass.
+pub async fn run_storage_deletion_pass() -> (u64, u64) {
+    run_storage_deletion_pass_with_state(&AppState::default()).await
+}
+
+async fn run_storage_deletion_pass_with_state(state: &AppState) -> (u64, u64) {
+    let Ok(Some(pool)) = state.database_pool().await else {
+        return (0, 0);
+    };
+    let refs: Vec<String> = match sqlx::query_scalar(
+        "SELECT storage_ref FROM storage_deletions \
+         ORDER BY COALESCE(last_attempt_at, queued_at) LIMIT $1",
+    )
+    .bind(STORAGE_DELETE_RETRY_BATCH)
+    .fetch_all(&pool)
+    .await
+    {
+        Ok(refs) => refs,
+        Err(error) => {
+            tracing::warn!(error = %error, "stored file queue could not be read");
+            return (0, 1);
+        }
+    };
+    purge_storage_refs(state, &pool, &refs).await
+}
+
+/// Starts the retry job. Returns false when no database is configured.
+pub async fn spawn_storage_deletion_job_if_configured() -> bool {
+    if std::env::var("DATABASE_URL").is_err() {
+        return false;
+    }
+    tokio::spawn(async move {
+        let state = AppState::default();
+        let mut ticker =
+            tokio::time::interval(Duration::from_secs(STORAGE_DELETE_RETRY_INTERVAL_SECS));
+        loop {
+            // The first tick is immediate: a restart may have cut one short.
+            ticker.tick().await;
+            let (removed, failed) = run_storage_deletion_pass_with_state(&state).await;
+            if removed > 0 || failed > 0 {
+                tracing::info!(removed, failed, "stored file removal pass completed");
+            }
+        }
+    });
+    true
+}
+
+/// `user_id` is the one the file was stored for. Only local storage files by
+/// person; without it, every person's directory is looked in.
 async fn delete_storage_object_by_ref(
     state: &AppState,
-    user_id: &str,
+    user_id: Option<&str>,
     storage_ref: &str,
 ) -> Result<(), String> {
     let Some(parsed) = parse_storage_ref(storage_ref) else {
@@ -17640,15 +17697,27 @@ async fn delete_storage_object_by_ref(
             ipfs_delete_file(&client, &parsed.locator).await
         }
         StorageBackend::LocalFs | StorageBackend::GoogleDriveMock => {
-            if let Some(path) = path_from_storage_ref(state, user_id, storage_ref) {
+            let owners = match user_id {
+                Some(user_id) => vec![user_id.to_string()],
+                None => fs::read_dir(state.storage_root.join(parsed.backend.storage_subdir()))
+                    .map(|dirs| {
+                        dirs.flatten()
+                            .filter_map(|dir| dir.file_name().into_string().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            };
+            for owner in &owners {
+                let Some(path) = path_from_storage_ref(state, owner, storage_ref) else {
+                    continue;
+                };
                 match fs::remove_file(&path) {
-                    Ok(_) => Ok(()),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(error) => Err(format!("localfs delete failed: {error}")),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(format!("localfs delete failed: {error}")),
                 }
-            } else {
-                Ok(())
             }
+            Ok(())
         }
     }
 }

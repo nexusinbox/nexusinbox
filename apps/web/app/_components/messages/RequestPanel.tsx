@@ -13,6 +13,7 @@ import {
   type ConversationRequests,
   type RequestSummary,
 } from "@nexusinbox/core/request-state";
+import { formatMoment } from "../../../lib/format/moment";
 import { useTranslation, type Locale } from "../../../lib/i18n";
 
 /** Shown on the panel's tag, and in the folded list of finished ones. */
@@ -27,20 +28,13 @@ const TONE: Record<RequestSummary["state"], "you" | "them" | "ai" | "done" | "st
   completed: "done",
   declined: "plain",
   expired: "stop",
-  conflict: "bad",
-  missing_original: "bad",
+  conflict: "stop",
+  missing_original: "stop",
 };
 
 function when(iso: string | null, locale: Locale): string {
   if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(locale === "ja" ? "ja-JP" : "en-US", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return Number.isNaN(Date.parse(iso)) ? "" : formatMoment(iso, { locale });
 }
 
 export function RequestPanel({

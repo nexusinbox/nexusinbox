@@ -32,6 +32,7 @@ import type {
   AutoReplyProtocolAction,
 } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
+import { formatMoment } from "../../lib/format/moment";
 
 type Props = {
   agentId: string | null;
@@ -181,7 +182,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 export function AutoReplyPolicyPanel({ agentId, masterEnabled }: Props) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const query = useAutoReplyPolicyQuery(agentId);
   const updateMutation = useUpdateAutoReplyPolicyMutation(agentId);
   const deleteMutation = useDeleteAutoReplyPolicyMutation(agentId);
@@ -362,7 +363,7 @@ export function AutoReplyPolicyPanel({ agentId, masterEnabled }: Props) {
             {query.data?.updated_at ? (
               <span className="item-sub">
                 {t("agents.policyUpdatedAt", {
-                  time: new Date(query.data.updated_at).toLocaleString(),
+                  time: formatMoment(query.data.updated_at, { locale }),
                 })}
               </span>
             ) : null}

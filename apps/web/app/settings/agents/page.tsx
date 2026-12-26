@@ -22,6 +22,7 @@ import {
   useUpdateAgentMutation,
 } from "../../../lib/api/hooks";
 import { useTranslation } from "../../../lib/i18n";
+import { formatDay, formatMoment } from "../../../lib/format/moment";
 import type { AgentCredential } from "../../../lib/api/types";
 import {
   deriveAgentMode,
@@ -360,7 +361,7 @@ function StatCell({
 }
 
 function AutoReplyVisibilityPanel({ aid }: { aid: string }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const auditQuery = useAuditLogQuery({
     event: "auto_reply_evaluated",
     aid,
@@ -529,7 +530,7 @@ function AutoReplyVisibilityPanel({ aid }: { aid: string }) {
                             color: "var(--text-muted)",
                           }}
                         >
-                          {new Date(ev.created_at).toLocaleString()}
+                          {formatMoment(ev.created_at, { locale })}
                         </span>
                       </div>
                       <p
@@ -587,7 +588,7 @@ function AutoReplyVisibilityPanel({ aid }: { aid: string }) {
 }
 
 export default function AgentsSettingsPage() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const agentsQuery = useAgentsQuery();
   const updateAgent = useUpdateAgentMutation();
   const deleteAgent = useDeleteAgentMutation();
@@ -947,7 +948,7 @@ export default function AgentsSettingsPage() {
                   <p className="item-title">{t("agents.overviewTitle")}</p>
                   <p className="item-sub">
                     {[
-                      t("agents.createdAt", { date: new Date(activeAgent.created_at).toLocaleDateString() }),
+                      t("agents.createdAt", { date: formatDay(activeAgent.created_at, { locale }) }),
                       t("agents.unreadCount", { count: activeAgent.unread_count }),
                       activeAgent.is_active ? t("agents.statusActive") : t("agents.statusStopped"),
                     ].join(" · ")}
@@ -1110,7 +1111,7 @@ export default function AgentsSettingsPage() {
                                             ? t("agents.credStatusRevoked")
                                             : t("agents.credStatusCompromised")}
                                       {cred.last_used_at
-                                        ? t("agents.credLastUsed", { date: new Date(cred.last_used_at).toLocaleDateString() })
+                                        ? t("agents.credLastUsed", { date: formatDay(cred.last_used_at, { locale }) })
                                         : ""}
                                     </p>
                                   </div>

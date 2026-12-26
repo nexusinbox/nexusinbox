@@ -10,7 +10,7 @@
 // - `accept` / `decline` / `counter` are always read-only records,
 //   regardless of readOnly — they're outcomes, not pending actions.
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { isProposeExpired, type A2AProtocolBlock } from "@nexusinbox/core/a2a";
 import type {
   ScheduleAcceptPayload,
@@ -19,7 +19,9 @@ import type {
   ScheduleDeclinePayload,
   ScheduleProposePayload,
 } from "@nexusinbox/core/a2a";
-import { useTranslation } from "../../../lib/i18n";
+import { formatMoment, formatSlot, zoneName } from "../../../lib/format/moment";
+import { useTranslation, type Locale } from "../../../lib/i18n";
+import type { CardStanding } from "../../../lib/inbox/card-standing";
 import type { ScheduleActionPayload } from "../../../lib/protocol/a2aReply";
 import {
   CANDIDATE_MAX_COUNT,
@@ -41,6 +43,12 @@ export type ScheduleNegotiationCardProps = {
   readOnly: boolean;
   /** The sender was not verified: named so, and no outcome badge. */
   unverified?: boolean;
+  /** Where the request stands, as the conversation above it says. */
+  standing?: CardStanding;
+  /** The person's own side sent this. */
+  mine?: boolean;
+  /** The request's title, when its first message was read. */
+  title?: string | null;
   onRespond?: (reply: ScheduleActionPayload) => void | Promise<void>;
 };
 
@@ -49,9 +57,12 @@ export function ScheduleNegotiationCard({
   bodyText,
   readOnly,
   unverified = false,
+  standing = "none",
+  mine = false,
+  title = null,
   onRespond,
 }: ScheduleNegotiationCardProps) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
 
   switch (protocol.action) {
     case "propose":
@@ -62,7 +73,10 @@ export function ScheduleNegotiationCard({
           readOnly={readOnly}
           onRespond={onRespond}
           unverified={unverified}
+          waiting={standing === "waiting_for_them"}
+          mine={mine}
           t={t}
+          locale={locale}
         />
       );
     case "accept":
@@ -71,7 +85,11 @@ export function ScheduleNegotiationCard({
           payload={protocol.payload as ScheduleAcceptPayload}
           bodyText={bodyText}
           unverified={unverified}
+          standing={standing}
+          mine={mine}
+          title={title}
           t={t}
+          locale={locale}
         />
       );
     case "decline":
@@ -90,6 +108,7 @@ export function ScheduleNegotiationCard({
           bodyText={bodyText}
           unverified={unverified}
           t={t}
+          locale={locale}
         />
       );
   }
@@ -105,10 +124,14 @@ type ProposeViewProps = {
   readOnly: boolean;
   onRespond?: (reply: ScheduleActionPayload) => void | Promise<void>;
   unverified: boolean;
+  /** Sent, and not answered yet. */
+  waiting: boolean;
+  mine: boolean;
   t: ReturnType<typeof useTranslation>["t"];
+  locale: Locale;
 };
 
-function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, t }: ProposeViewProps) {
+function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, waiting, mine, t, locale }: ProposeViewProps) {
   const [pending, setPending] = useState<
     "idle" | "accepting" | "declining" | "countering" | "done"
   >("idle");
@@ -171,6 +194,35 @@ function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, t }: 
     }
   };
 
+  if (mine) {
+    return (
+      <section className="ai-protocol-card ai-protocol-card--propose" data-testid="schedule-propose-card">
+        {waiting && !unverified ? (
+          <CardState tone="quiet">{t("a2a.waitingForThem")}</CardState>
+        ) : (
+          <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
+        )}
+        <h3 className="ai-protocol-title">{payload.event_title}</h3>
+        {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
+        <details className="ai-protocol-sent">
+          <summary>{t("a2a.candidatesSent", { n: payload.candidates.length })}</summary>
+          <ul className="ai-protocol-candidates ai-protocol-candidates--readonly">
+            {payload.candidates.map((c) => (
+              <li key={`${c.start}-${c.end}`} className="ai-protocol-candidate">
+                <Slot slot={c} locale={locale} />
+              </li>
+            ))}
+          </ul>
+        </details>
+        {payload.response_deadline ? (
+          <p className="ai-protocol-meta" data-testid="schedule-deadline">
+            {t("a2a.deadline", { time: formatMoment(payload.response_deadline, { locale }) })}
+          </p>
+        ) : null}
+      </section>
+    );
+  }
+
   return (
     <section
       className="ai-protocol-card ai-protocol-card--propose"
@@ -191,9 +243,7 @@ function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, t }: 
       <ul className="ai-protocol-candidates">
         {payload.candidates.map((c, idx) => (
           <li key={`${c.start}-${c.end}`} className="ai-protocol-candidate">
-            <time dateTime={c.start} className="ai-protocol-candidate-time">
-              {formatCandidate(c)}
-            </time>
+            <Slot slot={c} locale={locale} />
             <button
               type="button"
               className="ai-protocol-btn ai-protocol-btn--accept"
@@ -209,7 +259,7 @@ function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, t }: 
 
       {payload.response_deadline ? (
         <p className="ai-protocol-meta" data-testid="schedule-deadline">
-          {t("a2a.deadline", { time: formatTimestamp(payload.response_deadline) })}
+          {t("a2a.deadline", { time: formatMoment(payload.response_deadline, { locale }) })}
         </p>
       ) : null}
 
@@ -415,30 +465,53 @@ function AcceptView({
   payload,
   bodyText,
   unverified,
+  standing,
+  mine,
+  title,
   t,
+  locale,
 }: {
   payload: ScheduleAcceptPayload;
   bodyText: string;
   unverified: boolean;
+  standing: CardStanding;
+  mine: boolean;
+  title: string | null;
   t: ReturnType<typeof useTranslation>["t"];
+  locale: Locale;
 }) {
+  const settled = !unverified && standing === "agreed";
+  // Earlier versions sent the time itself as the text, worded as settled.
+  const { start, end } = payload.selected_candidate;
+  const echo = bodyText === `${start} – ${end} で確定` || bodyText === `Confirmed at ${start} – ${end}`;
+  const unmatched = !unverified && (standing === "missing_original" || standing === "conflict");
   return (
     <section
       className="ai-protocol-card ai-protocol-card--accept"
       data-testid="schedule-accept-card"
+      data-standing={unverified ? "unverified" : standing}
     >
-      <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
-        {unverified ? null : (
-          <span className="ai-protocol-badge ai-protocol-badge--confirmed">
-            {t("a2a.acceptedBadge")}
-          </span>
+      <CardState tone={unverified ? "bad" : settled ? "ok" : unmatched ? "warn" : "quiet"}>
+        {t(
+          unverified
+            ? "a2a.acceptUnverified"
+            : settled
+              ? "a2a.acceptSettled"
+              : mine
+                ? "a2a.acceptSent"
+                : "a2a.acceptReceived",
         )}
-      </header>
-      {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
-      <p className="ai-protocol-selected">
-        {t(unverified ? "a2a.acceptedAtUnverified" : "a2a.acceptedAt", { time: formatCandidate(payload.selected_candidate) })}
-      </p>
+      </CardState>
+      <h3 className="ai-protocol-title">
+        {unverified ? t("a2a.acceptedAtUnverified") : (title ?? t(mine ? "a2a.chosenByYou" : "a2a.chosenByThem"))}
+      </h3>
+      <Slot slot={payload.selected_candidate} locale={locale} />
+      {bodyText && !echo ? <p className="ai-protocol-body">{bodyText}</p> : null}
+      {unmatched ? (
+        <p className="ai-protocol-note">
+          {t(standing === "conflict" ? "a2a.acceptConflict" : "a2a.acceptMissingOriginal")}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -482,11 +555,13 @@ function CounterView({
   bodyText,
   unverified,
   t,
+  locale,
 }: {
   payload: ScheduleCounterPayload;
   bodyText: string;
   unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
+  locale: Locale;
 }) {
   return (
     <section
@@ -505,7 +580,7 @@ function CounterView({
       <ul className="ai-protocol-candidates ai-protocol-candidates--readonly">
         {payload.candidates.map((c) => (
           <li key={`${c.start}-${c.end}`} className="ai-protocol-candidate">
-            <time dateTime={c.start}>{formatCandidate(c)}</time>
+            <Slot slot={c} locale={locale} />
           </li>
         ))}
       </ul>
@@ -517,26 +592,23 @@ function CounterView({
 }
 
 // ---------------------------------------------------------------------------
-// Formatting helpers
+// Shared parts
 // ---------------------------------------------------------------------------
 
-function formatCandidate(c: ScheduleCandidate): string {
-  const startLocal = formatTimestamp(c.start);
-  const endLocal = formatTimestamp(c.end);
-  return `${startLocal} – ${endLocal}`;
+/** The card's first line: where it stands, in the colours of docs/49. */
+function CardState({ tone, children }: { tone: "ok" | "warn" | "bad" | "quiet"; children: ReactNode }) {
+  return (
+    <div className="ai-state" data-tone={tone}>
+      <span aria-hidden="true">{{ ok: "✓", warn: "●", bad: "⚠", quiet: "○" }[tone]}</span> {children}
+    </div>
+  );
 }
 
-function formatTimestamp(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  // Locale-aware rendering keeps the offset visible at the expense
-  // of strict wire-format preservation — acceptable for display.
-  return new Date(ms).toLocaleString(undefined, {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
+function Slot({ slot, locale }: { slot: ScheduleCandidate; locale: Locale }) {
+  return (
+    <time dateTime={slot.start} className="ai-slot">
+      {formatSlot(slot.start, slot.end, { locale })}
+      <small>{zoneName(slot.start, { locale })}</small>
+    </time>
+  );
 }
