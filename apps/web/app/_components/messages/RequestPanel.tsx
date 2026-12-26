@@ -46,6 +46,7 @@ function when(iso: string | null, locale: Locale): string {
 export function RequestPanel({
   facts,
   incomplete,
+  marked,
   name,
   titleOf,
   onOpen,
@@ -53,6 +54,8 @@ export function RequestPanel({
   facts: ConversationRequests;
   /** Some messages of the conversation could not be read or checked yet. */
   incomplete: boolean;
+  /** Messages that already say in the conversation why they do not count. */
+  marked: ReadonlySet<string>;
   /** The other side's name. */
   name: string;
   /** The request's title (event title, task title), when its first message was read. */
@@ -64,7 +67,8 @@ export function RequestPanel({
   const [showFinished, setShowFinished] = useState(false);
   const open = facts.requests.filter((r) => !isFinished(r.state));
   const finished = facts.requests.filter((r) => isFinished(r.state));
-  if (facts.requests.length === 0 && facts.unverified.length === 0) return null;
+  const leftOut = facts.unverified.filter((id) => !marked.has(id));
+  if (facts.requests.length === 0 && leftOut.length === 0) return null;
 
   const line = (r: RequestSummary) => {
     const vars = {
@@ -108,14 +112,13 @@ export function RequestPanel({
       <div className="req-panel-title">{t("requests.title")}</div>
       {incomplete ? <div className="req-note">{t("requests.incomplete")}</div> : null}
       {open.map(item)}
-      {facts.unverified.length > 0 ? (
+      {leftOut.length > 0 ? (
         <div className="req-item" data-testid="request-unverified" data-state="unverified">
           <div>
-            <span className="req-tag bad">{t("requests.state.unverified")}</span>
-            <span className="req-title">{t("requests.unverifiedTitle", { n: facts.unverified.length })}</span>
+            <span className="req-title">{t("requests.unverifiedTitle", { n: leftOut.length })}</span>
           </div>
           <div className="req-last">{t("requests.unverifiedBody")}</div>
-          <button type="button" className="req-open" onClick={() => onOpen(facts.unverified[0])}>
+          <button type="button" className="req-open" onClick={() => onOpen(leftOut[0])}>
             {t("requests.openHistory")}
           </button>
         </div>

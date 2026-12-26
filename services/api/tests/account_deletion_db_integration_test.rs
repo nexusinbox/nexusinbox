@@ -580,3 +580,118 @@ async fn agent_token_cannot_delete_the_account() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(users_with_id(&pool, alice.user_id).await, 1);
 }
+
+async fn delete_agent(app: &axum::Router, auth: &str, id: Uuid) -> StatusCode {
+    app.clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/agents/{id}"))
+                .header("authorization", auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
+async fn agent_id_of(pool: &PgPool, did: &str) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM agents WHERE did = $1")
+        .bind(did)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn rows_of(pool: &PgPool, owner: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM message_index WHERE owner_user_id = $1")
+        .bind(owner)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[serial]
+async fn deleting_an_agent_deletes_its_messages_but_not_the_others() {
+    if !db_tests_enabled() {
+        eprintln!("skipping: set AGENT_INBOX_DB_TESTS=1 to run DB integration tests");
+        return;
+    }
+    ensure_db_env();
+    let storage = StorageRoot::new();
+    let app = common::test_app();
+    let pool = db_pool().await;
+    reset_schema(&pool).await;
+    let alice = seed_user_with_agent(&pool, "0xalice-agent-delete", 0x71).await;
+    let bob = seed_user_with_agent(&pool, "0xbob-agent-delete", 0x72).await;
+    let alice2 = seed_extra_agent(&pool, &alice, 0x73).await;
+
+    let to_bob = send(&app, &alice, &bob, 0x74).await;
+    let between_own = send(&app, &alice, &alice2, 0x75).await;
+    let to_self = send(&app, &alice, &alice, 0x76).await;
+    let other = send(&app, &alice2, &bob, 0x77).await;
+    let blobs = count_json_files(&storage.path);
+    // An attachment both sides link must not block the delete.
+    let upload = seed_upload(&pool, alice.user_id, &alice.did).await;
+    link_upload(&pool, to_bob, upload, alice.user_id, &alice.did, &bob.did).await;
+    for aid in [&alice.aid, &alice2.aid] {
+        sqlx::query(
+            "INSERT INTO agent_drafts (owner_user_id, aid, sender_did, recipient_did, \
+               subject_encrypted, encrypted_content, encrypted_key, nonce, expires_at) \
+             VALUES ($1, $2, 'a', 'b', 's', 'c', 'k', 'n', NOW() + INTERVAL '1 day')",
+        )
+        .bind(alice.user_id)
+        .bind(aid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Another person's agent: nothing happens.
+    let alice_agent = agent_id_of(&pool, &alice.did).await;
+    let before = rows_of(&pool, alice.user_id).await;
+    assert_eq!(
+        delete_agent(&app, &bob.auth, alice_agent).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(rows_of(&pool, alice.user_id).await, before);
+
+    assert_eq!(
+        delete_agent(&app, &alice.auth, alice_agent).await,
+        StatusCode::NO_CONTENT
+    );
+    let left: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM message_index WHERE owner_user_id = $1")
+            .bind(alice.user_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(!left.contains(&to_bob) && !left.contains(&to_self));
+    assert!(
+        left.contains(&between_own) && left.contains(&other),
+        "the other agent keeps its conversations"
+    );
+    assert_eq!(rows_of(&pool, bob.user_id).await, 2, "Bob keeps his copies");
+    assert_eq!(
+        count_json_files(&storage.path),
+        blobs - 1,
+        "only the body nobody references any more is removed"
+    );
+    let drafts: Vec<String> = sqlx::query_scalar("SELECT aid FROM agent_drafts")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(drafts, vec![alice2.aid.clone()]);
+
+    // The last agent: what it shared with the deleted one goes too.
+    let second = agent_id_of(&pool, &alice2.did).await;
+    assert_eq!(
+        delete_agent(&app, &alice.auth, second).await,
+        StatusCode::NO_CONTENT
+    );
+    // Its old DID belongs to no agent, but the message named this agent too.
+    assert_eq!(rows_of(&pool, alice.user_id).await, 0);
+    assert_eq!(rows_of(&pool, bob.user_id).await, 2);
+}

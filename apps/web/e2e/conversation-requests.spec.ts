@@ -99,13 +99,19 @@ test("conversation: unsigned requests, ours included, are left out and counted a
   await page.getByTestId("dm-row").first().click();
 
   const panel = page.getByTestId("request-panel");
-  // Neither our unsigned proposal nor their unsigned accept counts.
-  await expect(panel.getByTestId("request-unverified")).toContainText("確かめられない依頼 2 件");
+  // Neither our unsigned proposal nor their unsigned accept counts. Theirs is
+  // marked in the conversation, so the panel counts only ours.
+  await expect(panel.getByTestId("request-unverified")).toContainText("状態に含めていない依頼 1 件");
+  await expect(page.getByTestId("sender-unverified")).toHaveCount(1);
+  const theirs = page.getByTestId("schedule-accept-card");
+  await expect(theirs).toContainText("日程調整の連絡（未確認）");
+  await expect(theirs).toContainText("で確定」と書かれています。");
+  await expect(theirs.getByText("確定", { exact: true })).toHaveCount(0);
   await expect(panel.locator('[data-state="waiting_for_them"]')).toHaveCount(0);
   await expect(panel.locator('[data-state="agreed"]')).toHaveCount(0);
-  // The list: something to check, nothing under way.
-  const row = page.getByTestId("dm-row-requests").first();
-  await expect(row).toContainText("確かめが必要な依頼");
+  // The list: one sign that something is wrong, nothing under way.
+  const row = page.getByTestId("dm-row").first();
+  await expect(row.locator(".bad")).toHaveText(["送り主を確かめられません"]);
   await expect(row).not.toContainText("進行中");
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
 });

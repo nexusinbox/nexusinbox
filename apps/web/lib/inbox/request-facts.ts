@@ -10,7 +10,7 @@ import {
   type RequestMessage,
   type RequestState,
 } from "@nexusinbox/core/request-state";
-import { checkReceived } from "../agents/sender-check";
+import { checkReceived, receivedGone, receivedWarns } from "../agents/sender-check";
 import { defaultApiClient } from "../api/client";
 import { queryKeys } from "../api/hooks";
 import type { Agent, MessageContentResponse } from "../api/types";
@@ -18,16 +18,20 @@ import { parseA2APayload } from "@nexusinbox/core/a2a";
 import type { Conversation, ConversationMessage } from "./conversations";
 import { decryptMessageBody } from "./decrypt-message";
 
-type Fact = Pick<RequestMessage, "protocol" | "verified"> | "unreadable";
+type Fact = Pick<RequestMessage, "protocol" | "verified"> & {
+  /** Received, and the conversation marks it: "alarm" in red, "gone" quietly. */
+  marked?: "alarm" | "gone";
+};
+type Read = Fact | "unreadable";
 
-const facts = new Map<string, Promise<Fact>>();
+const facts = new Map<string, Promise<Read>>();
 
 async function readFact(
   m: ConversationMessage,
   ownDids: string[],
   agents: Agent[],
   queryClient: QueryClient,
-): Promise<Fact> {
+): Promise<Read> {
   try {
     const content = await queryClient.fetchQuery<MessageContentResponse>({
       queryKey: queryKeys.messageContent(m.entry.id),
@@ -56,6 +60,7 @@ async function readFact(
         payload: p.payload as NonNullable<RequestMessage["protocol"]>["payload"],
       },
       verified: check === "verified",
+      marked: m.mine || !receivedWarns(check) ? undefined : receivedGone(check) ? "gone" : "alarm",
     };
   } catch {
     facts.delete(m.entry.id);
@@ -68,8 +73,13 @@ export type ConversationChips = {
   waiting: boolean;
   /** Other requests still under way (not finished, not needing a check). */
   inProgress: number;
-  /** Requests that need checking: contradictions, missing originals, unknown since the AI started, unverified senders. */
+  /**
+   * Requests that need checking: contradictions, missing originals, unknown
+   * since the AI started, or left out without a mark of their own.
+   */
   unresolved: boolean;
+  /** A request whose sender did not check out: the row's one red mark. */
+  alarm: boolean;
 };
 
 const UNRESOLVED: RequestState[] = ["conflict", "missing_original", "ai_unknown"];
@@ -82,6 +92,7 @@ export async function conversationChips(
   now: number,
 ): Promise<ConversationChips | null> {
   const messages: RequestMessage[] = [];
+  const marked = new Map<string, "alarm" | "gone">();
   for (const m of conversation.messages) {
     let fact = facts.get(m.entry.id);
     if (!fact) {
@@ -91,6 +102,7 @@ export async function conversationChips(
     const f = await fact;
     // A message not read: the list says nothing rather than guess.
     if (f === "unreadable") return null;
+    if (f.marked) marked.set(m.entry.id, f.marked);
     messages.push({
       id: m.entry.id,
       at: m.entry.created_at,
@@ -104,9 +116,9 @@ export async function conversationChips(
   }
   const out = conversationRequests(messages, new Date(now).toISOString());
   const waiting = out.requests.some((r) => r.state === "waiting_for_you");
-  const unresolved = out.unverified.length > 0 || out.requests.some((r) => UNRESOLVED.includes(r.state));
+  const unresolved = out.unverified.some((id) => !marked.has(id)) || out.requests.some((r) => UNRESOLVED.includes(r.state));
   const inProgress = out.requests.filter(
     (r) => !isFinished(r.state) && !UNRESOLVED.includes(r.state) && r.state !== "waiting_for_you",
   ).length;
-  return { waiting, inProgress, unresolved };
+  return { waiting, inProgress, unresolved, alarm: out.unverified.some((id) => marked.get(id) === "alarm") };
 }

@@ -65,7 +65,7 @@ test("each person shows one state, from the records", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("circle-node")).toHaveCount(5);
   await expect(person(page, "ミナ")).toHaveAttribute("data-mark", "wait");
-  await expect(person(page, "ミナ")).toContainText("判断待ち");
+  await expect(person(page, "ミナ")).toContainText("あなたの番");
   await expect(person(page, "ケン")).toHaveAttribute("data-mark", "out");
   await expect(person(page, "ケン")).toContainText("AI が返信中");
   await expect(person(page, "ソラ")).toHaveAttribute("data-mark", "done");
@@ -78,7 +78,7 @@ test("each person shows one state, from the records", async ({ page }) => {
   await expect.poll(async () => seen.add(Math.round(await light())).size).toBeGreaterThan(2);
   // Being unregistered is a dotted ring, not a warning on everyone.
   await expect(page.locator(".circle-point i.warn")).toHaveCount(0);
-  await expect(page.getByTestId("circle-legend")).toContainText("あなたの判断待ち");
+  await expect(page.getByTestId("circle-legend")).toContainText("あなたの番");
   await page.emulateMedia({ colorScheme: "dark" });
   if (process.env.SHOT_DIR) await page.waitForTimeout(1_300);
   await shot(page, "living_dark");

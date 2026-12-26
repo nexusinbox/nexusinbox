@@ -65,7 +65,7 @@ import { decryptMessageBody, type ViewerKey } from "../../../lib/inbox/decrypt-m
 import { deviceWraps, isSendStop, planSend, sendSigning, type SendStop } from "../../../lib/crypto/device-wraps";
 import { SendStopNotice } from "./SendStopNotice";
 import { ConfirmationPanel } from "../ConfirmationPanel";
-import { checkReceived, receivedNoList, receivedWarns, type ReceivedCheck } from "../../../lib/agents/sender-check";
+import { checkReceived, receivedGone, receivedNoList, receivedWarns, type ReceivedCheck } from "../../../lib/agents/sender-check";
 import { formatThreadExport, threadExportFileName } from "../../../lib/inbox/thread-export";
 import { useTranslation, type Locale } from "../../../lib/i18n";
 import { localDeviceDid, readableElsewhere } from "../../../lib/agents/local-device";
@@ -360,6 +360,19 @@ export function ConversationView({
     }
     return { facts: conversationRequests(facts, new Date(now).toISOString()), incomplete };
   }, [messages, rendered, now]);
+  // Messages marked in the conversation, and the newest of each reason: the
+  // explanation is given there, once.
+  const { marked, explained } = useMemo(() => {
+    const ids = new Set<string>();
+    const newest = new Map<string, string>();
+    for (const m of messages) {
+      const sender = rendered[m.entry.id]?.sender;
+      if (m.mine || !receivedWarns(sender)) continue;
+      ids.add(m.entry.id);
+      newest.set(receivedGone(sender) ? String(sender) : "alarm", m.entry.id);
+    }
+    return { marked: ids, explained: new Set(newest.values()) };
+  }, [messages, rendered]);
   // A request's title, from its first message's payload.
   const requestTitle = (request: RequestSummary): string | null => {
     for (const m of messages) {
@@ -591,6 +604,7 @@ export function ConversationView({
       <RequestPanel
         facts={requestFacts.facts}
         incomplete={requestFacts.incomplete}
+        marked={marked}
         name={name}
         titleOf={requestTitle}
         onOpen={openMessage}
@@ -657,6 +671,8 @@ export function ConversationView({
                 <ProtocolMessageRouter
                   protocol={protocol}
                   bodyText={r.text}
+                  // One's own copies are shown as sent unless they fail the check.
+                  unverified={mine ? receivedWarns(r.checked) : r.sender !== "verified"}
                   context={{
                     // My own requests are never answerable from my side.
                     folder: mine ? "sent" : entry.folder,
@@ -712,11 +728,22 @@ export function ConversationView({
               {showDay ? <div className="dm-sys">{day}</div> : null}
               <div className={"dm-msg" + (mine ? " mine" : "")} data-testid="dm-message">
                 {mine ? null : <Avatar did={conversation.counterpartDid} name={name} small />}
-                <div className={"dm-msg-body" + (!mine && receivedWarns(r.sender) ? " unverified" : "")}>
-                  {!mine && receivedWarns(r.sender) ? (
+                <div className={"dm-msg-body" + (!mine && receivedWarns(r.sender) ? " unverified" : "") + (!mine && receivedGone(r.sender) ? " gone" : "")}>
+                  {!mine && receivedGone(r.sender) ? (
+                    <div className="dm-unverified" role="note" data-testid="sender-gone">
+                      <b>{t(r.sender === "former_agent" ? "senderCheck.formerTitle" : "senderCheck.goneTitle")}</b>
+                      {explained.has(entry.id)
+                        ? t(r.sender === "former_agent" ? "senderCheck.formerBody" : "senderCheck.goneBody")
+                        : null}
+                    </div>
+                  ) : !mine && receivedWarns(r.sender) ? (
                     <div className="dm-unverified" role="note" data-testid="sender-unverified">
                       <b>{t("senderCheck.warnTitle")}</b>
-                      {t("senderCheck.warnBody")} {t(unverifiedReasonKey(r.sender))}
+                      {explained.has(entry.id) ? t("senderCheck.warnBody") : null}
+                      <details>
+                        <summary>{t("senderCheck.why")}</summary>
+                        {t(unverifiedReasonKey(r.sender))} {t("senderCheck.whyWho")}
+                      </details>
                     </div>
                   ) : null}
                   {showSubject ? <div className="dm-subject">{r.subject}</div> : null}

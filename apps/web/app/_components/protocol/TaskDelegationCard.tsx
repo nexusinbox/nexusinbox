@@ -28,6 +28,8 @@ export type TaskDelegationCardProps = {
   protocol: A2AProtocolBlock;
   bodyText: string;
   readOnly: boolean;
+  /** The sender was not verified: named so, and no outcome badge. */
+  unverified?: boolean;
   onRespond?: (reply: TaskActionPayload) => void | Promise<void>;
 };
 
@@ -35,6 +37,7 @@ export function TaskDelegationCard({
   protocol,
   bodyText,
   readOnly,
+  unverified = false,
   onRespond,
 }: TaskDelegationCardProps) {
   const { t } = useTranslation();
@@ -47,6 +50,7 @@ export function TaskDelegationCard({
           bodyText={bodyText}
           readOnly={readOnly}
           onRespond={onRespond}
+          unverified={unverified}
           t={t}
         />
       );
@@ -55,6 +59,7 @@ export function TaskDelegationCard({
         <TaskAcceptView
           payload={protocol.payload as TaskAcceptPayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -63,6 +68,7 @@ export function TaskDelegationCard({
         <TaskDeclineView
           payload={protocol.payload as TaskDeclinePayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -71,6 +77,7 @@ export function TaskDelegationCard({
         <TaskCompleteView
           payload={protocol.payload as TaskCompletePayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -94,10 +101,11 @@ type DelegateViewProps = {
   bodyText: string;
   readOnly: boolean;
   onRespond?: (reply: TaskActionPayload) => void | Promise<void>;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 };
 
-function DelegateView({ payload, bodyText, readOnly, onRespond, t }: DelegateViewProps) {
+function DelegateView({ payload, bodyText, readOnly, onRespond, unverified, t }: DelegateViewProps) {
   const [pending, setPending] = useState<"idle" | "accepting" | "declining" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
   const busy = pending !== "idle";
@@ -146,7 +154,7 @@ function DelegateView({ payload, bodyText, readOnly, onRespond, t }: DelegateVie
       data-testid="task-delegate-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.taskDelegationLabel")}</span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.taskUnverified" : "a2a.taskDelegationLabel")}</span>
         <h3 className="ai-protocol-title">{payload.title}</h3>
         {priorityBadge}
       </header>
@@ -207,19 +215,23 @@ function DelegateView({ payload, bodyText, readOnly, onRespond, t }: DelegateVie
 function TaskAcceptView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: TaskAcceptPayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
     <section className="ai-protocol-card ai-protocol-card--accept" data-testid="task-accept-card">
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.taskDelegationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--confirmed">
-          {t("a2a.taskAcceptedBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.taskUnverified" : "a2a.taskDelegationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--confirmed">
+            {t("a2a.taskAcceptedBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       {payload.note ? (
@@ -234,19 +246,23 @@ function TaskAcceptView({
 function TaskDeclineView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: TaskDeclinePayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
     <section className="ai-protocol-card ai-protocol-card--decline" data-testid="task-decline-card">
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.taskDelegationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--declined">
-          {t("a2a.declinedBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.taskUnverified" : "a2a.taskDelegationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--declined">
+            {t("a2a.declinedBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       {payload.reason ? (
@@ -261,10 +277,12 @@ function TaskDeclineView({
 function TaskCompleteView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: TaskCompletePayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
@@ -273,10 +291,12 @@ function TaskCompleteView({
       data-testid="task-complete-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.taskDelegationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--confirmed">
-          {t("a2a.taskCompletedBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.taskUnverified" : "a2a.taskDelegationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--confirmed">
+            {t("a2a.taskCompletedBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       {payload.result ? (

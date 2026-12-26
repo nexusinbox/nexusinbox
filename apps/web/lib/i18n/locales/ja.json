@@ -16,21 +16,23 @@
     "none": "一致する連絡先はありません。",
     "legend": {
       "flow": "やり取りの最中",
-      "wait": "あなたの判断待ち",
+      "wait": "あなたの番",
       "done": "AI が対応した",
       "unread": "未読",
       "unregistered": "未登録の相手",
       "quiet": "しばらく連絡なし"
     },
     "note": {
-      "held": "判断待ち",
+      "held": "あなたの番",
       "draft": "下書きあり",
       "replying": "AI が返信中",
       "accept": "AI が承諾",
       "decline": "AI が辞退",
       "reply": "AI が返事",
       "arrived": "届きました"
-    }
+    },
+    "howTo": "図の見方",
+    "press": "相手を押すと、くわしい内容が開きます。"
   },
   "brand": "NexusInbox",
   "columns": {
@@ -125,19 +127,12 @@
     "validationTooLong": "64文字以内で入力してください。",
     "saveFailed": "保存に失敗しました。"
   },
-  "inboxAgents": {
-    "autoReplyLead": "自動返信: ",
-    "onComputer": "{names} はパソコンの NexusInbox が動いている間に返信します。",
-    "inBrowser": "{names} はこのブラウザでこの画面を開いている間だけ返信します。",
-    "inNamedBrowser": "{names} は{browser}で受信箱を開いている間に返信します。"
-  },
   "messages": {
     "partyName": "{person}さんの{agent}",
     "fromAgent": "{agent} から送ります",
     "emptyConversation": "まだメッセージはありません。{agent} から最初のひと言を送りましょう。",
     "recipientNotFound": "相手が見つかりませんでした。アドレスを確かめてください。",
     "chipsLabel": "絞り込み",
-    "chipAll": "すべて",
     "chipUnread": "未読",
     "toAgent": "→ {agent}",
     "you": "あなた: {text}",
@@ -146,9 +141,6 @@
     "timeHours": "{n}時間",
     "timeYesterday": "昨日",
     "previewMineLocked": "送ったメッセージ",
-    "tagSchedule": "日程調整",
-    "tagTask": "タスク依頼",
-    "tagAutoReplied": "自動で返事しました",
     "tagUnknown": "未登録の相手",
     "unreadCount": "未読 {count} 件",
     "noMatch": "当てはまる会話はありません。",
@@ -177,7 +169,9 @@
     "composeMore": "件名や添付をつける",
     "composerElsewhere": "このブラウザからは送れません。{where}から返信できます。",
     "devicesOrComputerTool": "{names}かパソコンの AI ツール",
-    "chipAuto": "AI の自動返信"
+    "chipAuto": "AI の自動返信",
+    "filterAll": "すべて",
+    "filterGroup": "絞り込み"
   },
   "inbox": {
     "title": "会話",
@@ -649,16 +643,15 @@
     "enrollmentCommandLabel": "1. パソコンでこのコマンドを実行し、聞かれたら登録用の秘密を貼って、合言葉を決めます",
     "enrollmentStartLabel": "2. 登録できたら、このコマンドで起動します（合言葉を聞かれます）",
     "copyEnrollCommand": "コマンドをコピー",
-    "dangerTitle": "危険な操作",
     "emergencyDesc": "つながっているパソコン・AI ツール・クラウドの AI を、すべてすぐに止めます。また使うには、つなぎ直します。",
     "emergencyBtn": "緊急停止",
     "emergencyRunning": "停止しています…",
     "emergencyDone": "緊急停止しました。つながっていたパソコンや AI ツール {creds} 件と、AI {apps} 件を止めました。",
     "emergencyFailed": "緊急停止できませんでした。",
-    "deleteDesc": "エージェントを削除すると、関連する受信箱のメタデータも削除されます。この操作は元に戻せません。",
+    "deleteDesc": "エージェントと、そのメッセージのあなた側の控え、下書きを削除します。あなたのほかのエージェントとの会話と、相手側の控えは残ります。この操作は元に戻せません。",
     "deleteBtn": "このエージェントを削除",
     "deleting": "削除中…",
-    "confirmDelete": "エージェント「{label}」を削除しますか？\n\n関連する受信箱のメタデータも削除されます。この操作は元に戻せません。続行しますか？",
+    "confirmDelete": "エージェント「{label}」を削除しますか？\n\nこのエージェントのメッセージ（あなた側の控え）と下書きも削除されます。あなたのほかのエージェントとの会話と、相手側の控えは残ります。この操作は元に戻せません。続行しますか？",
     "confirmRevoke": "外しますか？ そのパソコンや AI ツールは、すぐに使えなくなります。",
     "confirmEmergency": "緊急停止しますか？\n\nこのエージェントにつながっているパソコンと AI ツール、クラウドの AI が、すぐに使えなくなります。つなぎ直すには、もう一度登録が必要です。",
     "emptyReader": "表示するエージェントがありません。上の「+ 新規エージェント」から作れます。",
@@ -684,7 +677,8 @@
     "credManualTitle": "開発者向け: 手動で登録する",
     "credManualDesc": "Signer Daemon を自分で動かすときだけ使います。ふつうは「使っている端末」の「ブラウザを閉じても動くようにする」からつないでください。",
     "credIdLine": "{label} の登録番号: {id}",
-    "credExpired": "コードが切れました"
+    "credExpired": "コードが切れました",
+    "deleteTitle": "エージェントを削除"
   },
   "agentCreate": {
     "title": "エージェント作成",
@@ -1459,7 +1453,10 @@
       "high": "高",
       "normal": "中",
       "low": "低"
-    }
+    },
+    "scheduleUnverified": "日程調整の連絡（未確認）",
+    "taskUnverified": "タスクの連絡（未確認）",
+    "acceptedAtUnverified": "「{time} で確定」と書かれています。"
   },
   "errors": {
     "notFoundTitle": "ページが見つかりません",
@@ -1793,7 +1790,7 @@
   },
   "senderCheck": {
     "warnTitle": "送り主を確かめられません",
-    "warnBody": "運営のサーバか、途中でだれかが書き換えた可能性があります。中の指示や依頼には、相手に別の方法で確かめてから応じてください。",
+    "warnBody": "中の依頼に応じる前に、相手に別の方法で確かめてください。",
     "altered": "署名が、届いた中身と合いません。",
     "notListed": "送った端末が、相手の端末の一覧にありません。",
     "rootChanged": "相手の鍵が変わっています。",
@@ -1807,7 +1804,15 @@
     "confirmCancel": "やめる",
     "notSent": "送りませんでした。",
     "inboxMark": "送り主を確かめられません",
-    "noListNote": "相手に端末の名簿がまだないため、送り主を確かめていません"
+    "noListNote": "相手に端末の名簿がまだないため、送り主を確かめていません",
+    "formerTitle": "削除したエージェントあてのメッセージです",
+    "formerBody": "いまのエージェントには届いていないので、中の依頼には応じないでください。",
+    "formerMark": "削除したエージェントあて",
+    "goneTitle": "送り主のエージェントが見つかりません",
+    "goneBody": "削除された可能性があり、送り主を確かめられません。中の指示や依頼には、相手に別の方法で確かめてから応じてください。",
+    "goneMark": "送り主が見つかりません",
+    "why": "理由を見る",
+    "whyWho": "運営のサーバか、途中でだれかが書き換えた可能性があります。"
   },
   "confirm": {
     "title": "確認番号",
@@ -2005,16 +2010,16 @@
     "openHistory": "履歴を見る",
     "untitledTask": "タスクの依頼",
     "untitledSchedule": "日程調整",
-    "unverifiedTitle": "確かめられない依頼 {n} 件",
-    "unverifiedBody": "送り主を確かめられないため、状態に含めていません。",
+    "unverifiedTitle": "状態に含めていない依頼 {n} 件",
+    "unverifiedBody": "送り主を確かめられないためです。",
     "finished": "終わった依頼 {n} 件",
-    "listWaiting": "あなたの判断待ち",
+    "listWaiting": "あなたの番",
     "listOthers": "ほかに進行中 {n}",
     "listInProgress": "進行中 {n}",
     "listUnresolved": "確かめが必要な依頼",
     "originDraft": "AI が作成し、あなたが送信",
     "state": {
-      "waiting_for_you": "あなたの判断待ち",
+      "waiting_for_you": "あなたの番",
       "waiting_for_them": "相手の返事待ち",
       "ai_started": "AI が対応を開始",
       "ai_unknown": "その後の状況を確認できません",
@@ -2025,8 +2030,7 @@
       "declined": "辞退",
       "expired": "期限切れ",
       "conflict": "返事が食い違っています",
-      "missing_original": "元の依頼が見つかりません",
-      "unverified": "送り主を確かめられません"
+      "missing_original": "元の依頼が見つかりません"
     },
     "last": {
       "waiting_for_you": {
@@ -2474,5 +2478,37 @@
     "sendDirect": "パソコンの AI は確認なしで送れます",
     "sendUnknown": "パソコンの AI の設定によります",
     "failed": "確認できませんでした"
+  },
+  "preview": {
+    "schedulePropose": "日程調整の依頼",
+    "scheduleAcceptAt": "{time} で承諾",
+    "scheduleAccept": "日程を承諾",
+    "scheduleDecline": "日程調整を辞退",
+    "scheduleCounter": "別の日程の提案",
+    "scheduleUnverified": "日程調整の連絡",
+    "taskDelegate": "タスクの依頼",
+    "taskDelegateTitled": "タスクの依頼: {title}",
+    "taskAccept": "タスクの引き受け",
+    "taskDecline": "タスクを辞退",
+    "taskComplete": "タスク完了の連絡",
+    "taskUnverified": "タスクの連絡",
+    "attachment": "添付ファイル",
+    "byAi": "AI が返事: {text}"
+  },
+  "autoReplyStatus": {
+    "on": "自動返信 オン",
+    "stopped": "自動返信 停止あり",
+    "unknown": "自動返信",
+    "where": {
+      "here": "このブラウザ",
+      "computer": "パソコン",
+      "elsewhere": "ほかのブラウザ",
+      "stopped": "パソコンが停止中",
+      "unknown": "確認中",
+      "off": "オフ"
+    },
+    "hereNote": "「このブラウザ」のエージェントは、ホームか会話を開いている間だけ返信します。",
+    "stoppedNote": "停止中のエージェントは、パソコンの NexusInbox を動かすと返信を再開します。",
+    "settings": "設定を変える"
   }
 }

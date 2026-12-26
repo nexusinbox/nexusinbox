@@ -29,6 +29,7 @@
   --danger: #b91c1c;
   --ok: #096438;
   --warn: #864708;
+  --unread: #064fbe;
   --on-primary: #ffffff;
   --danger-soft: #fdeaea;
   --ok-soft: #e3f3ea;
@@ -74,6 +75,7 @@
   --danger: #ff5252;
   --ok: #00e676;
   --warn: #ffd700;
+  --unread: #5aa2ff;
   --danger-soft: #33161f;
   --ok-soft: #0b2b20;
   --warn-soft: #2c2812;
@@ -741,41 +743,13 @@ button, input, textarea, select {
   color: var(--text);
   font-weight: 700;
 }
-.dm-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-}
-.dm-tag {
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-alt);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-}
-.dm-tag.sched {
-  border-color: transparent;
-  background: var(--primary-soft);
-  color: var(--primary-text);
-}
-.dm-tag.auto {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
-  color: var(--ok);
-}
-.dm-tag.danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
 .dm-dot {
   flex: none;
   align-self: center;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--unread);
 }
 
 /* Round face: initial on a colour from the DID, small 🤖 badge. */
@@ -1003,12 +977,33 @@ button, input, textarea, select {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--text);
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
 .dm-unverified b {
   display: block;
+  color: var(--danger);
+  font-weight: 600;
+}
+.dm-unverified summary {
+  margin-top: 4px;
+  color: var(--primary-text);
+  cursor: pointer;
+}
+.dm-msg-body.unverified .ai-protocol-card {
+  border-style: dashed;
+}
+/* An agent that is gone, not a sign of tampering: no alarm colour. */
+.dm-msg-body.unverified.gone {
+  border-color: var(--line-strong);
+}
+.gone > .dm-unverified {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+.gone > .dm-unverified b {
+  color: var(--text);
 }
 .dm-confirm {
   margin-top: 8px;
@@ -1039,6 +1034,12 @@ button, input, textarea, select {
   color: var(--danger);
 }
 /* Request cards (日程調整 / タスク依頼) inside the conversation. */
+.dm-card .ai-protocol-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
 .dm-card .ai-protocol-card {
   padding: 14px;
   border: 1px solid var(--line-strong);
@@ -1330,6 +1331,7 @@ button, input, textarea, select {
 /* The card beside how the agent works; one column when there is no room. */
 .ap-cols {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   padding: 16px 20px 8px;
 }
@@ -1513,8 +1515,16 @@ button, input, textarea, select {
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent) !important;
   border-radius: var(--radius) !important;
 }
-.ap-body .panel.ap-danger .item-title {
-  color: var(--danger);
+.ap-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+.ap-stop p {
+  flex: 1 1 220px;
+  margin: 0;
 }
 .ap-body > p {
   margin: 12px 16px 0;
@@ -5570,8 +5580,8 @@ details[open] .help-accordion-chevron {
   white-space: nowrap;
 }
 .req-tag.you {
-  background: var(--primary-soft);
-  color: var(--primary-text);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .req-tag.them,
 .req-tag.plain {
@@ -5638,11 +5648,6 @@ details[open] .help-accordion-chevron {
   .req-open {
     min-height: 44px;
   }
-}
-.dm-tag.you {
-  background: var(--primary-soft);
-  color: var(--primary-text);
-  font-weight: 700;
 }
 
 /* ご意見・お問い合わせ (docs/42, mock docs/42_feedback_link_mock.html) */
@@ -5770,7 +5775,7 @@ details[open] .help-accordion-chevron {
 }
 .circle-point:hover span,.circle-point[aria-pressed=true] span,.circle-point:focus-visible span { outline:2px solid var(--sky-accent); outline-offset:4px; }
 .circle-point i { position:absolute; left:calc(50% + 12px); top:-3px; display:grid; place-items:center; width:19px; height:19px; border-radius:50%; font:600 12px/1 system-ui; }
-.circle-point i.warn { background:var(--sky-unread); color:#241a02; }
+.circle-point i.warn { background:var(--danger); color:var(--bg); }
 .circle-point i.done { background:var(--sky-done); color:#04210f; }
 .circle-point i.unread { width:13px; height:13px; background:var(--sky-new); }
 /* What each person shows (docs/49): one mark at a time. */
@@ -5864,3 +5869,36 @@ details[open] .help-accordion-chevron {
 .dm-layout .dm-c3 {background-color:#ffe4a4;}
 .dm-layout .dm-c4 {background-color:#f3b7cd;}
 .dm-layout .dm-c5 {background-color:#a5d6f5;}
+
+/* Quieter screens (docs/49, mock docs/quiet_screens_mock.html). */
+.dm-kind { margin-right:6px; vertical-align:-3px; }
+.dm-marks { display:flex; flex-wrap:wrap; gap:0 12px; margin-top:2px; color:var(--text-muted); font-size:var(--fs-xs); }
+.dm-marks .you { color:var(--warn); font-weight:600; }
+.dm-marks .bad { color:var(--danger); }
+.dm-marks .bad::before { content:"⚠ "; }
+.dm-list .circle-bar { flex-wrap:nowrap; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.dm-list .circle-bar .home-select { min-width:0; min-height:40px; text-overflow:ellipsis; }
+.dm-list .circle-bar .circle-switch { flex:none; }
+.ar-status { position:relative; }
+.ar-pill { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:0 13px; border:1px solid var(--line-strong); border-radius:999px; background:var(--surface); color:var(--text); font:inherit; font-size:var(--fs-sm); font-weight:500; white-space:nowrap; cursor:pointer; }
+.ar-dot { flex:none; box-sizing:border-box; width:9px; height:9px; border-radius:50%; border:1.5px solid var(--text-muted); }
+.ar-dot[data-tone=on] { border:0; background:var(--ok); }
+.ar-dot[data-tone=warn] { border:0; background:var(--warn); }
+.ar-menu { position:absolute; z-index:40; top:calc(100% + 6px); right:0; width:330px; max-width:calc(100vw - 24px); padding:10px 14px; border:1px solid var(--line-strong); border-radius:14px; background:var(--surface); box-shadow:var(--shadow-md); font-size:var(--fs-sm); }
+.ar-menu ul { margin:0; padding:0; list-style:none; }
+.ar-menu li { display:flex; align-items:center; gap:9px; min-height:36px; }
+.ar-menu li span { min-width:0; overflow-wrap:anywhere; }
+.ar-menu li small { margin-left:auto; text-align:right; color:var(--text-muted); font-size:var(--fs-xs); }
+.ar-menu p { margin:6px 0; color:var(--text-muted); font-size:var(--fs-xs); }
+.ar-menu a { display:block; padding:8px 0; color:var(--primary-text); }
+.circle-key { display:flow-root; margin-top:10px; font-size:var(--fs-xs); color:var(--text-muted); }
+.circle-key .circle-legend { margin:0 2px; }
+.circle-key details { margin:6px 2px 0; }
+.circle-key summary { width:fit-content; padding:4px 0; color:var(--primary-text); cursor:pointer; }
+.circle-key p { margin:2px 0 0; }
+@media (max-width: 640px) {
+  /* Under the header, across the screen. */
+  .x-head { position:relative; }
+  .ar-status { position:static; }
+  .ar-menu { top:52px; left:12px; right:12px; width:auto; max-width:none; }
+}

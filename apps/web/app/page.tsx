@@ -65,7 +65,7 @@ export default function HomePage() {
   return (
     <AppShell title={t("home.title")} activePath="/">
       {/* Browser-side auto-replies run while this screen is open too. */}
-      <InboxAgentBar agents={agents} quiet />
+      <InboxAgentBar agents={agents} />
       <DeviceUpkeep agents={agents} />
       <div className="home" data-testid="home">
         {/* The page name is in the header; here, whose Home it is. */}

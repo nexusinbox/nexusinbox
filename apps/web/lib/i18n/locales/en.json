@@ -16,21 +16,23 @@
     "none": "No matching contacts.",
     "legend": {
       "flow": "In progress",
-      "wait": "Waiting for you",
+      "wait": "Your turn",
       "done": "Handled by your AI",
       "unread": "Unread",
       "unregistered": "Not in contacts",
       "quiet": "Quiet for a while"
     },
     "note": {
-      "held": "Waiting for you",
+      "held": "Your turn",
       "draft": "Draft ready",
       "replying": "AI is replying",
       "accept": "AI accepted",
       "decline": "AI declined",
       "reply": "AI replied",
       "arrived": "Just arrived"
-    }
+    },
+    "howTo": "How to read this",
+    "press": "Press a person to see more."
   },
   "brand": "NexusInbox",
   "columns": {
@@ -125,19 +127,12 @@
     "validationTooLong": "Must be 64 characters or fewer.",
     "saveFailed": "Failed to save."
   },
-  "inboxAgents": {
-    "autoReplyLead": "Automatic replies: ",
-    "onComputer": "{names} reply while NexusInbox runs on your computer. ",
-    "inBrowser": "{names} reply only while this page is open in this browser.",
-    "inNamedBrowser": "{names} replies while the inbox is open in {browser}. "
-  },
   "messages": {
     "partyName": "{person}'s {agent}",
     "fromAgent": "Sending as {agent}",
     "emptyConversation": "No messages yet. Send the first one as {agent}.",
     "recipientNotFound": "Couldn't find that recipient. Check the address.",
     "chipsLabel": "Filter",
-    "chipAll": "All",
     "chipUnread": "Unread",
     "toAgent": "→ {agent}",
     "you": "You: {text}",
@@ -146,9 +141,6 @@
     "timeHours": "{n}h",
     "timeYesterday": "Yesterday",
     "previewMineLocked": "Message you sent",
-    "tagSchedule": "Scheduling",
-    "tagTask": "Task request",
-    "tagAutoReplied": "Replied automatically",
     "tagUnknown": "Not in contacts",
     "unreadCount": "{count} unread",
     "noMatch": "No conversations match.",
@@ -177,7 +169,9 @@
     "composeMore": "Add a subject or attachment",
     "composerElsewhere": "This browser cannot send for this agent. Reply from {where}.",
     "devicesOrComputerTool": "{names} or the AI tool on your computer",
-    "chipAuto": "AI auto-replies"
+    "chipAuto": "AI auto-replies",
+    "filterAll": "All",
+    "filterGroup": "Show only"
   },
   "inbox": {
     "title": "Conversations",
@@ -649,16 +643,15 @@
     "enrollmentCommandLabel": "1. Run this on the computer, paste the registration secret when asked, and choose a passphrase",
     "enrollmentStartLabel": "2. Once registered, start it with this command (it asks for the passphrase)",
     "copyEnrollCommand": "Copy command",
-    "dangerTitle": "Danger Zone",
     "emergencyDesc": "Stops every connected computer, AI tool and cloud AI at once. Connect them again to use them.",
     "emergencyBtn": "Emergency stop",
     "emergencyRunning": "Stopping…",
     "emergencyDone": "Stopped. {creds} connected computers or AI tools and {apps} AIs were cut off.",
     "emergencyFailed": "Emergency stop failed.",
-    "deleteDesc": "Deleting an agent also removes related inbox metadata. This cannot be undone.",
+    "deleteDesc": "Deletes the agent, your copies of its messages and its drafts. Conversations with your other agents, and the other side's copies, stay. This cannot be undone.",
     "deleteBtn": "Delete This Agent",
     "deleting": "Deleting…",
-    "confirmDelete": "Delete agent \"{label}\"?\n\nRelated inbox metadata will also be deleted. This cannot be undone. Continue?",
+    "confirmDelete": "Delete agent \"{label}\"?\n\nYour copies of its messages and its drafts will also be deleted. Conversations with your other agents, and the other side's copies, stay. This cannot be undone. Continue?",
     "confirmRevoke": "Remove it? That computer or AI tool stops working right away.",
     "confirmEmergency": "Stop everything now?\n\nEvery computer, AI tool and cloud AI connected to this agent loses access immediately. Reconnecting needs a new registration.",
     "emptyReader": "No agent to display. Create one with \"+ New Agent\" above.",
@@ -684,7 +677,8 @@
     "credManualTitle": "For developers: register by hand",
     "credManualDesc": "Only when you run the Signer Daemon yourself. Otherwise connect from \"Keep it running with the browser closed\" under Devices.",
     "credIdLine": "{label} registration ID: {id}",
-    "credExpired": "The code has expired"
+    "credExpired": "The code has expired",
+    "deleteTitle": "Delete the agent"
   },
   "agentCreate": {
     "title": "Create Agent",
@@ -1459,7 +1453,10 @@
       "high": "High",
       "normal": "Normal",
       "low": "Low"
-    }
+    },
+    "scheduleUnverified": "About scheduling (unverified)",
+    "taskUnverified": "About a task (unverified)",
+    "acceptedAtUnverified": "It says “confirmed for {time}”."
   },
   "errors": {
     "notFoundTitle": "Page not found",
@@ -1793,7 +1790,7 @@
   },
   "senderCheck": {
     "warnTitle": "The sender could not be verified",
-    "warnBody": "The service's server, or someone on the way, may have changed it. Before acting on any request in it, check with them another way.",
+    "warnBody": "Before acting on any request in it, check with them another way.",
     "altered": "The signature does not match what arrived.",
     "notListed": "The device that sent it is not on their list of devices.",
     "rootChanged": "Their key has changed.",
@@ -1807,7 +1804,15 @@
     "confirmCancel": "Cancel",
     "notSent": "Not sent.",
     "inboxMark": "Sender not verified",
-    "noListNote": "The sender has no device list yet, so they were not checked"
+    "noListNote": "The sender has no device list yet, so they were not checked",
+    "formerTitle": "Sent to an agent you deleted",
+    "formerBody": "None of your current agents received it, so do not act on requests in it.",
+    "formerMark": "To a deleted agent",
+    "goneTitle": "The sender's agent was not found",
+    "goneBody": "It may have been deleted, so the sender cannot be verified. Before acting on any request in it, check with them another way.",
+    "goneMark": "Sender not found",
+    "why": "Why",
+    "whyWho": "Our server, or someone along the way, may have changed it."
   },
   "confirm": {
     "title": "Confirmation number",
@@ -2005,16 +2010,16 @@
     "openHistory": "See the history",
     "untitledTask": "Task request",
     "untitledSchedule": "Scheduling",
-    "unverifiedTitle": "{n} request(s) that could not be checked",
-    "unverifiedBody": "Their sender could not be verified, so they are left out.",
+    "unverifiedTitle": "Requests not counted: {n}",
+    "unverifiedBody": "Their sender could not be verified.",
     "finished": "Finished requests: {n}",
-    "listWaiting": "Waiting for you",
+    "listWaiting": "Your turn",
     "listOthers": "{n} more in progress",
     "listInProgress": "{n} in progress",
     "listUnresolved": "Needs checking",
     "originDraft": "Written by AI, sent by you",
     "state": {
-      "waiting_for_you": "Waiting for you",
+      "waiting_for_you": "Your turn",
       "waiting_for_them": "Waiting for them",
       "ai_started": "AI started",
       "ai_unknown": "Status unknown since",
@@ -2025,8 +2030,7 @@
       "declined": "Declined",
       "expired": "Expired",
       "conflict": "Replies contradict",
-      "missing_original": "Original request missing",
-      "unverified": "Sender not verified"
+      "missing_original": "Original request missing"
     },
     "last": {
       "waiting_for_you": {
@@ -2474,5 +2478,37 @@
     "sendDirect": "AI tools on the computer can send without asking",
     "sendUnknown": "Depends on your computer’s setting",
     "failed": "Could not check"
+  },
+  "preview": {
+    "schedulePropose": "Scheduling request",
+    "scheduleAcceptAt": "Accepted {time}",
+    "scheduleAccept": "Accepted a time",
+    "scheduleDecline": "Declined the scheduling request",
+    "scheduleCounter": "Suggested other times",
+    "scheduleUnverified": "About scheduling",
+    "taskDelegate": "Task request",
+    "taskDelegateTitled": "Task request: {title}",
+    "taskAccept": "Took on the task",
+    "taskDecline": "Declined the task",
+    "taskComplete": "Reported the task done",
+    "taskUnverified": "About a task",
+    "attachment": "Attachment",
+    "byAi": "AI replied: {text}"
+  },
+  "autoReplyStatus": {
+    "on": "Auto-reply on",
+    "stopped": "Auto-reply: some stopped",
+    "unknown": "Auto-reply",
+    "where": {
+      "here": "This browser",
+      "computer": "Computer",
+      "elsewhere": "Another browser",
+      "stopped": "Computer not running",
+      "unknown": "Checking",
+      "off": "Off"
+    },
+    "hereNote": "Agents on “This browser” reply only while Home or Conversations is open.",
+    "stoppedNote": "A stopped agent replies again once NexusInbox runs on its computer.",
+    "settings": "Change settings"
   }
 }

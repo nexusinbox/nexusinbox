@@ -14,6 +14,7 @@ import type { DevicePin } from "@nexusinbox/core/device-list";
 import { ApiError, defaultApiClient, deviceListHistory } from "../api/client";
 import type { Agent, MessageContentResponse, RecipientResolutionResponse } from "../api/types";
 import { loadAddressBook } from "../contacts/address-book";
+import { hasRecipientPrivateKey } from "../crypto/recipient-keyring";
 import {
   contactForAid,
   contactsOpened,
@@ -25,8 +26,14 @@ import {
   savePin,
 } from "./peer-pins";
 
-/** `unchecked`: the sender's agent could not be looked up just now. */
-export type ReceivedCheck = SenderCheckState | "unchecked";
+/**
+ * `unchecked`: the sender's agent could not be looked up just now.
+ * `former_agent`: signed as delivered, for an agent the person no longer has
+ * (this browser still holds its key). `sender_gone`: signed as delivered,
+ * but the sender's agent no longer exists, so nothing says whose key it is.
+ * Neither counts as verified.
+ */
+export type ReceivedCheck = SenderCheckState | "unchecked" | "former_agent" | "sender_gone";
 
 const RESOLVE_TTL_MS = 5 * 60 * 1000;
 const resolved = new Map<string, { at: number; value: Promise<RecipientResolutionResponse | null> }>();
@@ -79,9 +86,16 @@ export async function checkReceived(
   const local = loadPin(sig.sender_aid, own?.did);
   const contactRoot = contactForAid(sig.sender_aid)?.root ?? null;
   const pin: DevicePin | null = local ?? (contactRoot ? { root: contactRoot, version: 0 } : null);
+  // Sent to an agent since deleted: not the person's any more, but this
+  // browser's key opens it. Check it as that agent, and say so; without the
+  // key it stays "altered" (a message meant for someone else).
+  const former =
+    !readerAids.includes(sig.sender_aid) &&
+    !readerAids.includes(sig.recipient_aid) &&
+    (await hasRecipientPrivateKey(content.recipient_did ?? "").catch(() => false));
   const check = await checkSender({
     content: content as DeliveredContent,
-    readerAids,
+    readerAids: former ? [...readerAids, sig.recipient_aid] : readerAids,
     sender: sender ? { ...sender, encryption_public_key: sender.encryption_public_key ?? "" } : null,
     pin,
     signedBefore: knownSigner(sig.sender_aid),
@@ -95,7 +109,24 @@ export async function checkReceived(
   if (next && check.state !== "root_changed" && JSON.stringify(next) !== JSON.stringify(local)) {
     savePin(sig.sender_aid, next);
   }
+  // The signature held. With no agent to look up, the missing list says
+  // nothing more than that.
+  const noAgent = !sender && (check.state === "broken" || check.state === "no_list");
+  if (former && (noAgent || check.state === "verified" || check.state === "no_list")) return "former_agent";
+  if (noAgent) return "sender_gone";
   return check.state;
+}
+
+/**
+ * The same check for automatic replies, which know only the shared states
+ * and answer only what is verified for this very agent.
+ */
+export async function checkForAutoReply(
+  content: MessageContentResponse,
+  agent: Pick<Agent, "aid" | "did">,
+): Promise<SenderCheckState | "unchecked"> {
+  const state = await checkReceived(content, [agent]);
+  return state === "former_agent" ? "altered" : state === "sender_gone" ? "broken" : state;
 }
 
 /**
@@ -111,4 +142,9 @@ export function receivedWarns(check: ReceivedCheck | undefined): boolean {
 /** The sender's agent has no device list yet: a quiet note only. */
 export function receivedNoList(check: ReceivedCheck | undefined): boolean {
   return check === "no_list";
+}
+
+/** No sign of tampering, only of an agent that is gone: said without the red alarm. */
+export function receivedGone(check: ReceivedCheck | undefined): boolean {
+  return check === "former_agent" || check === "sender_gone";
 }

@@ -224,13 +224,21 @@ export function LivingCircle({
         {say ? <p className="circle-say">{say}</p> : null}
       </div>
       {legend && shown.size > 0 ? (
-        <ul className="circle-legend" data-testid="circle-legend">
-          {LEGEND.filter((k) => shown.has(k)).map((k) => (
-            <li key={k} data-k={k}>
-              {t(`circle.legend.${k}`)}
-            </li>
-          ))}
-        </ul>
+        <div className="circle-key">
+          <ul className="circle-legend" data-testid="circle-legend">
+            {LEGEND.filter((k) => shown.has(k)).map((k) => (
+              <li key={k} data-k={k}>
+                {t(`circle.legend.${k}`)}
+              </li>
+            ))}
+          </ul>
+          <details>
+            <summary>{t("circle.howTo")}</summary>
+            <p>
+              {shown.has("unregistered") ? t("circle.unlisted") : null} {t("circle.press")}
+            </p>
+          </details>
+        </div>
       ) : null}
       {points.length > 6 ? (
         <div className="circle-pages">
@@ -446,7 +454,6 @@ function HomeCircle({
           ))}
         </div>
       )}
-      {points.some((p) => p.unregistered) ? <p className="home-note">{t("circle.unlisted")}</p> : null}
       <div className="circle-links">
         <Link href="/contacts">{t("nav.contacts")}</Link>
         <Link href="/conversations">{t("nav.conversations")}</Link>

@@ -84,6 +84,25 @@
 
 4つの欄（任せる範囲・端末・最近の対応・詳しい情報）は、開くまで中身を作らない。端末の一覧は、表示すると「新しい端末を見た」と記録されるため。端末の警告があるときと、ホームの「端末を確認」から来たときは、端末の欄を開いて出す。
 
+## 色と出し方
+
+何も問題がないときは静かで、人の判断が要るときだけ目立たせる（[モック](./quiet_screens_mock.html)）。
+
+| 状態 | 色 | 出し方 |
+| --- | --- | --- |
+| 正常、動作中、対応済み | 緑 | 小さな点かチェック。帯にはしない |
+| AI がいま動いている | シアン | 図の動く光と短い文字 |
+| 人の判断待ち | アンバー | 「あなたの番」とボタン |
+| 未読 | 青 | 点と件数 |
+| 未登録、削除済み | グレー | 点線か小さな文字 |
+| 送り主を確かめられない、鍵の異常 | 赤 | 一覧に印を1つ、説明は会話の中の1か所 |
+| 補足 | グレー | 押すと開く |
+
+- 一覧の印は、送り主を確かめられない、確かめが必要な依頼、削除したエージェントあて（または送り主が見つからない）の順に、1つだけ出す。
+- 会話の中で印を付けたメッセージは、上の「この会話の依頼」では繰り返さない。印を付けないもの（自分の送信分など）だけを「状態に含めていない依頼」に出す。
+- 送り主を確かめられない依頼や返事は「（未確認）」とし、「確定」などの結果を出さない。一覧にも件名や日時を出さない。
+- 「自動返信 オン」は、このブラウザか、直前に通信のあったパソコンが動いているときだけ緑にする。1つでも止まっていれば「停止あり」。ほかのブラウザが開いているかは分からないので、緑にしない。
+
 ## 実装
 
 - 状態の判定: [circle.ts](../apps/web/lib/home/circle.ts)（[単体テスト](../apps/web/lib/home/circle.test.ts)）
@@ -92,3 +111,4 @@
 - はじめてのホーム: [first-run.ts](../apps/web/lib/home/first-run.ts)（[単体テスト](../apps/web/lib/home/first-run.test.ts)）、[FirstRunHome.tsx](../apps/web/app/_components/home/FirstRunHome.tsx)
 - エージェント設定: [flow.ts](../apps/web/lib/agents/flow.ts)（[単体テスト](../apps/web/lib/agents/flow.test.ts)）、[AgentFlow.tsx](../apps/web/app/_components/AgentFlow.tsx)、[AgentStatusCard.tsx](../apps/web/app/_components/AgentStatusCard.tsx)
 - 操作テスト: [agent-card.spec.ts](../apps/web/e2e/agent-card.spec.ts)、[living-home.spec.ts](../apps/web/e2e/living-home.spec.ts)、[first-home.spec.ts](../apps/web/e2e/first-home.spec.ts)
+- 一覧の1行と自動返信の状態: [preview-label.ts](../apps/web/lib/inbox/preview-label.ts)、[auto-reply-state.ts](../apps/web/lib/agents/auto-reply-state.ts)、[AutoReplyStatus.tsx](../apps/web/app/_components/AutoReplyStatus.tsx)、[quiet-screens.spec.ts](../apps/web/e2e/quiet-screens.spec.ts)

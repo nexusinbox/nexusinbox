@@ -126,12 +126,12 @@ test("dashboard UI: search and the unread chip", async ({
   await expect(rows).toHaveCount(2);
 
   // Only the second message is unread.
-  await page.getByRole("tab", { name: "未読" }).click();
+  await page.getByTestId("conversation-filter").selectOption("unread");
   await expect(rows).toHaveCount(1);
   await expect(nodes).toHaveCount(1);
   await expect(rows.first()).toContainText("技術エージェント");
 
-  await page.getByRole("tab", { name: "すべて" }).click();
+  await page.getByTestId("conversation-filter").selectOption("all");
   await expect(rows).toHaveCount(2);
 
   // A larger circle pages without losing conversations on smaller screens.

@@ -39,6 +39,8 @@ export type ScheduleNegotiationCardProps = {
    * of truth for "can the user act here?".
    */
   readOnly: boolean;
+  /** The sender was not verified: named so, and no outcome badge. */
+  unverified?: boolean;
   onRespond?: (reply: ScheduleActionPayload) => void | Promise<void>;
 };
 
@@ -46,6 +48,7 @@ export function ScheduleNegotiationCard({
   protocol,
   bodyText,
   readOnly,
+  unverified = false,
   onRespond,
 }: ScheduleNegotiationCardProps) {
   const { t } = useTranslation();
@@ -58,6 +61,7 @@ export function ScheduleNegotiationCard({
           bodyText={bodyText}
           readOnly={readOnly}
           onRespond={onRespond}
+          unverified={unverified}
           t={t}
         />
       );
@@ -66,6 +70,7 @@ export function ScheduleNegotiationCard({
         <AcceptView
           payload={protocol.payload as ScheduleAcceptPayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -74,6 +79,7 @@ export function ScheduleNegotiationCard({
         <DeclineView
           payload={protocol.payload as ScheduleDeclinePayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -82,6 +88,7 @@ export function ScheduleNegotiationCard({
         <CounterView
           payload={protocol.payload as ScheduleCounterPayload}
           bodyText={bodyText}
+          unverified={unverified}
           t={t}
         />
       );
@@ -97,10 +104,11 @@ type ProposeViewProps = {
   bodyText: string;
   readOnly: boolean;
   onRespond?: (reply: ScheduleActionPayload) => void | Promise<void>;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 };
 
-function ProposeView({ payload, bodyText, readOnly, onRespond, t }: ProposeViewProps) {
+function ProposeView({ payload, bodyText, readOnly, onRespond, unverified, t }: ProposeViewProps) {
   const [pending, setPending] = useState<
     "idle" | "accepting" | "declining" | "countering" | "done"
   >("idle");
@@ -169,7 +177,7 @@ function ProposeView({ payload, bodyText, readOnly, onRespond, t }: ProposeViewP
       data-testid="schedule-propose-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.scheduleNegotiationLabel")}</span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
         <h3 className="ai-protocol-title">{payload.event_title}</h3>
         {expired ? (
           <span className="ai-protocol-badge ai-protocol-badge--expired" data-testid="schedule-expired-badge">
@@ -406,10 +414,12 @@ function CounterForm({ disabled, onSubmit, onCancel, t }: CounterFormProps) {
 function AcceptView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: ScheduleAcceptPayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
@@ -418,14 +428,16 @@ function AcceptView({
       data-testid="schedule-accept-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.scheduleNegotiationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--confirmed">
-          {t("a2a.acceptedBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--confirmed">
+            {t("a2a.acceptedBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       <p className="ai-protocol-selected">
-        {t("a2a.acceptedAt", { time: formatCandidate(payload.selected_candidate) })}
+        {t(unverified ? "a2a.acceptedAtUnverified" : "a2a.acceptedAt", { time: formatCandidate(payload.selected_candidate) })}
       </p>
     </section>
   );
@@ -434,10 +446,12 @@ function AcceptView({
 function DeclineView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: ScheduleDeclinePayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
@@ -446,10 +460,12 @@ function DeclineView({
       data-testid="schedule-decline-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.scheduleNegotiationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--declined">
-          {t("a2a.declinedBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--declined">
+            {t("a2a.declinedBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       {payload.reason ? (
@@ -464,10 +480,12 @@ function DeclineView({
 function CounterView({
   payload,
   bodyText,
+  unverified,
   t,
 }: {
   payload: ScheduleCounterPayload;
   bodyText: string;
+  unverified: boolean;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
@@ -476,10 +494,12 @@ function CounterView({
       data-testid="schedule-counter-card"
     >
       <header className="ai-protocol-header">
-        <span className="ai-protocol-kind">{t("a2a.scheduleNegotiationLabel")}</span>
-        <span className="ai-protocol-badge ai-protocol-badge--counter">
-          {t("a2a.counterBadge")}
-        </span>
+        <span className="ai-protocol-kind">{t(unverified ? "a2a.scheduleUnverified" : "a2a.scheduleNegotiationLabel")}</span>
+        {unverified ? null : (
+          <span className="ai-protocol-badge ai-protocol-badge--counter">
+            {t("a2a.counterBadge")}
+          </span>
+        )}
       </header>
       {bodyText ? <p className="ai-protocol-body">{bodyText}</p> : null}
       <ul className="ai-protocol-candidates ai-protocol-candidates--readonly">

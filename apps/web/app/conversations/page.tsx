@@ -4,15 +4,15 @@
 // conversation as chat bubbles. Wide screens show both side by side;
 // phones show the list, then the conversation full screen.
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CircleSwitch, LivingCircle } from "../_components/LivingCircle";
 import { AppShell } from "../_components/AppShell";
 import { ColumnHandle } from "../_components/ColumnHandle";
-import { checkReceived, receivedWarns } from "../../lib/agents/sender-check";
+import { checkReceived, receivedWarns, receivedGone, type ReceivedCheck } from "../../lib/agents/sender-check";
 import { RefreshIconButton } from "../_components/RefreshIconButton";
+import { AutoReplyStatus } from "../_components/AutoReplyStatus";
 import { InboxAgentBar } from "../_components/InboxAgentBar";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { DeviceUpkeep } from "../_components/home/DeviceUpkeep";
@@ -47,6 +47,7 @@ import {
   rowsForView,
   type Conversation,
 } from "../../lib/inbox/conversations";
+import { previewLabel, type PreviewLabel } from "../../lib/inbox/preview-label";
 import { candidateDids, decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { CONVERSATIONS_PATH, conversationsHref } from "../../lib/url/conversations";
 import { conversationChips, type ConversationChips } from "../../lib/inbox/request-facts";
@@ -67,8 +68,13 @@ type Preview = {
   state: "readable" | "no_key" | "error";
   text: string;
   protocolType: string | null;
+  /** A request or answer, said by what it is rather than its text. */
+  label?: PreviewLabel | null;
+  attachments?: boolean;
   /** A received message whose sender could not be verified (docs/40 §14.7). */
   unverified?: boolean;
+  /** It was sent to, or by, an agent that no longer exists. */
+  gone?: ReceivedCheck;
 };
 
 // Shared outer frame for the two inbox onboarding variants. Kept
@@ -240,6 +246,38 @@ function previewKey(c: Conversation): string {
   return `${c.key}|${c.latest.entry.id}`;
 }
 
+/** The latest message is an automatic reply. */
+function repliedByAi(c: Conversation): boolean {
+  return c.latest.mine && c.messages.some((m) => !m.mine && m.entry.auto_reply_message_id === c.latest.entry.id);
+}
+
+function previewTime(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale === "ja" ? "ja-JP" : "en-US", {
+    month: locale === "ja" ? "long" : "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+/** What kind of line the preview is. */
+function PreviewIcon({ kind }: { kind: "ai" | "schedule" | "task" }) {
+  return (
+    <svg className="dm-kind" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path
+        d={
+          kind === "ai"
+            ? "M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M18 6l-2.5 2.5m-7 7L6 18"
+            : kind === "schedule"
+              ? "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4m8-4v4"
+              : "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm3 8 3 3 5-6"
+        }
+      />
+    </svg>
+  );
+}
+
 export default function MessagesPage() {
   return (
     <Suspense fallback={null}>
@@ -373,7 +411,14 @@ function MessagesPageInner() {
     const p = previews[previewKey(c)];
     let text: string;
     if (!p) text = t("inbox.previewLoading");
-    else if (p.state === "readable") text = p.text || t("inbox.previewEmpty");
+    else if (p.state === "readable") {
+      text = p.label
+        ? t(`preview.${p.label.key}`, {
+            title: p.label.title ?? "",
+            time: p.label.time ? previewTime(p.label.time, locale) : "",
+          })
+        : p.text || t(p.attachments ? "preview.attachment" : "inbox.previewEmpty");
+    }
     else if (c.latest.mine) text = t("messages.previewMineLocked");
     else if (p.state === "no_key" && c.ownAgent && addedHere.has(c.ownAgent.did)) text = t("inbox.beforeAddedPreview");
     else if (p.state === "no_key") {
@@ -384,6 +429,7 @@ function MessagesPageInner() {
         : t("inbox.unavailableOnThisDevicePreview");
     }
     else text = t("inbox.previewUnavailable");
+    if (repliedByAi(c)) return t("preview.byAi", { text });
     return c.latest.mine ? t("messages.you", { text }) : text;
   };
 
@@ -557,7 +603,10 @@ function MessagesPageInner() {
                 state: "readable",
                 text: previewSnippet(parsed?.body ?? body.text),
                 protocolType: parsed?.protocol?.type ?? null,
-                unverified: receivedWarns(sender),
+                label: previewLabel(parsed?.protocol, sender === "verified"),
+                attachments: (content.attachments?.length ?? 0) > 0,
+                unverified: receivedWarns(sender) && !receivedGone(sender),
+                gone: receivedGone(sender) ? sender : undefined,
               };
             } else {
               preview = { state: body.state, text: "", protocolType: null };
@@ -594,6 +643,10 @@ function MessagesPageInner() {
     }
   };
 
+  // The latest message, or an earlier request, whose sender did not check out.
+  const alarms = (c: Conversation) =>
+    (!c.latest.mine && previews[previewKey(c)]?.unverified === true) || requestChips[c.key]?.alarm === true;
+
   const loading = receivedQuery.isLoading || sentQuery.isLoading;
   const fetchError = receivedQuery.error || sentQuery.error;
   const showWelcomeNoAgents = !archiveView && agentCount === 0;
@@ -607,29 +660,25 @@ function MessagesPageInner() {
     conversations.length === 0 &&
     firstAgentAid;
 
-  const chips: Array<{ key: string; label: string }> = [
-    { key: "all", label: t("messages.chipAll") },
-    ...(agentList.length >= 2 ? agentList.map((a) => ({ key: a.did, label: a.label })) : []),
-    { key: "unread", label: t("messages.chipUnread") },
-    { key: "auto", label: t("messages.chipAuto") },
-  ];
-
   return (
     <AppShell
       title={archiveView ? t("inbox.archiveTitle") : t("inbox.title")}
       activePath={archiveView ? conversationsHref({ view: "archive" }) : CONVERSATIONS_PATH}
       rightAction={
-        <RefreshIconButton
-          onClick={() => void queryClient.invalidateQueries({ queryKey: ["messages"] })}
-          label={t("inbox.refresh")}
-        />
+        <>
+          <AutoReplyStatus agents={agentList} />
+          <RefreshIconButton
+            onClick={() => void queryClient.invalidateQueries({ queryKey: ["messages"] })}
+            label={t("inbox.refresh")}
+          />
+        </>
       }
       searchValue={searchQuery}
       searchPlaceholder={t("topbar.searchPlaceholder")}
       onSearchChange={setSearchQuery}
     >
-      {/* The auto-reply note, and the browser-side auto-reply itself: it
-          runs while this screen is open, so it stays mounted. */}
+      {/* The browser-side auto-reply: it runs while this screen is open, so
+          it stays mounted. Its status is in the header. */}
       <InboxAgentBar agents={agentList} />
       {/* The device notices moved to Home (docs/41 §6.1.1); what they did
           on their own still runs here. */}
@@ -658,22 +707,27 @@ function MessagesPageInner() {
         >
           <aside className="dm-list">
             <div className="circle-bar">
+              <select
+                className="home-select"
+                aria-label={t("messages.chipsLabel")}
+                value={chip}
+                onChange={(event) => setChip(event.target.value)}
+                data-testid="conversation-filter"
+              >
+                <option value="all">{t("messages.filterAll")}</option>
+                {agentList.length >= 2
+                  ? agentList.map((a) => (
+                      <option key={a.did} value={a.did}>
+                        {a.label}
+                      </option>
+                    ))
+                  : null}
+                <optgroup label={t("messages.filterGroup")}>
+                  <option value="unread">{t("messages.chipUnread")}</option>
+                  <option value="auto">{t("messages.chipAuto")}</option>
+                </optgroup>
+              </select>
               <CircleSwitch map={map} onChange={setMap} />
-              <Link href="/settings/agents">{t("nav.agentSettings")} ↗</Link>
-            </div>
-            <div className="dm-chips" role="tablist" aria-label={t("messages.chipsLabel")}>
-              {chips.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={chip === c.key}
-                  className={"dm-chip" + (chip === c.key ? " on" : "")}
-                  onClick={() => setChip(c.key)}
-                >
-                  {c.label}
-                </button>
-              ))}
             </div>
             {fetchError ? (
               <div className="inbox-fetch-error" role="alert">
@@ -709,16 +763,23 @@ function MessagesPageInner() {
                           ? { mark: "unread" as const, note: t("messages.unreadCount", { count: c.unread }) }
                           : {}),
                       unregistered: !isKnown(c.counterpartDid),
-                      warning: !c.latest.mine && previews[previewKey(c)]?.unverified
-                        ? t("senderCheck.inboxMark")
-                        : undefined,
+                      warning: alarms(c) ? t("senderCheck.inboxMark") : undefined,
                     }))}
                   />
                 ) : null}
                 {visible.map((c) => {
                   const name = counterpartName(c);
                   const protocolType = previews[previewKey(c)]?.protocolType ?? null;
-                  const unverified = !c.latest.mine && previews[previewKey(c)]?.unverified === true;
+                  const alarm = alarms(c);
+                  const kind = repliedByAi(c)
+                    ? "ai"
+                    : protocolType === "schedule_negotiation"
+                      ? "schedule"
+                      : protocolType === "task_delegation"
+                        ? "task"
+                        : null;
+                  const requests = requestChips[c.key];
+                  const gone = c.latest.mine ? undefined : previews[previewKey(c)]?.gone;
                   // Not a contact (nor one of the person's own agents); no tag
                   // when the name already says so.
                   const unknown =
@@ -746,44 +807,34 @@ function MessagesPageInner() {
                           ) : null}
                           <span className="dm-time">{timeText(c.latest.entry.created_at)}</span>
                         </span>
-                        <span className="dm-preview">{previewText(c)}</span>
-                        {requestChips[c.key]?.waiting || requestChips[c.key]?.inProgress || requestChips[c.key]?.unresolved ? (
-                          // The person's turn first, then how many others are under
-                          // way; what needs checking is never counted as under way.
-                          <span className="dm-tags" data-testid="dm-row-requests">
-                            {requestChips[c.key]?.waiting ? (
-                              <span className="dm-tag you">{t("requests.listWaiting")}</span>
-                            ) : null}
-                            {requestChips[c.key]?.inProgress ? (
-                              <span className="dm-tag">
-                                {requestChips[c.key]?.waiting
-                                  ? t("requests.listOthers", { n: requestChips[c.key]?.inProgress ?? 0 })
-                                  : t("requests.listInProgress", { n: requestChips[c.key]?.inProgress ?? 0 })}
+                        <span className="dm-preview">
+                          {kind ? <PreviewIcon kind={kind} /> : null}
+                          {previewText(c)}
+                        </span>
+                        {/* The person's turn, how many others are under way, and at
+                            most one sign that something is wrong (docs/49). */}
+                        {requests?.waiting || requests?.inProgress || alarm || requests?.unresolved || gone || unknown ? (
+                          <span className="dm-marks" data-testid="dm-row-marks">
+                            {requests?.waiting ? <span className="you">{t("requests.listWaiting")}</span> : null}
+                            {requests?.inProgress ? (
+                              <span>
+                                {requests.waiting
+                                  ? t("requests.listOthers", { n: requests.inProgress })
+                                  : t("requests.listInProgress", { n: requests.inProgress })}
                               </span>
                             ) : null}
-                            {requestChips[c.key]?.unresolved ? (
-                              <span className="dm-tag danger">{t("requests.listUnresolved")}</span>
-                            ) : null}
-                          </span>
-                        ) : null}
-                        {protocolType || c.autoReplied || unknown || unverified ? (
-                          <span className="dm-tags">
-                            {unverified ? (
-                              <span className="dm-tag danger" data-testid="dm-row-unverified">
+                            {alarm ? (
+                              <span className="bad" data-testid="dm-row-unverified">
                                 {t("senderCheck.inboxMark")}
                               </span>
+                            ) : requests?.unresolved ? (
+                              <span className="bad">{t("requests.listUnresolved")}</span>
+                            ) : gone ? (
+                              <span data-testid="dm-row-gone">
+                                {t(gone === "former_agent" ? "senderCheck.formerMark" : "senderCheck.goneMark")}
+                              </span>
                             ) : null}
-                            {protocolType === "schedule_negotiation" ? (
-                              <span className="dm-tag sched">{t("messages.tagSchedule")}</span>
-                            ) : protocolType === "task_delegation" ? (
-                              <span className="dm-tag">{t("messages.tagTask")}</span>
-                            ) : null}
-                            {c.autoReplied ? (
-                              <span className="dm-tag auto">{t("messages.tagAutoReplied")}</span>
-                            ) : null}
-                            {unknown ? (
-                              <span className="dm-tag">{t("messages.tagUnknown")}</span>
-                            ) : null}
+                            {unknown ? <span>{t("messages.tagUnknown")}</span> : null}
                           </span>
                         ) : null}
                       </span>

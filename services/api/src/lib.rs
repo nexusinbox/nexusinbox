@@ -8141,6 +8141,87 @@ async fn update_agent(
 /// conversations remain accessible. Note that the DID stays
 /// technically resolvable by anyone who still has it cached — this
 /// is a best-effort "forget" rather than a revoke.
+/// Deletes an agent with its messages and drafts in one transaction. Returns
+/// the stored bodies no row references any more, or None when the person has
+/// no such agent.
+async fn delete_agent_rows(
+    pool: &PgPool,
+    user_id: Uuid,
+    agent_id: Uuid,
+) -> Result<Option<Vec<String>>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    // Two of the person's agents deleted at once must see each other.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    // Every DID of each agent: the one it was created with and its devices',
+    // removed ones included.
+    let dids: Vec<(Uuid, String)> = sqlx::query_as(
+        r#"
+        SELECT id, did FROM agents WHERE user_id = $1
+        UNION
+        SELECT i.agent_id, k.did
+        FROM agent_identity_keys k
+        JOIN agent_identities i ON i.aid = k.aid
+        WHERE i.user_id = $1
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let (gone, kept): (Vec<_>, Vec<_>) = dids.into_iter().partition(|(id, _)| *id == agent_id);
+    let gone: Vec<String> = gone.into_iter().map(|(_, did)| did).collect();
+    let kept: Vec<String> = kept.into_iter().map(|(_, did)| did).collect();
+
+    sqlx::query(
+        "DELETE FROM agent_drafts WHERE owner_user_id = $1 \
+         AND aid IN (SELECT aid FROM agent_identities WHERE agent_id = $2 AND user_id = $1)",
+    )
+    .bind(user_id)
+    .bind(agent_id)
+    .execute(&mut *tx)
+    .await?;
+    let deleted = sqlx::query("DELETE FROM agents WHERE id = $1 AND user_id = $2")
+        .bind(agent_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    if deleted.rows_affected() == 0 {
+        return Ok(None);
+    }
+    let refs: Vec<String> = sqlx::query_scalar(
+        r#"
+        DELETE FROM message_index
+        WHERE owner_user_id = $1
+          AND (sender_did = ANY($2) OR recipient_did = ANY($2))
+          AND NOT (sender_did = ANY($3) OR recipient_did = ANY($3))
+        RETURNING storage_ref
+        "#,
+    )
+    .bind(user_id)
+    .bind(&gone)
+    .bind(&kept)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    sqlx::query_scalar(
+        "SELECT DISTINCT r FROM UNNEST($1::text[]) AS r \
+         WHERE r <> '' AND NOT EXISTS (SELECT 1 FROM message_index m WHERE m.storage_ref = r)",
+    )
+    .bind(&refs)
+    .fetch_all(pool)
+    .await
+    .map(Some)
+}
+
+/// DELETE /agents/{id}
+///
+/// Deletes the agent, its drafts, and the person's side of its messages, as
+/// the screen says. A message with another of the person's agents stays:
+/// that agent's conversation still needs it. So does the other person's
+/// copy, with the stored body it references.
 async fn delete_agent(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -8164,13 +8245,22 @@ async fn delete_agent(
         )
         .await?;
         let user_uuid = parse_user_uuid(&user_id)?;
-        let result = sqlx::query("DELETE FROM agents WHERE id = $1 AND user_id = $2")
-            .bind(agent_id)
-            .bind(user_uuid)
-            .execute(&pool)
+        if let Some(blobs) = delete_agent_rows(&pool, user_uuid, agent_id)
             .await
-            .map_err(|error| internal_error("failed to delete agent", error))?;
-        if result.rows_affected() > 0 {
+            .map_err(|error| internal_error("failed to delete agent", error))?
+        {
+            // The rows are gone; the bucket's lifecycle rule (docs/28 §5)
+            // removes any object that fails here.
+            let mut failures = 0u32;
+            for storage_ref in &blobs {
+                if let Err(error) =
+                    delete_storage_object_by_ref(&state, &user_id, storage_ref).await
+                {
+                    tracing::warn!(error = %error, "agent deletion: blob delete failed");
+                    failures += 1;
+                }
+            }
+            tracing::info!(message_blobs = blobs.len(), failures, "agent deleted");
             return Ok(StatusCode::NO_CONTENT);
         }
     } else {

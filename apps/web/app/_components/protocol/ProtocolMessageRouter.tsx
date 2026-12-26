@@ -52,6 +52,8 @@ export type ProtocolMessageRouterProps = {
    */
   bodyText: string;
   context: ProtocolMessageContext;
+  /** The sender was not verified: nothing in it is shown as settled. */
+  unverified?: boolean;
   /**
    * Called when the recipient acts on a propose / delegate. The
    * specific reply shape is a union across every A2A type; the
@@ -66,6 +68,7 @@ export function ProtocolMessageRouter({
   protocol,
   bodyText,
   context,
+  unverified = false,
   onRespond,
 }: ProtocolMessageRouterProps) {
   const canRespond = canRespondToProtocol({ folder: context.folder, protocol });
@@ -76,6 +79,7 @@ export function ProtocolMessageRouter({
         protocol={protocol}
         bodyText={bodyText}
         readOnly={!canRespond}
+        unverified={unverified}
         onRespond={onRespond as ((reply: ScheduleActionPayload) => void | Promise<void>) | undefined}
       />
     );
@@ -87,6 +91,7 @@ export function ProtocolMessageRouter({
         protocol={protocol}
         bodyText={bodyText}
         readOnly={!canRespond}
+        unverified={unverified}
         onRespond={onRespond as ((reply: TaskActionPayload) => void | Promise<void>) | undefined}
       />
     );

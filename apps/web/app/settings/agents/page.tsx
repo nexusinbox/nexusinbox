@@ -1435,14 +1435,32 @@ export default function AgentsSettingsPage() {
                   ) : null}
                   </details>
                 </div>
+                  <div data-testid="agent-delete" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                    <p className="item-title">{t("agents.deleteTitle")}</p>
+                    <p className="item-sub">
+                      {t("agents.deleteDesc")}
+                    </p>
+                    <div className="row" style={{ marginTop: 6 }}>
+                      <button
+                        className="btn"
+                        type="button"
+                        onClick={handleDelete}
+                        disabled={deleteAgent.isPending}
+                        style={{
+                          borderColor: "rgba(220, 38, 38, 0.4)",
+                          color: "var(--danger)",
+                        }}
+                      >
+                        {deleteAgent.isPending ? t("agents.deleting") : t("agents.deleteBtn")}
+                      </button>
+                    </div>
+                  </div>
                 </Fold>
                 </AgentStatusCard>
                 </div>
 
                 <div className="panel ap-danger">
-                  <p className="item-title">{t("agents.dangerTitle")}</p>
-
-                  <div style={{ marginTop: 8 }}>
+                  <div className="ap-stop">
                     <p className="item-sub">
                       {t("agents.emergencyDesc")}
                     </p>
@@ -1473,26 +1491,6 @@ export default function AgentsSettingsPage() {
                         }}
                       >
                         {emergencyShutdown.isPending ? t("agents.emergencyRunning") : t("agents.emergencyBtn")}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-                    <p className="item-sub">
-                      {t("agents.deleteDesc")}
-                    </p>
-                    <div className="row" style={{ marginTop: 6 }}>
-                      <button
-                        className="btn"
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={deleteAgent.isPending}
-                        style={{
-                          borderColor: "rgba(220, 38, 38, 0.4)",
-                          color: "var(--danger)",
-                        }}
-                      >
-                        {deleteAgent.isPending ? t("agents.deleting") : t("agents.deleteBtn")}
                       </button>
                     </div>
                   </div>
