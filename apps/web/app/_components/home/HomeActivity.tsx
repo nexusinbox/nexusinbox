@@ -87,7 +87,7 @@ export function HomeActivity({ agents, only = null }: { agents: Agent[]; only?: 
       {only || agents.length === 1 ? (
         <p className="home-note">
           {t("agentExperience.growScope")} {" "}
-          <Link className="home-link" href={`/settings/agents?agent=${encodeURIComponent((only ?? agents[0]).did)}`}>
+          <Link className="home-link" href={`/settings/agents?agent=${encodeURIComponent((only ?? agents[0]).did)}&open=range`}>
             {t("agentExperience.reviewScope")}
           </Link>
         </p>

@@ -300,7 +300,7 @@ export default function LoginPage() {
           <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
           <ContactCard preview label="Sora" owner="Mina" color={2}
             bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
-          <p>{locale === "ja" ? "登録後、エージェント設定で紹介リンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
+          <p>{locale === "ja" ? "登録後、エージェント設定で名刺のリンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
         </details>
 
         <section className="ai-concept-cta-section lgx-cta">

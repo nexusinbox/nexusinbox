@@ -14,7 +14,10 @@ import {
   recentAutoReplies,
 } from "../../lib/agents/agent-status";
 import type { AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
+import { AgentFlow } from "./AgentFlow";
 import { AutoReplyScope } from "./AutoReplyScope";
+import { ConnectedAIs } from "./ConnectedAIs";
+import { useAttention } from "../../lib/home/use-attention";
 import { indexContactsByDid, resolveParticipantLabel } from "../../lib/api/labels";
 import {
   queryKeys,
@@ -88,7 +91,46 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function AgentStatusCard({ agent }: { agent: Agent }) {
+/**
+ * A closed section mounts nothing: showing the devices counts as having seen
+ * them (AgentDevices), so they must not be there unseen.
+ */
+export function Fold({
+  title,
+  open,
+  onToggle,
+  testId,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="af-fold" open={open} onToggle={(event) => onToggle(event.currentTarget.open)} data-testid={testId}>
+      <summary>{title}</summary>
+      {open ? <div className="af-fold-body">{children}</div> : null}
+    </details>
+  );
+}
+
+/** Which section a link asks for: ?open=range, or the devices (docs/41 §6.2, docs/40 §17.5). */
+function askedSection(): "range" | "devices" | null {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("open") === "range") return "range";
+  return params.get("device") || params.get("addBrowser") === "1" ? "devices" : null;
+}
+
+export function AgentStatusCard({
+  agent,
+  children,
+}: {
+  agent: Agent;
+  /** More sections at the end of the same box. */
+  children?: ReactNode;
+}) {
   const { t, locale } = useTranslation();
   const queryClient = useQueryClient();
   const [fastRefresh, setFastRefresh] = useState(false);
@@ -103,8 +145,24 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
   const agentsQuery = useAgentsQuery();
   const contactsQuery = useContactsQuery();
   const applyPreset = useApplyAutoReplyPreset();
+  const grantsQuery = useOAuthGrantsQuery();
+  const attention = useAttention();
 
   const now = useNow(15_000);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(false);
+  useEffect(() => {
+    const asked = askedSection();
+    if (asked === "range") setRangeOpen(true);
+    if (asked === "devices") setDevicesOpen(true);
+  }, []);
+  // A device that needs a look is shown without a press.
+  const deviceNotice =
+    attention.state === "ready" && [...attention.now, ...attention.later].some((i) => "agent" in i && i.agent.id === agent.id);
+  useEffect(() => {
+    if (deviceNotice) setDevicesOpen(true);
+  }, [deviceNotice]);
 
   const [pairingResult, setPairingResult] = useState<"verified" | "mismatch" | null>(null);
   const [connectStage, setConnectStage] = useState<"idle" | "confirm" | "pairing">("idle");
@@ -127,6 +185,12 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
     ? presetFromSettings(agent.auto_reply, policyQuery.data.policy)
     : null;
   const replies = recentAutoReplies(auditQuery.data?.events ?? []);
+  const devices = agent.devices ?? [];
+  const drafters = grantsQuery.data
+    ? Array.from(
+        new Set(grantsQuery.data.grants.filter((g) => g.aid === agent.aid && g.scope.includes("inbox.draft")).map((g) => g.client_name)),
+      )
+    : null;
 
   const labelFor = useMemo(() => {
     const contacts = indexContactsByDid(contactsQuery.data?.contacts);
@@ -149,87 +213,18 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
   };
 
   return (
-    <section
-      className="panel"
-      data-testid="agent-status"
-      style={{ border: "1.5px solid var(--primary)", marginBottom: 12 }}
-    >
-      <h3 style={{ margin: "0 0 4px", fontSize: "var(--fs-md)" }}>{t("agentStatus.title")}</h3>
-
-      <Row label={t("agentStatus.devices")}>
-        <AgentDevices agent={agent} now={now} onReconnect={() => setConnectStage("pairing")} />
-        {connectStage === "idle" && pairingResult ? (
-          <p
-            className="item-sub"
-            role={pairingResult === "mismatch" ? "alert" : "status"}
-            style={{ margin: "8px 0 0", color: pairingResult === "mismatch" ? "var(--danger)" : "var(--ok)" }}
-          >
-            {pairingResult === "verified" ? t("pairing.verified") : t("pairing.mismatchTitle")}
-          </p>
-        ) : null}
-        {connectStage === "idle" ? (
-          <button
-            className="btn"
-            type="button"
-            style={{ marginTop: 8 }}
-            onClick={() => setConnectStage("confirm")}
-            data-testid="agent-status-connect"
-          >
-            {computer.kind === "browser" ? t("agentStatus.connectButton") : t("agentStatus.connectAnother")}
-          </button>
-        ) : null}
-        {connectStage === "idle" ? (
-          computer.kind === "browser" ? (
-            <p className="item-sub" style={{ margin: "4px 0 0" }}>
-              {t("agentStatus.connectButtonSub")}
-            </p>
-          ) : null
-        ) : connectStage === "confirm" ? (
-          <div style={{ marginTop: 8 }}>
-            <p className="item-sub" style={{ margin: 0 }}>
-              {t("agentStatus.connectConfirm")}
-            </p>
-            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <button
-                className="btn primary"
-                type="button"
-                onClick={() => setConnectStage("pairing")}
-                data-testid="agent-status-connect-yes"
-              >
-                {t("agentStatus.connectYes")}
-              </button>
-              <button className="btn" type="button" onClick={() => setConnectStage("idle")}>
-                {t("agentStatus.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div style={{ marginTop: 8 }}>
-            <p className="item-sub" style={{ margin: 0 }}>
-              {t("firstRun.connect.desc")}
-            </p>
-            <ConnectComputer
-              agent={agent}
-              onConnected={(_device, credentialId) => {
-                setConnectStage("idle");
-                void queryClient.invalidateQueries({ queryKey: queryKeys.agentCredentials() });
-                // The person connected it here: no "new device" notice for
-                // it, and approve it when its keys match the code (docs/40 §13.5).
-                void acknowledgeDevicesAfterConnect(queryClient, agent.aid, credentialId).then(setPairingResult);
-              }}
-            />
-            <button
-              className="btn"
-              type="button"
-              style={{ marginTop: 8 }}
-              onClick={() => setConnectStage("idle")}
-            >
-              {t("agentStatus.cancel")}
-            </button>
-          </div>
-        )}
-      </Row>
-
+    <section data-testid="agent-status">
+      <h3 className="af-title">{t("agentFlow.title")}</h3>
+      <div className="af-box">
+        <AgentFlow
+          computer={credentialsQuery.data ? computer : credentialsQuery.isError ? "failed" : null}
+          cloud={credentialsQuery.data ? cloud : null}
+          preset={preset ?? (policyQuery.isError ? "failed" : null)}
+          drafters={drafters ?? (grantsQuery.isError ? "failed" : null)}
+          hasComputer={computer.kind !== "browser" || devices.some((d) => d.kind === "computer")}
+          draftOnly={agent.ai_draft_only}
+        />
+        <Fold title={t("agentFlow.range")} open={rangeOpen} onToggle={setRangeOpen} testId="agent-range">
       <Row label={t("agentStatus.autoReply")}>
         {preset === null ? (
           <span className="item-sub">{t("common.loading")}</span>
@@ -308,8 +303,87 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
           <AiSend agent={agent} />
         </Row>
       ) : null}
-
-      <Row label={t("agentStatus.recent")}>
+          <ConnectedAIs aid={agent.aid} />
+        </Fold>
+        <Fold
+          title={devices.length > 0 ? t("agentFlow.devices", { n: devices.length }) : t("agentStatus.devices")}
+          open={devicesOpen}
+          onToggle={setDevicesOpen}
+          testId="agent-devices-fold"
+        >
+        <AgentDevices agent={agent} now={now} onReconnect={() => setConnectStage("pairing")} />
+        {connectStage === "idle" && pairingResult ? (
+          <p
+            className="item-sub"
+            role={pairingResult === "mismatch" ? "alert" : "status"}
+            style={{ margin: "8px 0 0", color: pairingResult === "mismatch" ? "var(--danger)" : "var(--ok)" }}
+          >
+            {pairingResult === "verified" ? t("pairing.verified") : t("pairing.mismatchTitle")}
+          </p>
+        ) : null}
+        {connectStage === "idle" ? (
+          <button
+            className="btn"
+            type="button"
+            style={{ marginTop: 8 }}
+            onClick={() => setConnectStage("confirm")}
+            data-testid="agent-status-connect"
+          >
+            {computer.kind === "browser" ? t("agentStatus.connectButton") : t("agentStatus.connectAnother")}
+          </button>
+        ) : null}
+        {connectStage === "idle" ? (
+          computer.kind === "browser" ? (
+            <p className="item-sub" style={{ margin: "4px 0 0" }}>
+              {t("agentStatus.connectButtonSub")}
+            </p>
+          ) : null
+        ) : connectStage === "confirm" ? (
+          <div style={{ marginTop: 8 }}>
+            <p className="item-sub" style={{ margin: 0 }}>
+              {t("agentStatus.connectConfirm")}
+            </p>
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button
+                className="btn primary"
+                type="button"
+                onClick={() => setConnectStage("pairing")}
+                data-testid="agent-status-connect-yes"
+              >
+                {t("agentStatus.connectYes")}
+              </button>
+              <button className="btn" type="button" onClick={() => setConnectStage("idle")}>
+                {t("agentStatus.cancel")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ marginTop: 8 }}>
+            <p className="item-sub" style={{ margin: 0 }}>
+              {t("firstRun.connect.desc")}
+            </p>
+            <ConnectComputer
+              agent={agent}
+              onConnected={(_device, credentialId) => {
+                setConnectStage("idle");
+                void queryClient.invalidateQueries({ queryKey: queryKeys.agentCredentials() });
+                // The person connected it here: no "new device" notice for
+                // it, and approve it when its keys match the code (docs/40 §13.5).
+                void acknowledgeDevicesAfterConnect(queryClient, agent.aid, credentialId).then(setPairingResult);
+              }}
+            />
+            <button
+              className="btn"
+              type="button"
+              style={{ marginTop: 8 }}
+              onClick={() => setConnectStage("idle")}
+            >
+              {t("agentStatus.cancel")}
+            </button>
+          </div>
+        )}
+        </Fold>
+        <Fold title={t("agentStatus.recent")} open={recentOpen} onToggle={setRecentOpen} testId="agent-recent">
         {replies.length === 0 ? (
           <span className="item-sub" data-testid="agent-status-recent-empty">
             {t("agentStatus.recentEmpty")}
@@ -334,7 +408,9 @@ export function AgentStatusCard({ agent }: { agent: Agent }) {
             ))}
           </ul>
         )}
-      </Row>
+        </Fold>
+        {children}
+      </div>
     </section>
   );
 }

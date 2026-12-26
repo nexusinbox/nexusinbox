@@ -38,7 +38,6 @@
   --btn-bg-hover: linear-gradient(135deg, #003e9d, #302398);
   --btn-text: #ffffff;
   --btn-ring: none;
-  --cover: linear-gradient(135deg, #064fc4, #8fb4ea);
   /* The network drawing is dark in both themes. */
   --sky: #102952;
   --sky-line: #162d60;
@@ -82,7 +81,6 @@
   --btn-bg-hover: #0d2b38;
   --btn-text: #e0e0f0;
   --btn-ring: inset 0 0 0 1px #00f0ff;
-  --cover: linear-gradient(135deg, #0d3a4a, #2a1b4a);
   --sky: radial-gradient(circle at 50% 45%, #00f0ff14, transparent 60%), #0d0e1a;
   --sky-line: #2a2b3e;
   --sky-accent: #00f0ff;
@@ -1315,36 +1313,131 @@ button, input, textarea, select {
 }
 
 /* Agent profile */
-.ap-profile {
-  position: relative;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-.ap-back {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  margin-left: 0;
-  background: var(--surface);
-}
-.ap-cover {
-  height: 120px;
-  background: var(--cover);
-}
-.ap-head {
-  padding: 0 16px 12px;
-}
-.ap-avwrap {
+.ap-top {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: -40px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 16px 20px 0;
+  font-size: var(--fs-sm);
+}
+.ap-top .ap-back {
+  margin-left: -8px;
+}
+.ap-top .dm-link {
+  margin-left: auto;
+}
+/* The card beside how the agent works; one column when there is no room. */
+.ap-cols {
+  display: grid;
+  gap: 24px;
+  padding: 16px 20px 8px;
+}
+.reader-body.ap-body {
+  container-type: inline-size;
+}
+@container (min-width: 760px) {
+  .ap-cols {
+    grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.ap-card {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 460px;
+  min-width: 0;
+}
+.af-title {
+  margin: 0 0 12px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.af-box {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.af-flow {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 24px 10px 20px;
+  list-style: none;
+}
+.af-flow::before {
+  content: "";
+  position: absolute;
+  top: 48px;
+  left: 14%;
+  right: 14%;
+  height: 1.5px;
+  background: var(--line-strong);
+}
+.af-flow li {
+  position: relative;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+.af-dot {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 10px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+.af-flow b {
+  display: block;
+  font-weight: 600;
+}
+.af-flow small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.af-flow [data-tone="on"] .af-dot { border-color: var(--ok); color: var(--ok); }
+.af-flow [data-tone="you"] .af-dot { border-color: var(--warn); color: var(--warn); }
+.af-flow [data-tone="warn"] .af-dot,
+.af-flow [data-tone="warn"] small { border-color: var(--warn); color: var(--warn); }
+.af-flow [data-tone="warn"] .af-dot { background: var(--warn-soft); }
+.af-fold {
+  border-top: 1px solid var(--line);
+}
+.af-fold > summary {
+  padding: 14px 18px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.af-fold > summary:hover {
+  background: var(--surface-hover);
+}
+.af-fold-body {
+  padding: 0 18px 14px;
+}
+.af-fold-body .panel:last-child {
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+.af-fold-body > div:first-child {
+  border-top: 0 !important;
 }
 .ap-name {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: var(--fs-xl);
-  font-weight: 800;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .ap-bio {
@@ -1360,15 +1453,6 @@ button, input, textarea, select {
 }
 .ap-hint {
   margin: 4px 0 0;
-}
-.ap-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
 }
 .ap-edit {
   display: grid;
@@ -1395,53 +1479,21 @@ button, input, textarea, select {
   font-size: var(--fs-xs);
   font-weight: 400;
 }
-.ap-tabs {
-  display: flex;
-  margin-top: 4px;
-  border-top: 1px solid var(--line);
-}
-.ap-tabs button {
-  flex: 1;
-  min-height: 48px;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-  font-weight: 700;
-  cursor: pointer;
-}
-.ap-tabs button:hover {
-  background: var(--surface-hover);
-}
-.ap-tabs button.on {
-  color: var(--text);
-  box-shadow: inset 0 -4px 0 var(--primary);
-}
-/* Under the tabs everything is one flat column: sections divided by
-   full-width lines, 16px side padding, no boxes inside boxes. Only the
-   emergency stop keeps a (red) card. */
+/* Inside a fold: sections divided by lines, no boxes inside boxes. Only
+   the emergency stop keeps a (red) card. */
 .reader-body.ap-body {
   padding: 0 0 24px;
   font-size: var(--fs-md);
   color: var(--text);
 }
-.ap-body .panel,
-.ap-body [data-testid="agent-status"] {
+.ap-body .panel {
   margin: 0 !important;
-  padding: 16px !important;
+  padding: 16px 0 !important;
   border: 0 !important;
   border-bottom: 1px solid var(--line) !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-}
-/* The tab already says 状態. */
-.ap-body [data-testid="agent-status"] > h3 {
-  display: none;
-}
-.ap-body [data-testid="agent-status"] > div:first-of-type {
-  border-top: 0 !important;
-  padding-top: 0 !important;
 }
 .ap-body .item-title {
   margin: 0 0 6px;
@@ -1456,7 +1508,8 @@ button, input, textarea, select {
   line-height: 1.6;
 }
 .ap-body .panel.ap-danger {
-  margin: 16px !important;
+  margin: 16px 20px !important;
+  padding: 16px !important;
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent) !important;
   border-radius: var(--radius) !important;
 }
@@ -1466,11 +1519,16 @@ button, input, textarea, select {
 .ap-body > p {
   margin: 12px 16px 0;
 }
-/* The reader pane gets side padding on very narrow phones; the cover
-   still runs edge to edge. */
 @media (max-width: 480px) {
-  .ap-profile {
-    margin: 0 -12px;
+  .ap-top,
+  .ap-cols {
+    padding-inline: 4px;
+  }
+  .ap-body .panel.ap-danger {
+    margin-inline: 4px !important;
+  }
+  .af-flow {
+    padding-inline: 2px;
   }
 }
 
@@ -4644,17 +4702,11 @@ details[open] .help-accordion-chevron {
  * ============================================================ */
 
 
-/* 紹介する (agent profile) */
+/* 名刺を共有 (agent profile) */
 .ap-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 8px;
-}
-.ap-actions .dm-btn.on {
-  border-color: var(--primary-text);
-  background: var(--primary-soft);
-  color: var(--primary-text);
 }
 .sh-panel {
   display: grid;

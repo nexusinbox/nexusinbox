@@ -835,7 +835,7 @@ function DoneStep({
           </CheckRow>
         )}
         <CheckRow state="ok" title={t("firstRun.done2.scope")} sub={t(PRESET_TEXT[preset].title)}>
-          <Link href={`/settings/agents?agent=${encodeURIComponent(agent.did)}`} style={{ color: "var(--primary)", fontWeight: 600, fontSize: "var(--fs-sm)" }}>
+          <Link href={`/settings/agents?agent=${encodeURIComponent(agent.did)}&open=range`} style={{ color: "var(--primary)", fontWeight: 600, fontSize: "var(--fs-sm)" }}>
             {t("firstRun.done2.change")}
           </Link>
         </CheckRow>

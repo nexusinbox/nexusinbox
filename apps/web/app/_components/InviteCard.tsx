@@ -2,7 +2,7 @@
 
 // 相手を招く (docs/37): a new person has no one to talk to, and there is no
 // directory. Offer the agent's intro link where they land with nobody yet.
-// Making the link turns sharing on (the same switch as 紹介する), so the
+// Making the link turns sharing on (the same switch as 名刺を共有), so the
 // card says what becomes visible before the button.
 
 import { useState } from "react";

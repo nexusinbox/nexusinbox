@@ -31,6 +31,8 @@ async function openSettings(page: Page, agent: Record<string, unknown>, patches:
   await page.goto("/settings/agents");
 }
 
+const openRange = (page: Page) => page.getByTestId("agent-range").locator("summary").click();
+
 const computer = {
   devices: [{ did: "did:key:zE2EComputer", kind: "computer", name: "macOS", joined_at: "2026-12-01T00:00:00Z" }],
 };
@@ -46,10 +48,14 @@ for (const width of [1200, 375]) {
     await openSettings(page, { ...computer, ai_draft_only: false }, patches);
     // A phone shows the list first.
     if (width < 600) await page.getByRole("button", { name: /Test agent/ }).first().click();
+    // Seen without opening anything: the AI can send by itself.
+    await expect(page.locator("[data-step=send]")).toHaveAttribute("data-tone", "warn");
+    await openRange(page);
     await expect(page.getByTestId("ai-send-direct")).toContainText("あなたに聞かずに送れます");
     await shot(page, `ai_direct_${width}`);
     await page.getByTestId("ai-send-draft-only").click();
     await expect(page.getByTestId("ai-send-draft")).toContainText("あなたが確認してから送る");
+    await expect(page.locator("[data-step=send]")).toHaveAttribute("data-tone", "you");
     expect(patches).toEqual([{ ai_draft_only: true }]);
 
     await page.getByTestId("ai-send-change").click();
@@ -67,9 +73,11 @@ for (const width of [1200, 375]) {
 test("an agent only in the browser, or an older API, shows no such row", async ({ page, context, baseURL }) => {
   await seedAuthSessionCookie(context, baseURL);
   await openSettings(page, { devices: [], ai_draft_only: true }, []);
+  await openRange(page);
   await expect(page.getByText("自動では返事をしない")).toBeVisible();
   await expect(page.getByText("AI ツールの送信")).toHaveCount(0);
   await openSettings(page, computer, []);
+  await openRange(page);
   await expect(page.getByText("自動では返事をしない")).toBeVisible();
   await expect(page.getByText("AI ツールの送信")).toHaveCount(0);
 });

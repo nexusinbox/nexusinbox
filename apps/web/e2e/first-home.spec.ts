@@ -140,7 +140,7 @@ test("three steps, each done for real, and the drawing grows", async ({ page, co
   await step("share").getByRole("button", { name: "名刺を共有" }).click();
   await expect(step("share")).toContainText("リンクを知っている人に見えます");
   expect(state.patches).toEqual([{ bio: "打ち合わせの日程をお受けします。" }]);
-  await step("share").getByRole("button", { name: "紹介リンクを作る" }).click();
+  await step("share").getByRole("button", { name: "名刺のリンクを作る" }).click();
   await expect(step("share")).toHaveAttribute("data-done", "true");
   expect(state.patches[1]).toEqual({ share_enabled: true });
   await expect(page.getByTestId("agent-share-text")).toBeVisible();

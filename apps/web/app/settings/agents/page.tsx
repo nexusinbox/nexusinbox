@@ -6,13 +6,14 @@ import { AppShell } from "../../_components/AppShell";
 import { ColumnHandle } from "../../_components/ColumnHandle";
 import { RefreshIconButton } from "../../_components/RefreshIconButton";
 import { AutoReplyPolicyPanel } from "../../_components/AutoReplyPolicyPanel";
-import { AgentStatusCard, AgentStatusLine, useNow } from "../../_components/AgentStatusCard";
+import { AgentStatusCard, AgentStatusLine, Fold, useNow } from "../../_components/AgentStatusCard";
 import { CommandLine } from "../../_components/AgentSetup";
 import { needsReauth, ReauthNotice } from "../../_components/ReauthNotice";
 import {
   useAgentCredentialsQuery,
   useAgentsQuery,
   useAuditLogQuery,
+  useAuthSessionQuery,
   useCreateAgentCredentialMutation,
   useDeleteAgentMutation,
   useEmergencyShutdownMutation,
@@ -32,9 +33,10 @@ import {
   daemonEnrollCommand,
   daemonStartCommand,
 } from "../../../lib/agents/enroll-command";
-import { ConnectedAIs } from "../../_components/ConnectedAIs";
+import { ContactCard } from "../../_components/ContactCard";
 import { AgentSharePanel } from "../../_components/AgentSharePanel";
 import { Avatar } from "../../_components/messages/ConversationView";
+import { avatarColorIndex } from "../../../lib/inbox/conversations";
 import { conversationsHref } from "../../../lib/url/conversations";
 
 // The server's limit for an agent's bio (PATCH /agents/{id}).
@@ -592,8 +594,8 @@ export default function AgentsSettingsPage() {
   const [deleteReauth, setDeleteReauth] = useState(false);
   const credentialsQuery = useAgentCredentialsQuery();
   const now = useNow(15_000);
-  // Below the profile: the status card, or everything else.
-  const [tab, setTab] = useState<"status" | "details">("status");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const session = useAuthSessionQuery();
   // On phones the list and the profile take turns, as on the messages screen.
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
   const createCredential = useCreateAgentCredentialMutation();
@@ -654,9 +656,10 @@ export default function AgentsSettingsPage() {
     setEditingBio(activeAgent?.bio ?? "");
     setCreatedCredential(null);
   }, [activeAgent?.did, activeAgent?.label, activeAgent?.bio]);
-  // The 紹介する panel belongs to the agent it was opened for.
+  // The share panel belongs to the agent it was opened for.
   useEffect(() => {
     setIsSharing(false);
+    setDetailsOpen(false);
   }, [activeAgent?.did]);
 
   const handleSaveProfile = async () => {
@@ -801,9 +804,9 @@ export default function AgentsSettingsPage() {
         <article className="reader-pane" style={{ borderRight: "none" }}>
           {activeAgent ? (
             <>
-              {/* Profile (docs/35 §2 "エージェント"): cover, face, name, bio,
-                  address and where it runs; the tabs below hold the rest. */}
-              <header className="ap-profile">
+              {/* docs/49 stage 3: the card people see beside how the agent
+                  works; everything technical is folded at the end. */}
+              <header className="ap-top">
                 <button
                   type="button"
                   className="dm-icon-btn dm-back ap-back"
@@ -815,38 +818,36 @@ export default function AgentsSettingsPage() {
                     <polyline points="12 19 5 12 12 5" />
                   </svg>
                 </button>
-                <div className="ap-cover" aria-hidden="true" />
-                <div className="ap-head">
-                  <div className="ap-avwrap">
-                    <Avatar did={activeAgent.did} name={activeAgent.label} large />
-                    {isEditing ? null : (
-                      <div className="ap-actions">
-                        <button
-                          className={"dm-btn" + (isSharing ? " on" : "")}
-                          type="button"
-                          aria-expanded={isSharing}
-                          onClick={() => setIsSharing((open) => !open)}
-                          data-testid="agent-share"
-                        >
-                          {t("share.button")}
-                        </button>
-                        <button
-                          className="dm-btn"
-                          type="button"
-                          onClick={() => {
-                            setIsEditing(true);
-                            setIsSharing(false);
-                            setEditingLabel(activeAgent.label);
-                            setEditingBio(activeAgent.bio ?? "");
-                            setBanner(null);
-                          }}
-                          data-testid="agent-profile-edit"
-                        >
-                          {t("agents.profileEdit")}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                <h2 className="ap-name">{activeAgent.label}</h2>
+                <AgentStatusLine
+                  aid={activeAgent.aid}
+                  credentials={credentialsQuery.data?.credentials ?? []}
+                  now={now}
+                />
+                <Link className="dm-link" href={conversationsHref({ agent: activeAgent.did })}>
+                  {t("agents.openInbox")}
+                  {activeAgent.unread_count > 0 ? ` (${t("agents.unread", { count: activeAgent.unread_count })})` : ""}
+                </Link>
+              </header>
+
+              <div className="reader-body ap-body">
+                {deleteReauth ? <ReauthNotice reason="irreversible" /> : null}
+                {banner ? (
+                  <p className={bannerClass} style={{ marginBottom: 12 }}>
+                    {banner.text}
+                  </p>
+                ) : null}
+
+                <div className="ap-cols">
+                <div className="ap-card">
+                  {/* While editing, the card shows what is being typed. */}
+                  <ContactCard
+                    preview
+                    label={isEditing ? editingLabel || activeAgent.label : activeAgent.label}
+                    owner={session.data?.user?.display_name}
+                    bio={isEditing ? editingBio : activeAgent.bio}
+                    color={avatarColorIndex(activeAgent.did)}
+                  />
                   {isEditing ? (
                     <form
                       className="ap-edit"
@@ -903,70 +904,44 @@ export default function AgentsSettingsPage() {
                     </form>
                   ) : (
                     <>
-                      <h2 className="ap-name">{activeAgent.label}</h2>
-                      {activeAgent.bio ? (
-                        <p className="ap-bio">{activeAgent.bio}</p>
-                      ) : (
-                        <p className="ap-bio muted">{t("agents.bioEmpty")}</p>
-                      )}
-                      {isSharing ? <AgentSharePanel agent={activeAgent} /> : null}
+                      {activeAgent.bio ? null : <p className="ap-bio muted">{t("agents.bioEmpty")}</p>}
+                      <div className="ap-actions">
+                        <button
+                          className="home-btn primary"
+                          type="button"
+                          aria-expanded={isSharing}
+                          onClick={() => setIsSharing((open) => !open)}
+                          data-testid="agent-share"
+                        >
+                          {t("share.button")}
+                        </button>
+                        <button
+                          className="home-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsEditing(true);
+                            setIsSharing(false);
+                            setEditingLabel(activeAgent.label);
+                            setEditingBio(activeAgent.bio ?? "");
+                            setBanner(null);
+                          }}
+                          data-testid="agent-profile-edit"
+                        >
+                          {t("agents.profileEdit")}
+                        </button>
+                      </div>
+                      {isSharing ? <AgentSharePanel agent={activeAgent} card={false} /> : null}
                     </>
                   )}
-                  <div data-testid="agent-address">
-                    <CommandLine command={activeAgent.aid || activeAgent.did} testId="agent-address-value" />
-                    <p className="ap-hint">{t("agents.addressDesc")}</p>
-                  </div>
-                  <div className="ap-facts">
-                    <AgentStatusLine
-                      aid={activeAgent.aid}
-                      credentials={credentialsQuery.data?.credentials ?? []}
-                      now={now}
-                    />
-                    <span>{t("agents.unread", { count: activeAgent.unread_count })}</span>
-                    <Link
-                      className="dm-link"
-                      href={conversationsHref({ agent: activeAgent.did })}
-                    >
-                      {t("agents.openInbox")}
-                    </Link>
-                  </div>
                 </div>
-                <div className="ap-tabs" role="tablist" aria-label={t("agents.tabsLabel")}>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "status"}
-                    className={tab === "status" ? "on" : ""}
-                    onClick={() => setTab("status")}
-                  >
-                    {t("agents.tabStatus")}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "details"}
-                    className={tab === "details" ? "on" : ""}
-                    onClick={() => setTab("details")}
-                    data-testid="agent-details-tab"
-                  >
-                    {t("agents.tabDetails")}
-                  </button>
+
+                <AgentStatusCard key={activeAgent.id} agent={activeAgent}>
+                <Fold title={t("agentFlow.details")} open={detailsOpen} onToggle={setDetailsOpen} testId="agent-details">
+                <div className="panel" data-testid="agent-address">
+                  <p className="item-title">{t("agentFlow.address")}</p>
+                  <CommandLine command={activeAgent.aid || activeAgent.did} testId="agent-address-value" />
+                  <p className="ap-hint">{t("agents.addressDesc")}</p>
                 </div>
-              </header>
-
-              <div className="reader-body ap-body">
-                {deleteReauth ? <ReauthNotice reason="irreversible" /> : null}
-                {banner ? (
-                  <p className={bannerClass} style={{ marginBottom: 12 }}>
-                    {banner.text}
-                  </p>
-                ) : null}
-
-                {tab === "status" ? <AgentStatusCard agent={activeAgent} /> : null}
-
-                {tab === "details" ? (
-                <div data-testid="agent-details">
-                {activeAgent.aid ? <ConnectedAIs aid={activeAgent.aid} /> : null}
 
                 <div className="panel" style={{ marginTop: 10 }}>
                   <p className="item-title">{t("agents.overviewTitle")}</p>
@@ -977,7 +952,7 @@ export default function AgentsSettingsPage() {
                       activeAgent.is_active ? t("agents.statusActive") : t("agents.statusStopped"),
                     ].join(" · ")}
                   </p>
-                  {/* The address people use is at the top of the page; these are for developers. */}
+                  {/* For developers. */}
                   <details className="item-sub" style={{ marginTop: 6 }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700 }}>{t("agents.idsTitle")}</summary>
                     {activeAgent.aid ? (
@@ -1460,8 +1435,9 @@ export default function AgentsSettingsPage() {
                   ) : null}
                   </details>
                 </div>
+                </Fold>
+                </AgentStatusCard>
                 </div>
-                ) : null}
 
                 <div className="panel ap-danger">
                   <p className="item-title">{t("agents.dangerTitle")}</p>
