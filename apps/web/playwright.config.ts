@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { TEST_REPORT_PUBLIC_KEY } from "./e2e/_helpers/report-key";
 
 const port = Number(process.env.E2E_PORT ?? 3210);
 const externalBaseUrl = process.env.E2E_BASE_URL?.trim();
@@ -28,7 +29,11 @@ export default defineConfig({
         url: localBaseUrl,
         // API_ORIGIN: what the public card page asks (e2e/first-home.spec.ts
         // answers there); everything else is mocked in the browser.
-        env: { NEXT_PUBLIC_APP_VERSION: "e2e-build", API_ORIGIN: `http://127.0.0.1:${port + 1000}` },
+        env: {
+          NEXT_PUBLIC_APP_VERSION: "e2e-build",
+          API_ORIGIN: `http://127.0.0.1:${port + 1000}`,
+          NEXT_PUBLIC_REPORT_PUBLIC_KEY: TEST_REPORT_PUBLIC_KEY,
+        },
         reuseExistingServer: true,
         timeout: 120_000,
       },

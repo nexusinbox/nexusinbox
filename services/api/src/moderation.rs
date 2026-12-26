@@ -1,4 +1,5 @@
-//! Warnings, temporary stops and bans of a person (docs/51, stage A).
+//! Warnings, temporary stops and bans of a person (docs/51), and the
+//! operator's side of reports (reports.rs takes them in).
 //!
 //! The state is read from the database wherever it matters and never put
 //! into a token or session, so a decision takes effect at once. Decisions
@@ -170,8 +171,15 @@ const USAGE: &str = "\
   ban     <相手> --reason <理由>                期限なしで止める
   lift    <相手 または list の番号>             停止・BAN を解く
   list                                          いま止めている人の一覧（退会した人も）
+  reports                                       未対応の通報
+  show    <通報の番号>                          通報の中身を開く（手元の鍵が要る）
+  close   <通報の番号>                          通報を、何もせずに終える
+warn・suspend・ban に --report <通報の番号> を付けると、その通報も終える
+相手が退会していたら、<相手> のかわりに report:<通報の番号>
 理由: spam（迷惑メッセージ） harassment（嫌がらせ） fraud（詐欺・なりすまし）
       illegal（違法・危険な内容） other（そのほか）";
+
+pub(crate) const REASONS: [&str; 5] = ["spam", "harassment", "fraud", "illegal", "other"];
 
 fn reason_ja(reason: &str) -> &'static str {
     match reason {
@@ -204,13 +212,14 @@ struct Command {
     target: Option<String>,
     days: Option<i64>,
     reason: Option<String>,
+    report: Option<i64>,
 }
 
 fn parse(args: &[String]) -> Result<Command, String> {
     let usage = || USAGE.to_string();
     let mut words = args.iter();
     let name = words.next().ok_or_else(usage)?.clone();
-    let (mut target, mut days, mut reason) = (None, None, None);
+    let (mut target, mut days, mut reason, mut report) = (None, None, None, None);
     while let Some(word) = words.next() {
         match word.as_str() {
             "--days" => {
@@ -223,17 +232,29 @@ fn parse(args: &[String]) -> Result<Command, String> {
             }
             "--reason" => {
                 let value = words.next().ok_or_else(usage)?;
-                if !["spam", "harassment", "fraud", "illegal", "other"].contains(&value.as_str()) {
+                if !REASONS.contains(&value.as_str()) {
                     return Err(format!("知らない理由: {value}\n\n{USAGE}"));
                 }
                 reason = Some(value.clone());
+            }
+            "--report" => {
+                let value = words.next().ok_or_else(usage)?;
+                report = Some(value.parse().map_err(|_| usage())?);
             }
             other if target.is_none() && !other.starts_with('-') => target = Some(other.into()),
             _ => return Err(usage()),
         }
     }
+    if report.is_some() && !["warn", "suspend", "ban"].contains(&name.as_str()) {
+        return Err(usage());
+    }
     let fits = match name.as_str() {
-        "list" => target.is_none() && days.is_none() && reason.is_none(),
+        "list" | "reports" | "count" => target.is_none() && days.is_none() && reason.is_none(),
+        "report-data" | "close" => {
+            // Here the one word is a report's number.
+            report = target.as_ref().and_then(|n: &String| n.parse().ok());
+            report.is_some() && days.is_none() && reason.is_none()
+        }
         "status" | "lift" => target.is_some() && days.is_none() && reason.is_none(),
         "warn" | "ban" => target.is_some() && days.is_none() && reason.is_some(),
         "suspend" => target.is_some() && days.is_some() && reason.is_some(),
@@ -247,6 +268,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         target,
         days,
         reason,
+        report,
     })
 }
 
@@ -282,15 +304,28 @@ async fn find_person(
             user_id: Some(user_id),
         }));
     }
-    // The number `list` prints, for someone who has deleted the account.
-    let Ok(id) = Uuid::parse_str(target) else {
-        return Ok(None);
-    };
-    let identity: Option<(String, String)> =
+    // For someone who has deleted the account: a report about them, or the
+    // number `list` prints.
+    let identity: Option<(String, String)> = if let Some(number) = target.strip_prefix("report:") {
+        let Ok(number) = number.parse::<i64>() else {
+            return Ok(None);
+        };
+        sqlx::query_as(
+            "SELECT target_provider, target_subject_hash FROM reports \
+             WHERE id = $1 AND target_provider IS NOT NULL",
+        )
+        .bind(number)
+        .fetch_optional(&mut **tx)
+        .await?
+    } else {
+        let Ok(id) = Uuid::parse_str(target) else {
+            return Ok(None);
+        };
         sqlx::query_as("SELECT provider, subject_hash FROM account_restrictions WHERE id = $1")
             .bind(id)
             .fetch_optional(&mut **tx)
-            .await?;
+            .await?
+    };
     let Some(identity) = identity else {
         return Ok(None);
     };
@@ -369,9 +404,15 @@ pub async fn run_command(
     let command = parse(args)?;
     let db = |e: sqlx::Error| format!("DB のエラー: {e}");
     let io = |e: std::io::Error| format!("入出力のエラー: {e}");
-    let Some(target) = command.target.as_deref() else {
-        return list(pool, out).await;
-    };
+    match (command.name.as_str(), command.report) {
+        ("list", _) => return list(pool, out).await,
+        ("reports", _) => return list_reports(pool, out).await,
+        ("count", _) => return count_reports(pool, out).await,
+        ("report-data", Some(number)) => return report_data(pool, number, out).await,
+        ("close", Some(number)) => return close_report(pool, number, out).await,
+        _ => {}
+    }
+    let target = command.target.as_deref().ok_or(USAGE)?;
 
     let mut tx = pool.begin().await.map_err(db)?;
     let person = find_person(&mut tx, target)
@@ -380,6 +421,22 @@ pub async fn run_command(
         .ok_or("見つかりません。アドレスか番号を確かめてください。")?;
     if person.identities.is_empty() {
         return Err("このアカウントには本人確認の記録がなく、止められません。".to_string());
+    }
+    if let Some(number) = command.report {
+        let about: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT target_provider, target_subject_hash FROM reports \
+             WHERE id = $1 AND closed_at IS NULL",
+        )
+        .bind(number)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        let same = about.and_then(|(provider, subject)| provider.zip(subject));
+        if !same.is_some_and(|identity| person.identities.contains(&identity)) {
+            return Err(format!(
+                "通報 {number} は、この相手についての未対応の通報ではありません。"
+            ));
+        }
     }
     let (past, current) = history(&mut tx, &person).await.map_err(db)?;
     let (agents, cards): (i64, i64) = sqlx::query_as(
@@ -490,13 +547,152 @@ pub async fn run_command(
             .map_err(db)?;
         }
     }
+    if let Some(number) = command.report {
+        sqlx::query(
+            "UPDATE reports SET closed_at = NOW(), result = $2 WHERE id = $1 AND closed_at IS NULL",
+        )
+        .bind(number)
+        .bind(name)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    }
     tx.commit().await.map_err(db)?;
     let done = match name {
         "lift" => "解きました。".to_string(),
         "warn" => "知らせました。".to_string(),
         _ => format!("止めました。解くとき: lift {target}"),
     };
-    writeln!(out, "{done}").map_err(io)
+    writeln!(out, "{done}").map_err(io)?;
+    if let Some(number) = command.report {
+        writeln!(out, "通報 {number} を終えました。").map_err(io)?;
+    }
+    Ok(())
+}
+
+fn write_out(out: &mut impl Write, text: &str) -> Result<(), String> {
+    out.write_all(text.as_bytes())
+        .map_err(|e| format!("入出力のエラー: {e}"))
+}
+
+/// SQL: how many people reported the target of the report `r`. Only sets
+/// the order to look at things in, never a decision (docs/51 §3.5).
+const REPORTERS: &str = "GREATEST(1, (SELECT COUNT(DISTINCT o.reporter_user_id) FROM reports o \
+     WHERE o.target_aid = r.target_aid \
+        OR (o.target_provider = r.target_provider \
+            AND o.target_subject_hash = r.target_subject_hash)))";
+
+async fn list_reports(pool: &PgPool, out: &mut impl Write) -> Result<(), String> {
+    let rows = sqlx::query(&format!(
+        "SELECT * FROM (SELECT r.id, r.reason, {REPORTERS} AS reporters, \
+                EXTRACT(EPOCH FROM r.received_at)::bigint AS received_at, \
+                EXTRACT(EPOCH FROM r.received_at + CASE WHEN r.reason IN ('fraud', 'illegal') \
+                    THEN INTERVAL '1 day' ELSE INTERVAL '7 days' END - NOW())::bigint AS left_secs \
+         FROM reports r WHERE r.closed_at IS NULL) open ORDER BY left_secs"
+    ))
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("DB のエラー: {e}"))?;
+    if rows.is_empty() {
+        return write_out(out, "未対応の通報はありません。\n");
+    }
+    let mut text = String::new();
+    for row in rows {
+        let hours = row.get::<i64, _>("left_secs").div_euclid(3600);
+        let due = match hours {
+            ..=-1 => "目安を過ぎています".to_string(),
+            0..=47 => format!("あと {hours} 時間"),
+            _ => format!("あと {} 日", hours / 24),
+        };
+        text.push_str(&format!(
+            "{}  {}  {}  通報した人 {} 人  {due}\n",
+            row.get::<i64, _>("id"),
+            jst(row.get("received_at")),
+            reason_ja(row.get("reason")),
+            row.get::<i64, _>("reporters"),
+        ));
+    }
+    text.push_str("\n中身を開く: scripts/nexus-mod show <番号>\n");
+    write_out(out, &text)
+}
+
+/// For the daily check (report-watch.yml): a number and a day, no more.
+async fn count_reports(pool: &PgPool, out: &mut impl Write) -> Result<(), String> {
+    let (count, oldest): (i64, Option<i64>) = sqlx::query_as(
+        "SELECT COUNT(*), EXTRACT(EPOCH FROM MIN(received_at))::bigint \
+         FROM reports WHERE closed_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| format!("DB のエラー: {e}"))?;
+    let day = oldest.map(|at| jst(at)[..10].to_string());
+    write_out(
+        out,
+        &format!("OPEN_REPORTS {count} {}\n", day.as_deref().unwrap_or("-")),
+    )
+}
+
+async fn close_report(pool: &PgPool, number: i64, out: &mut impl Write) -> Result<(), String> {
+    let closed = sqlx::query(
+        "UPDATE reports SET closed_at = NOW(), result = 'none' WHERE id = $1 AND closed_at IS NULL",
+    )
+    .bind(number)
+    .execute(pool)
+    .await
+    .map_err(|e| format!("DB のエラー: {e}"))?;
+    if closed.rows_affected() == 0 {
+        return Err("その番号の、未対応の通報はありません。".to_string());
+    }
+    write_out(
+        out,
+        &format!("通報 {number} を、何もせずに終えました。中身は 30 日後に消えます。\n"),
+    )
+}
+
+/// One report as a single line for scripts/nexus_reports.mjs, which opens
+/// it on the operator's computer. Base64, so nothing in it reaches a
+/// terminal as it is.
+async fn report_data(pool: &PgPool, number: i64, out: &mut impl Write) -> Result<(), String> {
+    let db = |e: sqlx::Error| format!("DB のエラー: {e}");
+    let mut tx = pool.begin().await.map_err(db)?;
+    let row = sqlx::query(&format!(
+        "SELECT r.reason, r.target_aid, r.target_provider, r.target_subject_hash, r.sealed, \
+                r.evidence, r.closed_at IS NOT NULL AS closed, {REPORTERS} AS reporters, \
+                EXTRACT(EPOCH FROM r.received_at)::bigint AS received_at, \
+                a.id IS NOT NULL AS here, a.owner_name, a.label \
+         FROM reports r LEFT JOIN agent_identities i ON i.aid = r.target_aid \
+         LEFT JOIN agents a ON a.id = i.agent_id WHERE r.id = $1"
+    ))
+    .bind(number)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    .ok_or("その番号の通報はありません。")?;
+    let identities = row
+        .get::<Option<String>, _>("target_provider")
+        .zip(row.get::<Option<String>, _>("target_subject_hash"));
+    let person = Person {
+        identities: identities.into_iter().collect(),
+        user_id: None,
+    };
+    let (past, _) = history(&mut tx, &person).await.map_err(db)?;
+    let data = serde_json::json!({
+        "id": number,
+        "reason": row.get::<String, _>("reason"),
+        "reason_ja": reason_ja(row.get("reason")),
+        "received_at": jst(row.get("received_at")),
+        "closed": row.get::<bool, _>("closed"),
+        "reporters": row.get::<i64, _>("reporters"),
+        "target_aid": row.get::<String, _>("target_aid"),
+        "target_here": row.get::<bool, _>("here"),
+        "target_owner_name": row.get::<Option<String>, _>("owner_name"),
+        "target_label": row.get::<Option<String>, _>("label"),
+        "history": past,
+        "sealed": row.get::<Option<String>, _>("sealed"),
+        "evidence": row.get::<Option<serde_json::Value>, _>("evidence"),
+    });
+    let line = base64::engine::general_purpose::STANDARD.encode(data.to_string());
+    write_out(out, &format!("REPORT:{line}:END\n"))
 }
 
 async fn list(pool: &PgPool, out: &mut impl Write) -> Result<(), String> {
@@ -574,6 +770,11 @@ mod tests {
             "warn aid:ai:x --reason spam",
             "suspend aid:ai:x --days 7 --reason harassment",
             "ban --reason fraud aid:ai:x",
+            "ban report:12 --reason fraud --report 12",
+            "reports",
+            "count",
+            "close 12",
+            "report-data 12",
         ] {
             assert!(parse(&args(ok)).is_ok(), "{ok}");
         }
@@ -588,6 +789,10 @@ mod tests {
             "warn aid:ai:x --reason rude",
             "warn aid:ai:x aid:ai:y --reason spam",
             "delete aid:ai:x",
+            "close",
+            "close aid:ai:x",
+            "lift aid:ai:x --report 12",
+            "ban aid:ai:x --reason fraud --report x",
         ] {
             assert!(parse(&args(bad)).is_err(), "{bad}");
         }

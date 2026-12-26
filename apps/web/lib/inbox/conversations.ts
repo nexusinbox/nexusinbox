@@ -37,7 +37,7 @@ function ownerOf(agents: Agent[], did: string): Agent | undefined {
   return agents.find((a) => a.did === did || a.dids?.includes(did));
 }
 
-function agentDids(agent: Agent): string[] {
+export function agentDids(agent: Agent): string[] {
   return Array.from(new Set([agent.did, ...(agent.dids ?? [])]));
 }
 

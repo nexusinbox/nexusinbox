@@ -6,6 +6,7 @@ import { loadAddressBook, resetContactsKey, sealForSave } from "../contacts/addr
 import { loadPin } from "../agents/peer-pins";
 import { disconnectLLM } from "../llm/llmAuth";
 import { defaultApiClient, type SendSigning } from "./client";
+import { sendReport } from "../reports/send-report";
 import {
   AuditLogQuery,
   KeyWrap,
@@ -33,6 +34,7 @@ export const queryKeys = {
   messageAttachments: (id: string | null) => ["message-attachments", id] as const,
   blocks: () => ["blocks"] as const,
   contacts: () => ["contacts"] as const,
+  reports: () => ["reports"] as const,
   authSession: () => ["auth", "session"] as const,
   status: () => ["status"] as const,
   auditLog: (query?: AuditLogQuery) => ["audit-log", query] as const,
@@ -467,6 +469,24 @@ export function useAcknowledgeWarningMutation() {
   return useMutation({
     mutationFn: (id: string) => defaultApiClient.acknowledgeWarning(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.authSession() }),
+  });
+}
+
+/** Asked anew each time the report dialog opens. */
+export function useReportStatusQuery() {
+  return useQuery({
+    queryKey: queryKeys.reports(),
+    queryFn: () => defaultApiClient.getReportStatus(),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export function useSendReportMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: sendReport,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.reports() }),
   });
 }
 

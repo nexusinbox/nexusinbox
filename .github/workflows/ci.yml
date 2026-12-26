@@ -115,6 +115,7 @@ jobs:
               - 'tests/vectors/**'
               - 'packages/core/**'
               - 'packages/crypto/**'
+              - 'scripts/nexus_reports.mjs'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'package.json'

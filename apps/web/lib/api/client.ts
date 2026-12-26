@@ -28,6 +28,8 @@ import {
   UpdateAgentRequest,
   UpdateAgentResponse,
   BlockFromMessageRequest,
+  CreateReportRequest,
+  ReportStatus,
   BlockFromMessageResponse,
   CreateBlockRequest,
   CreateBlockResponse,
@@ -884,6 +886,16 @@ export class NexusInboxApiClient {
   }
 
   /** Closes the notice of a warning (docs/51). */
+  /** How many more reports the person can send now, and what they reported. */
+  async getReportStatus(): Promise<ReportStatus> {
+    return this.request<ReportStatus>("/reports");
+  }
+
+  /** Hands a sealed report to the operator (docs/51 §3). */
+  async createReport(payload: CreateReportRequest): Promise<void> {
+    await this.requestNoContent("/reports", { method: "POST", body: JSON.stringify(payload) });
+  }
+
   async acknowledgeWarning(id: string): Promise<void> {
     await this.requestNoContent("/auth/restrictions/" + encodeURIComponent(id) + "/acknowledge", { method: "POST" });
   }

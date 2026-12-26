@@ -44,6 +44,7 @@ use tracing::{debug, error, info, warn};
 pub mod envelope_v2;
 pub mod moderation;
 mod oauth;
+mod reports;
 
 const AUTH_COOKIE_NAME: &str = "nexusinbox_session";
 const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024;
@@ -15636,6 +15637,9 @@ pub struct RetentionSummary {
     /// Expired OAuth codes and tokens, ended grants, unused app registrations.
     pub oauth: u64,
     pub restrictions: u64,
+    /// Reports whose contents were removed, and report records deleted.
+    pub report_contents: u64,
+    pub reports: u64,
     pub errors: u64,
 }
 
@@ -15674,7 +15678,7 @@ async fn run_retention_pass_with_state(
     // logged and counted, and the remaining steps still run. Message rows
     // go first: deleting them cascades to message_attachments, and the
     // attachment cleanup job then purges the unlinked blobs.
-    let steps: [(&str, &str, &[i64]); 12] = [
+    let steps: [(&str, &str, &[i64]); 13] = [
         (
             "attachment_uploads",
             "purged_at < NOW() - ($1::bigint * INTERVAL '1 day') \
@@ -15748,6 +15752,12 @@ async fn run_retention_pass_with_state(
                < NOW() - ($1::bigint * INTERVAL '1 day')",
             &[365],
         ),
+        // Who reported whom and what came of it (docs/51 §9).
+        (
+            "reports",
+            "received_at < NOW() - ($1::bigint * INTERVAL '1 day')",
+            &[365],
+        ),
         // App registrations nobody connected within 30 days.
         (
             "oauth_clients",
@@ -15770,6 +15780,7 @@ async fn run_retention_pass_with_state(
                     summary.oauth += rows
                 }
                 "account_restrictions" => summary.restrictions = rows,
+                "reports" => summary.reports = rows,
                 _ => summary.audit_log = rows,
             },
             Err(error) => {
@@ -15778,7 +15789,30 @@ async fn run_retention_pass_with_state(
             }
         }
     }
+    match retention_report_contents(&pool, config.mode).await {
+        Ok(rows) => summary.report_contents = rows,
+        Err(error) => {
+            tracing::warn!(error = %error, "retention: report contents failed");
+            summary.errors += 1;
+        }
+    }
     summary
+}
+
+/// What was handed over in a report goes 30 days after it was closed, and
+/// 180 days after it came in even if nobody closed it (docs/51 §9). The
+/// record without the contents stays for the step above.
+async fn retention_report_contents(pool: &PgPool, mode: RetentionMode) -> Result<u64, sqlx::Error> {
+    let due = "sealed IS NOT NULL AND (closed_at < NOW() - INTERVAL '30 days' \
+               OR received_at < NOW() - INTERVAL '180 days')";
+    if mode == RetentionMode::Enforce {
+        let sql = format!("UPDATE reports SET sealed = NULL, evidence = NULL WHERE {due}");
+        Ok(sqlx::query(&sql).execute(pool).await?.rows_affected())
+    } else {
+        let sql = format!("SELECT COUNT(*) FROM reports WHERE {due}");
+        let rows: i64 = sqlx::query_scalar(&sql).fetch_one(pool).await?;
+        Ok(rows.max(0) as u64)
+    }
 }
 
 /// `DELETE FROM {table} WHERE {predicate}`, or the matching COUNT in
@@ -15932,6 +15966,8 @@ pub async fn spawn_retention_job_if_configured() -> bool {
                 agent_drafts = summary.agent_drafts,
                 oauth = summary.oauth,
                 restrictions = summary.restrictions,
+                report_contents = summary.report_contents,
+                reports = summary.reports,
                 errors = summary.errors,
                 "data retention pass completed"
             );
@@ -18225,6 +18261,12 @@ fn app_with_state(state: AppState) -> Router {
                 .delete(delete_auto_reply_policy),
         )
         .route("/blocks", get(list_blocks).post(create_block))
+        .route(
+            "/reports",
+            get(reports::report_status)
+                .post(reports::create_report)
+                .layer(DefaultBodyLimit::max(reports::MAX_REPORT_BODY_BYTES)),
+        )
         .route(
             "/blocks/from-message/{message_id}",
             post(create_block_from_message),

@@ -37,6 +37,10 @@
     "./request-state": {
       "types": "./dist/request-state.d.ts",
       "default": "./dist/request-state.js"
+    },
+    "./report": {
+      "types": "./dist/report.d.ts",
+      "default": "./dist/report.js"
     }
   },
   "scripts": {

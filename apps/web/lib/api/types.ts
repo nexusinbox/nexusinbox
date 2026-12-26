@@ -741,3 +741,16 @@ export type BrowserPairing = {
   root_macs: Array<{ aid: string; mac: string }> | null;
   expires_at: string;
 };
+
+/** GET /reports: what the report dialog needs before it opens (docs/51 §3). */
+export type ReportStatus = {
+  remaining: number;
+  reported_message_ids: string[];
+};
+
+export type CreateReportRequest = {
+  reason: string;
+  /** Opens only with the operator's private key. */
+  sealed: string;
+  message_ids: string[];
+};

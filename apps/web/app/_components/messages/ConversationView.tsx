@@ -58,6 +58,7 @@ import {
   hasSigningPrivateKeyMaterial,
 } from "../../../lib/crypto/signing-keyring";
 import {
+  agentDids,
   avatarColorIndex,
   avatarInitial,
   type Conversation,
@@ -76,6 +77,8 @@ import { elsewhereText } from "../AgentDevices";
 import { conversationRequests, type RequestMessage, type RequestSummary } from "@nexusinbox/core/request-state";
 import { cardStandings } from "../../../lib/inbox/card-standing";
 import { RequestPanel } from "./RequestPanel";
+import { ReportDialog, type ReportItem } from "./ReportDialog";
+import { provesSender, REPORT_PUBLIC_KEY } from "../../../lib/reports/send-report";
 import { useNow } from "../AgentStatusCard";
 
 // Same bound as the list's preview decrypt: the X25519 unwrap hits
@@ -224,6 +227,7 @@ export function ConversationView({
   const [rendered, setRendered] = useState<Record<string, Rendered>>({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   // The confirmation number with them (docs/40 §16.2).
   const [confirmOpen, setConfirmOpen] = useState(false);
   const contactsQuery = useContactsQuery();
@@ -516,6 +520,34 @@ export function ConversationView({
   };
 
   const latestReceived = conversation.latestReceived;
+  // Reporting is for someone else's messages, not for one's own agents'.
+  const canReport =
+    !!REPORT_PUBLIC_KEY &&
+    !!latestReceived &&
+    !agents.some((a) => agentDids(a).includes(conversation.counterpartDid));
+  const reportItems = (): ReportItem[] =>
+    messages
+      .filter((m) => !m.mine)
+      .map(({ entry }) => {
+        const r = rendered[entry.id] ?? LOADING;
+        const problem =
+          r.state === "loading"
+            ? "loading"
+            : !r.key
+              ? "locked"
+              : provesSender(r.sender)
+                ? null
+                : "unproven";
+        return {
+          id: entry.id,
+          at: entry.created_at,
+          subject: r.subject,
+          text: r.text,
+          request: !!r.protocol,
+          key: r.key,
+          problem,
+        };
+      });
   let lastDay = "";
   // A subject is shown when it changes, not on every reply.
   let lastSubject = "";
@@ -600,6 +632,20 @@ export function ConversationView({
                     {t("messages.block")}
                   </button>
                 ) : null}
+                {canReport ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="rp-menu"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setReportOpen(true);
+                    }}
+                    data-testid="conversation-report"
+                  >
+                    {t("report.menu")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -614,6 +660,18 @@ export function ConversationView({
           ) : null}
         </div>
       </header>
+
+      {reportOpen ? (
+        <ReportDialog
+          items={reportItems()}
+          onClose={() => setReportOpen(false)}
+          onBlock={() => {
+            setReportOpen(false);
+            setBlockStatus(null);
+            setBlockOpen(true);
+          }}
+        />
+      ) : null}
 
       {/* The requests in this conversation and where they stand (docs/41 §7.3). */}
       <RequestPanel
