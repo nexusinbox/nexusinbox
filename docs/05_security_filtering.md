@@ -152,6 +152,8 @@ categories = {
 
 ## 4. 共有ブラックリスト (Community Defense)
 
+> この節は未実装。[51 通報と BAN](./51_report_and_ban.md)（設計案）で置きかえる予定。
+
 ### 4.1 仕組み
 
 ```

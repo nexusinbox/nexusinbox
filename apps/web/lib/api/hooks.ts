@@ -462,6 +462,14 @@ export function useAuthLogoutMutation() {
   });
 }
 
+export function useAcknowledgeWarningMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => defaultApiClient.acknowledgeWarning(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.authSession() }),
+  });
+}
+
 export function useDeleteAccountMutation() {
   const queryClient = useQueryClient();
   return useMutation({

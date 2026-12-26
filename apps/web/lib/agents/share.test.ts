@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translate } from "../i18n/translate";
 import { sanitiseNextPath } from "../url/next-path";
-import { sendMessageHref, shareLink, sharedAgentName, shareText } from "./share";
+import { conversationName, sendMessageHref, shareLink, sharedAgentName, shareText } from "./share";
 
 const ja = (key: string, vars?: Record<string, string | number>) => translate("ja", key, vars);
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
@@ -20,6 +20,9 @@ describe("share", () => {
     expect(sharedAgentName(en, "Assistant", "Mizumoto")).toBe("Mizumoto's Assistant");
     expect(sharedAgentName(ja, "秘書", null)).toBe("秘書");
     expect(sharedAgentName(ja, "秘書", "  ")).toBe("秘書");
+    // As the server composes it for conversations.
+    expect(conversationName(ja, "秘書(仕事)", "")).toBe("秘書[仕事]");
+    expect(conversationName(ja, "Luna", "@hana")).toBe("@hanaさんのLuna");
   });
 
   it("puts the introduction first and the link on its own line", () => {

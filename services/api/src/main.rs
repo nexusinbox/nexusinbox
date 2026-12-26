@@ -9,6 +9,16 @@ async fn main() {
     let _ = dotenvy::from_filename("services/api/.env");
     let _ = dotenvy::dotenv();
 
+    // The operator's command (docs/51 §7), not the server.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "moderate") {
+        if let Err(message) = nexusinbox_api::moderation::run_cli(&args[1..]).await {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     // Initialize structured logging.
     // - Production: JSON format (RUST_LOG=info, LOG_FORMAT=json)
     // - Development: human-readable (RUST_LOG=debug, default)

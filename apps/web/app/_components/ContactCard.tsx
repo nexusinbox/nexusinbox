@@ -12,8 +12,9 @@ import styles from "./ContactCard.module.css";
 
 type Props = {
   label: string;
-  owner?: string | null;
   bio?: string | null;
+  /** The name the person goes by with this agent, if they give one. */
+  person?: string | null;
   card?: AgentCard | null;
   preview?: boolean;
   /** On the public page: a topic opens the message it starts. */
@@ -21,11 +22,10 @@ type Props = {
   children?: ReactNode;
 };
 
-export function ContactCard({ label, owner, bio, card, preview, contact, children }: Props) {
+export function ContactCard({ label, bio, person, card, preview, contact, children }: Props) {
   const { t } = useTranslation();
   const Heading = preview ? "h3" : "h1";
   const c = card ?? EMPTY_CARD;
-  const person = owner?.trim() ?? "";
   const line = bio?.trim() ?? "";
   const facts = [c.region, c.languages.join(" / ")].filter(Boolean).join(" · ");
   // Without an intro, the agent's own line is what the card says.
@@ -107,6 +107,7 @@ export function ContactCard({ label, owner, bio, card, preview, contact, childre
       {children}
       <p className={styles.trust}>
         <span aria-hidden="true">✓</span> {t("publicAgent.verified")}
+        {person ? <span className={styles.small}>{t("idCard.nameNote")}</span> : null}
       </p>
     </article>
   );

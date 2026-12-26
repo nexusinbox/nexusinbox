@@ -139,11 +139,15 @@ test("three steps, each done for real, and the drawing grows", async ({ page, co
 
   // Nothing is published before the person has read what becomes visible.
   await step("share").getByRole("button", { name: "名刺を共有" }).click();
-  await expect(step("share")).toContainText("リンクを知っている人に見えます");
+  const dialog = page.getByTestId("publish-card");
+  await expect(dialog).toContainText("リンクを知っている人なら、だれでも見られます。");
+  await expect(dialog.getByTestId("contact-card")).toContainText("打ち合わせの日程をお受けします。");
+  await expect(dialog.getByRole("button", { name: "公開する" })).toBeDisabled();
   expect(state.patches).toEqual([{ bio: "打ち合わせの日程をお受けします。" }]);
-  await step("share").getByRole("button", { name: "名刺のリンクを作る" }).click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "公開する" }).click();
   await expect(step("share")).toHaveAttribute("data-done", "true");
-  expect(state.patches[1]).toEqual({ share_enabled: true });
+  expect(state.patches[1]).toMatchObject({ share_enabled: true, card: { intro: "" } });
   await expect(page.getByTestId("agent-share-text")).toBeVisible();
   await expect(page.getByRole("heading", { name: "準備ができました" })).toBeVisible();
   await expect(page.locator(".circle-point.ghost").filter({ hasText: "次につながる人" })).toBeVisible();
@@ -188,9 +192,9 @@ test("a topic on a public card starts the message to its agent", async ({ page, 
         aid: state.agent!.aid,
         label: "Luna",
         bio: "日程のご相談をお受けします。",
-        owner_display_name: "ミナ",
         avatar_color: 1,
-        card: { theme: "aurora", intro: "ミナは、夜中でも作り始める人です。", intro_by_ai: true, interests: ["アニメ"], topics: [topic], region: "日本", personality: "", languages: [] },
+        owner_name: "@hana",
+        card: { theme: "aurora", intro: "この人は、夜中でも作り始める人です。", intro_by_ai: true, interests: ["アニメ"], topics: [topic], region: "日本", personality: "", languages: [] },
       }),
     );
   });
@@ -198,6 +202,7 @@ test("a topic on a public card starts the message to its agent", async ({ page, 
   try {
     await page.goto(`/to/${state.agent!.aid}`);
     await expect(page.getByTestId("contact-card")).toHaveAttribute("data-theme", "aurora");
+    await expect(page).toHaveTitle(/^@hanaさんのLunaに/);
     await shot(page, "public_card");
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

@@ -14,12 +14,13 @@ import { ColumnHandle } from "./ColumnHandle";
 import { setNavFolded, useNavFolded } from "../../lib/ui/useNavFolded";
 import { AuthLogoutButton } from "./AuthLogoutButton";
 import { AuthSessionStatus } from "./AuthSessionStatus";
-import { DisplayNamePrompt } from "./DisplayNamePrompt";
 import { NewVersionNotice } from "./NewVersionNotice";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Logo } from "./Logo";
 import { RealtimeSubscriber } from "./RealtimeSubscriber";
+import { RestrictionNotice } from "./RestrictionNotice";
+import { useStopped } from "../../lib/account/restriction";
 import { useAttention } from "../../lib/home/use-attention";
 import { CONTACT_FORM_URL } from "../../lib/legal/contact";
 import { CONVERSATIONS_PATH, conversationsHref } from "../../lib/url/conversations";
@@ -213,6 +214,7 @@ export function AppShell({
   // 「新しい会話」 needs an agent to send from: shown once there is one.
   const agentsQuery = useAgentsQuery();
   const canCompose = (agentsQuery.data?.agents.length ?? 0) > 0;
+  const stopped = useStopped() !== null;
   // Older versions kept a separate review key here; nothing uses it now.
   useEffect(() => {
     void forgetOldReviewKey();
@@ -226,8 +228,8 @@ export function AppShell({
   };
 
   const user = sessionQuery.data?.user;
-  const avatarLabel = avatarInitial(user?.display_name ?? user?.id, "?");
-  const avatarTooltip = user?.display_name ?? user?.id ?? t("topbar.profile");
+  const avatarLabel = avatarInitial(user?.display_name ?? t("topbar.profile"), "?");
+  const avatarTooltip = user?.display_name ?? t("topbar.profile");
 
   // Pick the longest href that matches activePath so nested routes (e.g.
   // /settings/agents/new) highlight only the most specific entry.
@@ -301,7 +303,6 @@ export function AppShell({
 
   return (
     <div className="x-shell" data-mobile-nav={mobileNavOpen ? "open" : "closed"}>
-      <DisplayNamePrompt />
       <NewVersionNotice />
       {mobileNavOpen ? (
         <button
@@ -385,7 +386,14 @@ export function AppShell({
             );
           })}
         </nav>
-        {canCompose ? (
+        {canCompose && stopped ? (
+          <button type="button" className="x-compose" data-tip={t("nav.newConversation")} disabled>
+            <svg {...ICON} aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span className="x-nav-label">{t("nav.newConversation")}</span>
+          </button>
+        ) : canCompose ? (
           <Link href="/compose" className="x-compose" data-tip={t("nav.newConversation")}>
             <svg {...ICON} aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -432,6 +440,7 @@ export function AppShell({
       <ColumnHandle column="nav" />
 
       <section className="x-main">
+        <RestrictionNotice />
         <header className="x-head">
           {/* Phones: the avatar opens the drawer (as on X). */}
           <button
@@ -476,7 +485,7 @@ export function AppShell({
         })}
       </nav>
       {/* Not on the compose page itself: it would cover what is being written. */}
-      {canCompose && !activePath.startsWith("/compose") ? (
+      {canCompose && !stopped && !activePath.startsWith("/compose") ? (
         <Link href="/compose" className="x-fab" aria-label={t("nav.newConversation")}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19" />

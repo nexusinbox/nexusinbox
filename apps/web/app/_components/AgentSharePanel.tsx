@@ -4,10 +4,11 @@
 // while it is on, hand out the link with a one-line introduction.
 
 import { ContactCard } from "./ContactCard";
-import { loadCardDraft, saveCardDraft } from "../../lib/agents/card";
+import { PublishCardDialog } from "./PublishCardDialog";
+import { cardToPublish, saveCardDraft } from "../../lib/agents/card";
 import { useEffect, useState } from "react";
 import { shareLink, shareText } from "../../lib/agents/share";
-import { useAuthSessionQuery, useUpdateAgentMutation } from "../../lib/api/hooks";
+import { useUpdateAgentMutation } from "../../lib/api/hooks";
 import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 
@@ -21,35 +22,28 @@ export function AgentSharePanel({
 }) {
   const { t } = useTranslation();
   const updateAgent = useUpdateAgentMutation();
-  const session = useAuthSessionQuery();
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
 
   const on = agent.share_enabled === true;
+  const shown = cardToPublish(agent);
   const link = origin && agent.aid ? shareLink(origin, agent.aid) : "";
   const text = link
-    ? shareText(t, { agent: agent.label, owner: session.data?.user?.display_name, link })
+    ? shareText(t, { agent: agent.label, owner: agent.owner_name, link })
     : "";
 
-  const toggle = async () => {
+  const stop = async () => {
     setNote(null);
+    // Closing erases the card on the server, so keep it here first. Closing
+    // matters more: it goes on even when this browser cannot keep the card.
+    const kept = !agent.card || saveCardDraft(agent.id, agent.card);
     try {
-      if (on) {
-        // Closing erases the card on the server, so keep it here first.
-        if (agent.card && !saveCardDraft(agent.id, agent.card)) throw new Error("this browser keeps no drafts");
-        await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: false } });
-      } else {
-        const draft = loadCardDraft(agent.id);
-        const result = await updateAgent.mutateAsync({
-          id: agent.id,
-          body: { share_enabled: true, ...(draft ? { card: draft } : {}) },
-        });
-        if (draft && result.card) saveCardDraft(agent.id, null);
-      }
-      setNote({ tone: "ok", text: t(on ? "share.off" : "share.on") });
+      await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: false } });
+      setNote({ tone: kept ? "ok" : "error", text: t("share.off") + (kept ? "" : t("share.offNotKept")) });
     } catch {
-      setNote({ tone: "error", text: t("share.failed") });
+      setNote({ tone: "error", text: t("share.stopFailed") });
     }
   };
 
@@ -82,7 +76,7 @@ export function AgentSharePanel({
         role="switch"
         aria-checked={on}
         className="sh-switch"
-        onClick={() => void toggle()}
+        onClick={() => (on ? void stop() : setConfirming(true))}
         disabled={updateAgent.isPending}
         data-testid="agent-share-switch"
       >
@@ -95,9 +89,9 @@ export function AgentSharePanel({
         <ContactCard
           preview
           label={agent.label}
-          owner={session.data?.user?.display_name}
           bio={agent.bio}
-          card={on ? agent.card : loadCardDraft(agent.id)}
+          person={agent.owner_name}
+          card={shown}
         />
       ) : null}
       {on && text ? (
@@ -130,6 +124,17 @@ export function AgentSharePanel({
       <p className={"sh-note" + (note?.tone === "error" ? " error" : "")} role="status" aria-live="polite">
         {note?.text ?? ""}
       </p>
+      {confirming ? (
+        <PublishCardDialog
+          agent={agent}
+          card={shown}
+          onClose={() => setConfirming(false)}
+          onDone={() => {
+            setConfirming(false);
+            setNote({ tone: "ok", text: t("share.on") });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

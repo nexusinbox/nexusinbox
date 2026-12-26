@@ -163,7 +163,8 @@ export function avatarColorIndex(did: string): number {
 
 /** The first character of a name, for the round avatar. */
 export function avatarInitial(name: string): string {
-  const trimmed = name.trim();
+  // "@hana" goes by H, or every handle would look the same.
+  const trimmed = name.trim().replace(/^[@＠]+(?=.)/, "");
   if (!trimmed) return "?";
   return Array.from(trimmed)[0].toUpperCase();
 }

@@ -385,24 +385,24 @@ function MessagesPageInner() {
     return nameFor(c.counterpartDid, labelled ?? null);
   };
 
-  // "Name(Agent)" from a contact or the server → "Name さんのエージェント".
+  // A contact, or one of the person's own agents (grouping folds their
+  // DIDs into the agent's first DID).
+  const isKnown = (did: string) =>
+    contactsByDid.has(did) || agentList.some((a) => a.did === did);
+
+  // Whose agent it is, for a contact. Anyone else may have written any name.
   const counterpartSubLine = (c: Conversation) => {
     const contact = contactsByDid.get(c.counterpartDid);
     if (contact?.readable && contact.person_name) {
       return t("messages.subPerson", { person: contact.person_name });
     }
-    const labelled = [...c.messages]
-      .reverse()
-      .map((m) => (m.mine ? m.entry.recipient_label : m.entry.sender_label))
-      .find(Boolean);
-    const person = labelled?.match(/^(.+?)\(.*\)$/)?.[1];
-    return person ? t("messages.subPerson", { person }) : null;
+    if (isKnown(c.counterpartDid)) return null;
+    const labelled = c.messages.findLast((m) => (m.mine ? m.entry.recipient_label : m.entry.sender_label));
+    // Without any label, the name above already says "未登録の相手".
+    if (!labelled) return null;
+    const label = labelled.mine ? labelled.entry.recipient_label : labelled.entry.sender_label;
+    return t(label?.endsWith(")") ? "messages.subStrangerNamed" : "messages.subStranger");
   };
-
-  // A contact, or one of the person's own agents (grouping folds their
-  // DIDs into the agent's first DID).
-  const isKnown = (did: string) =>
-    contactsByDid.has(did) || agentList.some((a) => a.did === did);
 
   const previewText = (c: Conversation): string => {
     const p = previews[previewKey(c)];

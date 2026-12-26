@@ -452,6 +452,7 @@ fn expected_summary() -> RetentionSummary {
         send_counters: 0,
         agent_drafts: 0,
         oauth: 0,
+        restrictions: 0,
         errors: 0,
     }
 }

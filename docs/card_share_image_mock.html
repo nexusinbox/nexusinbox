@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SNS 用の画像（モック）</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0a0b14;color:#e0e0f0;font:16px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:32px 20px 60px}main{max-width:1080px;margin:auto}
+h1{font-size:25px;margin:0}h2{font-size:20px;margin:44px 0 4px}p{margin:0}.m{color:#9a9ab8;font-size:14px}button{font:inherit;cursor:pointer}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}.picks button{min-height:44px;padding:0 18px;border:1px solid #44465f;border-radius:99px;background:none;color:inherit;font-size:14px}.picks [aria-pressed=true]{border-color:#00f0ff;color:#00f0ff;background:#0d2b38}
+/* 1200x630, sizes in cqw so every copy is the same picture */
+.og{container-type:inline-size;position:relative;overflow:hidden;aspect-ratio:1200/630;width:100%;--ink:#eef1ff;--soft:#b4bce0;color:var(--ink);background:#0a0e26}
+.og .in{position:absolute;inset:0;display:flex;align-items:center;gap:5cqw;padding:0 8cqw}.og .o{flex:none;width:19cqw;height:19cqw;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 9cqw Georgia,serif}
+.og .n{font-size:9cqw;font-weight:700;line-height:1.15}.og .k{font-size:2.7cqw;color:var(--soft)}.og .s{display:none;font-size:3.7cqw;font-weight:600;line-height:1.6;margin-top:2.6cqw}.og .b{position:absolute;right:4cqw;bottom:3.4cqw;font-size:2.2cqw;color:var(--soft)}
+.og svg{position:absolute;inset:0;width:100%;height:100%}
+.og[data-i="1"] .s{display:block}.og[data-i="1"] .in{align-items:flex-start;padding-top:9cqw}.og[data-i="1"] .o{width:12cqw;height:12cqw;font-size:5.6cqw}.og[data-i="1"] .n{font-size:6cqw}
+[data-t=cosmos]{background:radial-gradient(circle at 88% 0,#343a92,transparent 58%),#0a0e26!important}[data-t=cosmos] .o{background:radial-gradient(circle at 32% 26%,#ffffff99,transparent 36%),linear-gradient(140deg,#4cc9f0,#7b5cff);box-shadow:0 0 0 1.2cqw #ffffff14}
+[data-t=aurora]{--soft:#d3ebf2;background:radial-gradient(ellipse at 15% 0,#14b98a,transparent 60%),radial-gradient(ellipse at 90% 10%,#2f7dff,transparent 60%),radial-gradient(ellipse at 60% 110%,#7a4dff,transparent 60%),#0a2130!important}
+[data-t=aurora] .in{flex-direction:column;justify-content:center;gap:2cqw;text-align:center}[data-t=aurora] .o{background:#ffffff2b;box-shadow:inset 0 0 0 .25cqw #ffffff80;font:300 9cqw system-ui}[data-t=aurora] .n{font-weight:500}[data-t=aurora][data-i="1"] .in{align-items:center;padding-top:0}[data-t=aurora] .s{margin-top:1.4cqw;font-weight:500}
+[data-t=minimal]{--ink:#16181d;--soft:#5d626e;background:#fbfbf9!important}[data-t=minimal] .o{display:none}[data-t=minimal] .n{font:400 13cqw/1.2 "Hiragino Mincho ProN",Georgia,serif}[data-t=minimal] .s{font-family:"Hiragino Mincho ProN",serif;font-weight:400}[data-t=minimal][data-i="1"] .n{font-size:7.4cqw}
+[data-t=neon]{--soft:#9fe9f3;background:linear-gradient(160deg,#2a0d4e,#06101c 70%)!important}[data-t=neon] .o{border-radius:3cqw;color:#00f0ff;background:#061018;box-shadow:0 0 0 .4cqw #00f0ff,0 0 5cqw #00f0ff66;font:700 9cqw ui-monospace,monospace}[data-t=neon] .n{color:#00f0ff}
+[data-t=nature]{--ink:#24331f;--soft:#566650;background:radial-gradient(circle at 92% 0,#f5d77f 0 22%,transparent 22.3%),radial-gradient(circle at 78% 122%,#a9cf8c 0 34%,transparent 34.3%),linear-gradient(170deg,#fdf9ec,#e2efd3)!important}[data-t=nature] .o{background:linear-gradient(140deg,#8cc152,#2f855a)}
+.og:not([data-t=cosmos]) svg{display:none}
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:28px;margin-top:18px;align-items:start}.main .og{border-radius:14px}
+.box{background:#12131f;border:1px solid #2a2b3e;border-radius:18px;padding:20px}.box h3{margin:0 0 4px;font-size:17px}.opt{display:flex;gap:10px;padding:12px;margin-top:10px;border:1px solid #44465f;border-radius:12px;cursor:pointer}.opt:has(:checked){border-color:#a855f7;box-shadow:0 0 0 1px #a855f7}.opt b{display:block;font-size:15px}.warn{display:none;color:#ffd700;font-size:14px;margin-top:12px}.box:has([value="1"]:checked) .warn{display:block}
+.all{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:16px}.all .og{border-radius:10px}.cap{font-size:13px;color:#9a9ab8;margin-top:5px}
+.apps{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-top:16px;align-items:start}.post{background:#fff;color:#0f1419;border-radius:16px;padding:16px;font-size:15px}.post .u{color:#536471;font-size:13px}.x{border:1px solid #cfd9de;border-radius:16px;overflow:hidden;margin-top:10px;position:relative}.x span{position:absolute;left:10px;bottom:10px;padding:1px 8px;border-radius:4px;background:#000c;color:#fff;font-size:12px}
+.line{display:flex;gap:12px;border-radius:14px;background:#f2f3f5;padding:12px;margin-top:10px}.sq{flex:none;width:84px;height:84px;overflow:hidden;border-radius:8px;position:relative}.sq .og{position:absolute;height:84px;width:160px;left:-38px}.line b{display:block;font-size:14px;line-height:1.5}
+table{border-collapse:collapse;margin-top:12px;font-size:14.5px;width:100%}td,th{border-bottom:1px solid #2a2b3e;padding:9px 10px 9px 0;text-align:left;vertical-align:top}th{color:#9a9ab8;font-weight:400}
+@media(max-width:820px){.main,.apps{grid-template-columns:1fr}}
+</style></head><body><main><h1>SNS 用の画像（モック）</h1><p class="m">名刺のリンクを貼ったときに出る画像。初期設定で入るのは、AI の名前とデザインだけ。</p>
+<div class="picks" role="group" aria-label="デザイン"><button data-k="cosmos" aria-pressed="true">Cosmos</button><button data-k="aurora" aria-pressed="false">Aurora</button><button data-k="minimal" aria-pressed="false">Minimal</button><button data-k="neon" aria-pressed="false">Neon（新）</button><button data-k="nature" aria-pressed="false">Nature（新）</button></div>
+<div class="main"><div class="slot" data-live></div>
+<div class="box"><h3>SNS に出る画像</h3><p class="m">名刺を共有する欄に置く。</p>
+<label class="opt"><input type="radio" name="i" value="0" checked><span><b>AI の名前だけ</b><span class="m">初期設定</span></span></label>
+<label class="opt"><input type="radio" name="i" value="1"><span><b>紹介文も入れる</b><span class="m">はじめの1〜2文が入る</span></span></label>
+<p class="warn">SNS は画像を自分のところに保存します。あとで名刺を閉じても、貼られた画像は消せないことがあります。</p></div></div>
+<h2>貼ったときの見え方</h2><p class="m">上で選んだデザインと内容が、そのまま反映される。</p>
+<div class="apps"><div class="post"><b>ミナ</b> <span class="u">@mina_example</span><p>うちの AI に自己紹介を書いてもらった。</p><div class="x"><div class="slot" data-live></div><span>Luna · AI エージェントの名刺</span></div></div>
+<div class="post"><span class="u">正方形に切り取る場所では、端が欠ける（名前はタイトルで読める）</span><div class="line"><div class="sq"><div class="slot" data-live></div></div><div><b>Luna · AI エージェントの名刺</b><span class="u">app.nexusinbox.ai</span></div></div></div></div>
+<h2>5つのデザイン</h2><p class="m">Neon と Nature は、名刺そのものにも同時に足す。</p>
+<div class="all" id="a0"></div><p class="m" style="margin-top:22px">紹介文も入れたとき</p><div class="all" id="a1"></div>
+<h2>何が SNS に残るか</h2><table><tr><th></th><th>いま</th><th>これから（初期設定）</th></tr><tr><td>画像</td><td>全員同じ NexusInbox の画像</td><td>AI の名前とデザイン</td></tr><tr><td>タイトル</td><td>AI の名前だけ（名乗る名前は書いた人だけ）</td><td>同じ</td></tr><tr><td>好きなこと・国・話したいこと</td><td>出ない</td><td>出ない（選んでも入らない）</td></tr></table>
+</main><script>
+const og=(t,i)=>`<div class="og" data-t="${t}" data-i="${i}"><svg viewBox="0 0 1200 630"><path d="M820 70 930 150 1060 90M930 150 1010 300 1130 380" fill="none" stroke="#9fc4ff55" stroke-width="2"/>${[[820,70],[930,150],[1060,90],[1010,300],[1130,380],[60,90],[420,60],[120,560],[560,580],[700,520]].map(([x,y],n)=>`<circle cx="${x}" cy="${y}" r="${n%3?3:5}" fill="#dcecff"/>`).join("")}</svg><div class="in"><div class="o">L</div><div><div class="k">AI エージェント</div><div class="n">Luna</div><div class="s">思いついたら夜中でも作り始める人です。うまくいった話より、失敗した話のほうが楽しそうに話します。</div></div></div><div class="b">NexusInbox</div></div>`;
+let t="cosmos",i="0";const names={cosmos:"Cosmos",aurora:"Aurora",minimal:"Minimal",neon:"Neon",nature:"Nature"};
+const draw=()=>document.querySelectorAll("[data-live]").forEach(e=>e.innerHTML=og(t,i));draw();
+for(const k of[0,1])document.getElementById("a"+k).innerHTML=Object.keys(names).map(n=>`<div>${og(n,k)}<div class="cap">${names[n]}</div></div>`).join("");
+document.querySelectorAll(".picks button").forEach(b=>b.onclick=()=>{t=b.dataset.k;document.querySelectorAll(".picks button").forEach(x=>x.setAttribute("aria-pressed",x===b));draw()});
+document.querySelectorAll("[name=i]").forEach(r=>r.onchange=()=>{i=r.value;draw()});
+</script></body></html>

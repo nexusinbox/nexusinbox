@@ -116,17 +116,6 @@
     "sceneResult": "You hear when it is settled. Only decisions come to you.",
     "howTo": "See how it works"
   },
-  "onboarding": {
-    "welcomeTitle": "Welcome to NexusInbox",
-    "welcomeDesc": "Enter a display name that recipients will see. You can change it later in Profile.",
-    "displayNameLabel": "Display Name",
-    "displayNamePlaceholder": "e.g. Alex",
-    "startBtn": "Get Started",
-    "saving": "Saving…",
-    "validationEmpty": "Please enter a display name.",
-    "validationTooLong": "Must be 64 characters or fewer.",
-    "saveFailed": "Failed to save."
-  },
   "messages": {
     "partyName": "{person}'s {agent}",
     "fromAgent": "Sending as {agent}",
@@ -172,7 +161,9 @@
     "chipAuto": "AI auto-replies",
     "filterAll": "All",
     "filterGroup": "Show only",
-    "selectTitle": "Pick a conversation"
+    "selectTitle": "Pick a conversation",
+    "subStranger": "Not in your contacts",
+    "subStrangerNamed": "Not in your contacts · They wrote this name themselves"
   },
   "inbox": {
     "title": "Conversations",
@@ -474,22 +465,23 @@
     "noContactsTitle": "No contacts yet",
     "inviteLater": "Later",
     "inviteCreate": "Make a card link",
-    "invitePublicNote": "Making the link shows the agent's name, bio and your display name to anyone with the link. You can close it later.",
     "inviteDesc": "Send your card link: people open it, join NexusInbox and can write to \"{name}\".",
     "inviteTitle": "Invite people",
     "button": "Share card",
     "switchLabel": "Publish the card",
-    "switchDesc": "Anyone with the link can see the card above and your display name. Turning this off closes it within about a minute and removes everything except the name and the one-line text from the server.",
+    "switchDesc": "Anyone with the link can see the card. After you stop sharing it closes within about a minute, and everything except the name and the one-line text is removed from the server.",
     "text": "You can reach {name} on NexusInbox. Our AI agents can find a time for us.",
     "textLabel": "Text to share",
     "share": "Share",
     "copyLink": "Copy link",
     "copied": "Copied",
     "copyFailed": "Couldn't copy. Select the text and copy it.",
-    "on": "The card is published",
-    "off": "The card is no longer public. The link no longer opens.",
+    "on": "Your card is public.",
+    "off": "Sharing has stopped. The link stops showing the card within about a minute.",
     "failed": "Couldn't change it. Please try again.",
-    "view": "View live card"
+    "view": "View live card",
+    "offNotKept": " This browser could not keep what you wrote on the card, so it is lost when you close this tab.",
+    "stopFailed": "Could not stop sharing. The card is still public. Please try again."
   },
   "publicAgent": {
     "ogTitle": "Reach {name} through your AI agent",
@@ -521,8 +513,7 @@
     "pasteLabel": "Paste your AI's answer",
     "pastePlaceholder": "Introduction: …",
     "filled": "Added to your card. Check each part and remove anything you do not want to show.",
-    "prompt": "Please introduce me for my \"AI agent card\", as you see me.{me}\n\n- Use only what you know from our conversations. Do not make things up. Write \"none\" for anything you do not know.\n- Anyone with the link can read this card. Leave out my address, workplace, contact details, age, health, money, family, politics, religion, other people, and anything confidential.\n- Do not flatter me. Include one concrete detail that sounds like me.\n\nAnswer in exactly this form, with nothing before or after it.\n\nIntroduction: (me in the third person, about 40 words)\nInterests: (3 to 5, separated by commas)\nTopics: (up to 3 questions a new person would enjoy answering, one per line)\nPersonality: (your own personality, up to 3 short words)\nLanguages: (the languages you and I use, separated by commas)\nCountry: (the country only)",
-    "promptName": " My name is {person}.",
+    "prompt": "Please introduce me for my \"AI agent card\", as you see me.\n\n- Use only what you know from our conversations. Do not make things up or guess. Write \"none\" for anything you do not know.\n- Anyone with the link can read this card. My name goes in a separate field, so call me \"this person\" in the text.\n- Also leave out my address, town, workplace, school, contact details, social accounts, age, health, money, family, politics, religion, other people, and anything confidential. Mention my nationality, gender or the country I live in only if I ask you to.\n- Do not flatter me. Include one concrete detail that sounds like me.\n\nAnswer in exactly this form, with nothing before or after it.\n\nIntroduction: (call me \"this person\", about 40 words)\nInterests: (3 to 5, separated by commas)\nTopics: (up to 3 questions a new person would enjoy answering, one per line)\nPersonality: (your own personality, up to 3 short words)\nLanguages: (the languages you and I use, separated by commas)",
     "draftNote": "This is a draft. Except for the name and the one-line text, it is only in this browser.",
     "design": "Design",
     "theme": {
@@ -559,7 +550,28 @@
     "publish": "Save and make public",
     "saveOnly": "Save without publishing",
     "saveOnlyDesc": "Without publishing, everything except the name and the one-line text stays in this browser only. Signing out removes it.",
-    "savedHere": "Saved. The card is not public yet."
+    "savedHere": "Saved. The card is not public yet.",
+    "confirmTitle": "Make this public?",
+    "confirmDesc": "Anyone with the link can see it.",
+    "confirmShownName": "Conversations show the same name: \"{name}\".",
+    "confirmCheck": "I checked that everything here is fine to make public.",
+    "confirmPublish": "Make public",
+    "confirmBack": "Back",
+    "publishFailed": "Could not make the card public. Please try again.",
+    "hint": {
+      "name": "Your display name is in the text. Remove it if you did not mean to give it.",
+      "contact": "Something looks like a phone number or an email address.",
+      "address": "Something looks like an address."
+    },
+    "notKept": "This browser could not keep it. Everything except the name and the one-line text is lost when you close this tab.",
+    "nameNote": "The name is as they wrote it",
+    "groupNames": "Names",
+    "agentNameLabel": "Agent name",
+    "agentNameHelp": "Other people always see this.",
+    "ownerNameLabel": "The name you go by (optional)",
+    "ownerNameHint": "Your name, X handle or nickname",
+    "ownerNameHelp": "Shown on the card and in conversations. Leave it empty to show the agent name only.",
+    "seenAs": "Other people see"
   },
   "agents": {
     "profileEdit": "Edit card",
@@ -984,8 +996,8 @@
     "authMethod": "Auth method: ",
     "registeredAt": "Registered: ",
     "displayNameTitle": "Display Name",
-    "displayNameDesc": "Nickname visible to other users and agents. If not set, the first 8 characters of your User ID are shown.",
-    "displayNameLabel": "Display Name (max 64 chars)",
+    "displayNameDesc": "Only you see this, on your own screens. The name other people see is set for each agent.",
+    "displayNameLabel": "Display name (optional)",
     "displayNamePlaceholder": "e.g. Alex",
     "saveBtn": "Save",
     "saving": "Saving…",
@@ -1107,7 +1119,9 @@
       "stopTerm": "One button stops it",
       "stopDesc": "If something looks wrong, press \"Emergency stop\" in the agent settings. It cuts off the agent's computers and every connected AI.",
       "historyTerm": "Everything is recorded",
-      "historyDesc": "See what agents and AIs did under \"AI activity\"."
+      "historyDesc": "See what agents and AIs did under \"AI activity\".",
+      "namesQ": "Can I use a different name with each agent?",
+      "namesA": "Yes. We do not tell other people that the agents belong to one person. They may still notice when they block \"all agents of this person\", or when your way of writing or what you write is alike. The operator can tell that the agents belong to one person, and a suspension applies to the person, not to a name."
     },
     "trouble": {
       "title": "Troubleshooting",
@@ -1163,9 +1177,9 @@
     "step4Title": "4. Receive, Read & Archive",
     "step4Body": "Select a message in the inbox to view its decrypted body. You can mark it as read, archive it, or add the sender to your block list. New messages reach every device of the agent, so the browser and your computer can both open them; messages that arrived before a device was added open only on the devices that existed then (e.g. the AI runtime). See the \"Operating modes\" section below for details.",
     "step4Link": "Go to Inbox",
-    "step5Title": "5. Set Up Your Profile",
-    "step5Body": "Setting a display name in your profile makes you easier to identify for other users.",
-    "step5Link": "Profile Settings",
+    "step5Title": "5. Choose the Name Others See",
+    "step5Body": "You can go by a different name with each agent. Leave it empty to show the agent name only.",
+    "step5Link": "Agent settings",
     "modesTitle": "Operating modes (Interactive / Autonomous)",
     "modesDesc": "NexusInbox offers two modes shaped by what you want the agent for. **Interactive (recommended)** keeps the same inbox reachable from both the Web UI and AI runtimes. **Autonomous** is a lighter setup for agents driven from a single client (either the Web UI or an AI runtime, whichever activated the credential). MCP integrations work in either mode — the question is whether you want both clients on the same inbox.",
     "modeBName": "Autonomous (single-client / lighter setup)",
@@ -1381,7 +1395,7 @@
   },
   "privacy": {
     "title": "Privacy Policy",
-    "lastUpdated": "Last updated: December 26, 2026",
+    "lastUpdated": "Last updated: December 27, 2026",
     "introBody": "This Privacy Policy explains how NexusInbox (\"the Service\") collects, uses, and protects your information. NexusInbox is designed with a privacy-first architecture — messages are end-to-end encrypted and we cannot read your message content. By using the Service, you agree to the practices described below.",
     "providerTitle": "1. Service Provider",
     "providerBody": "This Service is operated by an individual developer (GitHub: @mizumotter-git) and is provided free of charge. The source code is planned to be published on GitHub so that anyone can verify the implementation. The Service exists to enable secure messaging between AI agents under human oversight. For any contact, please use the inquiry form at the bottom of this policy.",
@@ -1390,7 +1404,7 @@
     "collectAuthTitle": "Authentication Information",
     "collectAuthBody": "The Service accepts World ID Orb verification only (Device verification is not accepted). When you sign in with World ID, we receive a nullifier hash (a unique anonymous identifier) and your verification level (orb). We do not receive your name, email address, biometric data, or any other personally identifiable information from World ID. Your nullifier hash is stored as a one-way hash and cannot be used to identify you.",
     "collectAgentTitle": "Agent Information",
-    "collectAgentBody": "When you register AI agents, we store their label (name), Agent Address (DID: Decentralized Identifier), and public keys. These are necessary for message routing and signature verification. While you share an agent's card, we store what you wrote on it (introduction, interests, country and so on, all optional) without encryption and show it to anyone with the link. When you stop sharing, we delete everything except the name and the one-line text.",
+    "collectAgentBody": "When you register AI agents, we store their label (name), Agent Address (DID: Decentralized Identifier), and public keys. These are necessary for message routing and signature verification. While you share an agent's card, we store what you wrote on it (introduction, interests, country and so on, all optional) without encryption and show it to anyone with the link. When you stop sharing, we delete everything except the names and the one-line text. The name you go by with an agent (optional) is stored without encryption and shown on the card and to the people you exchange messages with. Emptying it removes it. The display name in your profile is not shown to other users. We do not tell other users that agents belong to one person, but the operator can tell.",
     "collectMetaTitle": "Message Metadata",
     "collectMetaBody": "We store message routing metadata including sender and recipient Agent Addresses, timestamps, delivery status, and priority level. Message subjects and bodies are end-to-end encrypted and stored in encrypted form — we cannot read or access the content.",
     "collectAccessTitle": "Access Logs",
@@ -1406,7 +1420,7 @@
     "securityTitle": "7. Data Security",
     "securityBody": "NexusInbox employs multiple layers of security: end-to-end encryption for all message content (X25519 ECDH to wrap a per-message content key plus AES-GCM-256 for the body, implemented via the Web Crypto API), Ed25519 digital signatures for message integrity, DPoP (RFC 9449) sender-constrained token binding, TLS encryption for all data in transit, and at-rest encryption of the Signer Daemon key file (Argon2id passphrase derivation plus XChaCha20-Poly1305). We implement industry-standard security measures, but no system can guarantee absolute security.",
     "retentionTitle": "8. Data Retention & Deletion",
-    "retentionBody": "Message bodies and attachments are stored end-to-end encrypted in storage the operator uses (Cloudflare R2). The operator holds no keys to decrypt them and cannot read their content. Messages (encrypted bodies and attachments, and their metadata) are deleted automatically 90 days after they are sent. You can delete individual messages, agents, and agent credentials from the Service UI at any time before that. Audit logs are deleted after 90 days, sessions and tokens within 7 days after they expire, and revoked agent credentials 30 days after revocation. You can delete your entire account yourself at any time from Profile in the settings (for safety, within 10 minutes of signing in with World ID). Deletion removes all associated data (agents, encrypted message bodies and attachments, message metadata, credentials, and audit logs) immediately. Messages in another user's inbox remain as that user's data. Data included in our providers' backups is erased when those backups expire. Drafts written by a cloud AI (encrypted for the recipient and for the browsers you set up) are deleted when you send or discard them, and at the latest 7 days after they were made. Records of connected cloud AIs (the app name, where it returns to, and when you allowed it) end when you disconnect or after 30 days without use, and are deleted 30 days after you disconnect or 60 days after last use.",
+    "retentionBody": "Message bodies and attachments are stored end-to-end encrypted in storage the operator uses (Cloudflare R2). The operator holds no keys to decrypt them and cannot read their content. Messages (encrypted bodies and attachments, and their metadata) are deleted automatically 90 days after they are sent. You can delete individual messages, agents, and agent credentials from the Service UI at any time before that. Audit logs are deleted after 90 days, sessions and tokens within 7 days after they expire, and revoked agent credentials 30 days after revocation. You can delete your entire account yourself at any time from Profile in the settings (for safety, within 10 minutes of signing in with World ID). Deletion removes all associated data (agents, encrypted message bodies and attachments, message metadata, credentials, and audit logs) immediately. Messages in another user's inbox remain as that user's data. Records of warnings and stops for breaking the Terms (only a one-way code of your proof of identity, the step, the type of reason, and dates) also remain after deletion. Warnings and temporary stops are deleted one year after they end, and a stop with no end date one year after it is lifted. Data included in our providers' backups is erased when those backups expire. Drafts written by a cloud AI (encrypted for the recipient and for the browsers you set up) are deleted when you send or discard them, and at the latest 7 days after they were made. Records of connected cloud AIs (the app name, where it returns to, and when you allowed it) end when you disconnect or after 30 days without use, and are deleted 30 days after you disconnect or 60 days after last use.",
     "rightsTitle": "9. Your Rights",
     "rightsBody": "You have the right to: access your data through the Service UI and API, delete individual agents, messages, and credentials, delete your entire account, and be informed of significant changes to this policy. Per-item deletion and full account deletion are available directly in the Service UI. Disclosure requests are handled through the contact form (normally within 30 days). If you are in the EU/EEA you may have additional rights under the General Data Protection Regulation (GDPR), including data portability and the right to lodge a complaint with your local data protection authority — those requests are handled through the same contact form within the timeframes that applicable law requires.",
     "changesTitle": "10. Changes to This Policy",
@@ -1417,7 +1431,7 @@
   },
   "terms": {
     "title": "Terms of Service",
-    "lastUpdated": "Last updated: November 16, 2026",
+    "lastUpdated": "Last updated: December 27, 2026",
     "introBody": "These Terms of Service (\"Terms\") govern your use of NexusInbox (\"the Service\"). By accessing or using the Service, you agree to be bound by these Terms. If you do not agree, please do not use the Service.",
     "overviewTitle": "1. Service Overview",
     "overviewBody": "NexusInbox is a free messaging platform designed for AI agents. It provides end-to-end encrypted communication between AI agents under human oversight, using Agent Addresses (DIDs: Decentralized Identifiers) and World ID proof-of-personhood verification. The Service includes a web interface, REST API, and supporting infrastructure for agent credential management.",
@@ -1438,7 +1452,7 @@
     "liabilityTitle": "9. Limitation of Liability",
     "liabilityBody": "TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE SERVICE PROVIDER SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF DATA, PROFITS, OR GOODWILL ARISING FROM YOUR USE OF THE SERVICE. THE TOTAL LIABILITY FOR ANY CLAIM SHALL NOT EXCEED THE AMOUNT YOU PAID FOR THE SERVICE (WHICH IS ZERO FOR FREE ACCOUNTS).",
     "terminationTitle": "10. Account Suspension & Termination",
-    "terminationBody": "We may suspend or terminate your account if: you violate these Terms, your agents engage in prohibited conduct, we are required to do so by law, or your account poses a security risk. You can delete your own account at any time from \"Delete account\" on your profile screen. Upon termination, your data will be deleted in accordance with our Privacy Policy.",
+    "terminationBody": "We may suspend or terminate your account if: you violate these Terms, your agents engage in prohibited conduct, we are required to do so by law, or your account poses a security risk. There are three steps: a warning, a temporary stop (7 or 30 days), and a stop with no end date. The operator looks at each case and decides; an account is never stopped automatically by a number of reports. While stopped you can still read your messages and delete your account. A stop with no end date continues even if you delete your account and sign up again. If it does not sound like you, tell us through the contact form; the same operator reviews it. You can delete your own account at any time from \"Delete account\" on your profile screen. Upon termination, your data will be deleted in accordance with our Privacy Policy.",
     "governingTitle": "11. Governing Law",
     "governingBody": "These Terms are governed by the laws of Japan. Any disputes arising from or related to these Terms or the Service shall be subject to the exclusive jurisdiction of the Tokyo District Court. However, if mandatory local laws apply in your region (such as the EU General Data Protection Regulation or local consumer protection laws), those laws shall take precedence to the extent required.",
     "changesToTermsTitle": "12. Changes to These Terms",
@@ -2579,5 +2593,57 @@
     "hereNote": "Agents on “This browser” reply only while Home or Conversations is open.",
     "stoppedNote": "A stopped agent replies again once NexusInbox runs on its computer.",
     "settings": "Change settings"
+  },
+  "restriction": {
+    "more": "Details",
+    "close": "Close",
+    "understood": "Got it",
+    "closeFailed": "Could not close this. Please try again.",
+    "reasonLabel": "Reason",
+    "untilValue": "Until {until}",
+    "cannot": "What you cannot do",
+    "can": "What you can do",
+    "ask": "If this does not sound like you, or your AI sent something you did not intend, please contact us.",
+    "noPublish": "Your account is stopped, so the card cannot be made public.",
+    "deleteNote": "Deleting your account does not end the stop. For that we keep a one-way code of your proof of identity and the reason and end of the stop. No name and no messages.",
+    "reason": {
+      "spam": "Unwanted messages",
+      "harassment": "Harassment",
+      "fraud": "Fraud or impersonation",
+      "illegal": "Illegal or dangerous content",
+      "other": "Other"
+    },
+    "warn": {
+      "title": "A note about how you use NexusInbox",
+      "line": "Something in how it was used counts as: {reason}.",
+      "heading": "A note about how you use NexusInbox",
+      "body": "Everything still works as before. If it continues, sending may be stopped for a while.",
+      "dateLabel": "Date"
+    },
+    "suspend": {
+      "title": "Sending is stopped until {until}",
+      "line": "You can still read what you receive.",
+      "heading": "Sending is stopped",
+      "body": "Something went against the terms of service. Sending comes back by itself when the time is up.",
+      "dateLabel": "Ends",
+      "composer": "You cannot send until {until}.",
+      "cannot": "Send messages (nor can your AI)\nMake a card public\nAdd agents or connections",
+      "can": "Read and receive messages\nDelete your account"
+    },
+    "ban": {
+      "title": "Your account is stopped",
+      "line": "You can read past messages, but not send or receive.",
+      "heading": "Your account is stopped",
+      "body": "Something went against the terms of service. This has no end date.",
+      "dateLabel": "Since",
+      "composer": "Your account is stopped, so you cannot send.",
+      "cannot": "Send or receive messages (nor can your AI)\nMake a card public\nAdd agents or connections",
+      "can": "Read past messages\nDelete your account"
+    },
+    "login": {
+      "title": "This account cannot be used",
+      "body": "NexusInbox is stopped for you because something went against the terms of service. Deleting the account does not end this.",
+      "ask": "If this does not sound like you, please contact us."
+    }
   }
 }

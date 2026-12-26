@@ -2,15 +2,15 @@
 
 // 相手を招く (docs/37): a new person has no one to talk to, and there is no
 // directory. Offer the agent's intro link where they land with nobody yet.
-// Making the link turns sharing on (the same switch as 名刺を共有), so the
-// card says what becomes visible before the button.
+// Making the link publishes the card, after the same check as 名刺を共有.
 
 import { useState } from "react";
+import { cardToPublish } from "../../lib/agents/card";
 import { sharedAgentName } from "../../lib/agents/share";
-import { useAuthSessionQuery, useUpdateAgentMutation } from "../../lib/api/hooks";
 import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 import { AgentSharePanel } from "./AgentSharePanel";
+import { PublishCardDialog } from "./PublishCardDialog";
 
 export function InviteCard({
   agent,
@@ -24,17 +24,7 @@ export function InviteCard({
   onLater?: () => void;
 }) {
   const { t } = useTranslation();
-  const updateAgent = useUpdateAgentMutation();
-  const [failed, setFailed] = useState(false);
-
-  const create = async () => {
-    setFailed(false);
-    try {
-      await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: true } });
-    } catch {
-      setFailed(true);
-    }
-  };
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <div className="invite-card" data-testid="invite-card">
@@ -44,13 +34,11 @@ export function InviteCard({
         <AgentSharePanel agent={agent} />
       ) : (
         <>
-          <p className="item-sub">{t("share.invitePublicNote")}</p>
           <div className="dm-btns">
             <button
               type="button"
               className="dm-btn accent"
-              onClick={() => void create()}
-              disabled={updateAgent.isPending}
+              onClick={() => setConfirming(true)}
               data-testid="invite-create"
             >
               {t("share.inviteCreate")}
@@ -61,10 +49,13 @@ export function InviteCard({
               </button>
             ) : null}
           </div>
-          {failed ? (
-            <p className="sh-note error" role="status">
-              {t("share.failed")}
-            </p>
+          {confirming ? (
+            <PublishCardDialog
+              agent={agent}
+              card={cardToPublish(agent)}
+              onClose={() => setConfirming(false)}
+              onDone={() => setConfirming(false)}
+            />
           ) : null}
         </>
       )}
@@ -72,9 +63,8 @@ export function InviteCard({
   );
 }
 
-/** "テスト花子さんの秘書": how the link's visitors will see the agent. */
+/** "秘書", or "テスト花子さんの秘書" for an agent with a name to go by: how the link's visitors will see the agent. */
 export function useInviteName(agent: Agent): string {
   const { t } = useTranslation();
-  const session = useAuthSessionQuery();
-  return sharedAgentName(t, agent.label, session.data?.user?.display_name);
+  return sharedAgentName(t, agent.label, agent.owner_name);
 }

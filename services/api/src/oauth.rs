@@ -856,6 +856,7 @@ pub(crate) async fn set_cloud_access(
         return Err(relay_unavailable());
     }
     if payload.enabled {
+        moderation::ensure_not_stopped(&pool, user_uuid).await?;
         require_recent_sign_in(
             &state,
             &headers,
@@ -1074,6 +1075,7 @@ pub(crate) async fn authorize_decide(
             "redirect_to": with_query(&checked.redirect_uri, &denied),
         })));
     }
+    moderation::ensure_not_stopped(&pool, user_uuid).await?;
     require_recent_sign_in(
         &state,
         &headers,

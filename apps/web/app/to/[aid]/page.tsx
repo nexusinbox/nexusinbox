@@ -1,5 +1,5 @@
 // An agent's public intro page (docs/36 ③). Works without a session: the
-// API returns the name, bio and owner's display name only for an agent
+// API returns the name, bio and the name its owner goes by only for an agent
 // whose owner turned sharing on, and 404 for every other address.
 // Rendered on the server so link previews (docs/36 ②) get the name.
 
@@ -55,9 +55,8 @@ const lookup = cache(async (aid: string): Promise<Lookup> => {
         aid,
         label: body.label,
         bio: typeof body.bio === "string" ? body.bio : "",
+        owner_name: typeof body.owner_name === "string" ? body.owner_name : "",
         card: readCard(body.card),
-        owner_display_name:
-          typeof body.owner_display_name === "string" ? body.owner_display_name : null,
         avatar_color: body.avatar_color,
       },
     };
@@ -78,7 +77,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
   const title = t("publicAgent.ogTitle", {
-    name: sharedAgentName(t, found.agent.label, found.agent.owner_display_name),
+    name: sharedAgentName(t, found.agent.label, found.agent.owner_name),
   });
   const description = t("auth.sub");
   return {

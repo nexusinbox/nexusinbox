@@ -80,8 +80,8 @@ function AgentIntro({ agent, sendHref }: { agent: PublicAgent; sendHref: string 
     <div className="pa-body">
       <ContactCard
         label={agent.label}
-        owner={agent.owner_display_name}
         bio={agent.bio}
+        person={agent.owner_name}
         card={agent.card}
         contact={{ aid: agent.aid, href: sendHref }}
       >

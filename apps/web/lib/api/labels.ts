@@ -7,8 +7,9 @@ import type { Agent, ContactEntry } from "./types";
 //
 // Precedence:
 //   1. contact entry owned by the current user (person_name + agent_label)
-//   2. server-provided label (usually "display_name(agent_label)")
-//   3. the caller's own agent, matched by any of its DIDs
+//   2. the caller's own agent, matched by any of its DIDs: its label alone
+//   3. server-provided label: "owner_name(agent_label)", or the agent's
+//      label when its owner gives no name with it (docs/52)
 //   4. "未登録の相手"
 export function resolveParticipantLabel(
   did: string | null | undefined,
@@ -28,11 +29,11 @@ export function resolveParticipantLabel(
     return contact.person_name;
   }
 
-  const trimmed = serverLabel?.trim();
-  if (trimmed) return trimmed;
-
   const own = ownAgents?.find((a) => a.did === did || a.dids?.includes(did));
   if (own) return own.label;
+
+  const trimmed = serverLabel?.trim();
+  if (trimmed) return trimmed;
 
   return "未登録の相手";
 }

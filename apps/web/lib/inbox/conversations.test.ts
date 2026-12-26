@@ -178,6 +178,7 @@ describe("helpers", () => {
   it("takes the first character for the avatar", () => {
     expect(avatarInitial("山田さんの秘書")).toBe("山");
     expect(avatarInitial(" bob")).toBe("B");
+    expect(avatarInitial("@hanaさんのLuna")).toBe("H");
     expect(avatarInitial("")).toBe("?");
   });
 

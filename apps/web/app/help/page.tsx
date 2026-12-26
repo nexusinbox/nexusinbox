@@ -189,6 +189,7 @@ export default function HelpPage() {
 
       <Section id="safe">
         <Terms prefix="safe" keys={["unread", "expiry", "human", "keys", "stop", "history"]} />
+        <Question k="guide.safe.names" id="help-names" />
       </Section>
 
       <Section id="trouble">

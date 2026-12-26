@@ -192,7 +192,7 @@ function AttentionRow({
   }, [asked]);
   const contacts = useMemo(() => indexContactsByDid(contactsQuery.data?.contacts), [contactsQuery.data]);
   const party = (did: string, label: string | null | undefined) =>
-    formatPartyLabel(resolveParticipantLabel(did, label ?? null, contacts), t);
+    formatPartyLabel(resolveParticipantLabel(did, label ?? null, contacts, agents), t);
   // With more than one agent, each row says whose it is.
   const chipAgent = agents.length < 2 ? null : agentOfItem(item, agents);
 

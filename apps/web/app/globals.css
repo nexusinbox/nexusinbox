@@ -607,6 +607,78 @@ button, input, textarea, select {
   }
 }
 
+/* A warned, stopped or banned person's notice (docs/51), above the page. */
+.rs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--warn-soft);
+}
+.rs-bar > div {
+  flex: 1;
+  min-width: 0;
+}
+.rs-bar strong {
+  display: block;
+  color: var(--warn);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+.rs-bar span {
+  font-size: var(--fs-sm);
+}
+.rs-bar .dm-btn {
+  flex: none;
+}
+.rs-bar[data-level="ban"] {
+  background: var(--danger-soft);
+}
+.rs-bar[data-level="ban"] strong {
+  color: var(--danger);
+}
+.rs-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0 0 14px;
+  font-size: var(--fs-sm);
+}
+.rs-facts dt {
+  color: var(--text-muted);
+}
+.rs-facts dd {
+  margin: 0;
+}
+.rs-lists h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.rs-lists ul {
+  margin: 2px 0 12px;
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+}
+.ic-dialog > .rs-ask,
+.ic-dialog > .ic-shown {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.x-compose:disabled {
+  border: 0;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 640px) {
+  .rs-bar {
+    flex-wrap: wrap;
+  }
+  .rs-bar > div {
+    flex-basis: 100%;
+  }
+}
+
 /* ============================================================
  * Messages (docs/35 step 2): the conversation list and the
  * conversation as chat bubbles. Two panes on wide screens; on
@@ -2138,52 +2210,6 @@ button, input, textarea, select {
  * once here so every page that composes or edits data has a
  * consistent, production-grade look.
  * ============================================================ */
-/* ============================================================
- * First-login display-name onboarding overlay
- * ============================================================ */
-.display-name-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(17, 24, 39, 0.55);
-  display: grid;
-  place-items: center;
-  z-index: 1000;
-  padding: 24px;
-}
-
-.display-name-card {
-  width: min(440px, 100%);
-  background: var(--surface);
-  border-radius: 16px;
-  padding: 28px 28px 24px;
-  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.25);
-}
-
-.display-name-title {
-  margin: 0 0 8px;
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.display-name-lead {
-  margin: 0 0 18px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  line-height: 1.55;
-}
-
-.display-name-form {
-  display: grid;
-  gap: 10px;
-}
-
-.display-name-error {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--fs-sm);
-}
-
 .compose-scroll {
   flex: 1;
   min-height: 0;
@@ -4791,10 +4817,71 @@ details[open] .help-accordion-chevron {
   min-height: 32px;
   font-size: var(--fs-sm);
 }
+.ic-sees {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.ic-sees span {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.ic-sees b {
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+}
 .ic-public {
   margin: 8px 0 0;
   color: var(--warn);
   font-size: var(--fs-sm);
+}
+.ic-dialog {
+  box-sizing: border-box;
+  width: min(500px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+.ic-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.ic-dialog > h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.ic-dialog > p {
+  margin: 4px 0 14px;
+  font-size: var(--fs-md);
+}
+.ic-dialog > .ic-check {
+  align-items: flex-start;
+  margin: 14px 0;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+}
+.ic-dialog .ic-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+}
+.ic-hints {
+  margin: 14px 0 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+.ap-count.help {
+  justify-self: start;
 }
 .ap-count.over {
   color: var(--danger);

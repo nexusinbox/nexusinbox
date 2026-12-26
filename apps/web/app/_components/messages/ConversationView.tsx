@@ -64,6 +64,8 @@ import {
 } from "../../../lib/inbox/conversations";
 import { decryptMessageBody, type ViewerKey } from "../../../lib/inbox/decrypt-message";
 import { deviceWraps, isSendStop, planSend, sendSigning, type SendStop } from "../../../lib/crypto/device-wraps";
+import { StoppedNote } from "../RestrictionNotice";
+import { useStopped } from "../../../lib/account/restriction";
 import { SendStopNotice } from "./SendStopNotice";
 import { ConfirmationPanel } from "../ConfirmationPanel";
 import { checkReceived, receivedGone, receivedNoList, receivedWarns, type ReceivedCheck } from "../../../lib/agents/sender-check";
@@ -187,6 +189,7 @@ export function ConversationView({
   const queryClient = useQueryClient();
   const updateStatus = useUpdateMessageStatusMutation();
   const sendMessage = useSendMessageMutation();
+  const stopped = useStopped();
   const threadRef = useRef<HTMLDivElement>(null);
   // A protocol reply stopped by the other agent's device list (docs/40 §12.5).
   const [protocolStop, setProtocolStop] = useState<{
@@ -694,7 +697,7 @@ export function ConversationView({
                     originalProtocolId: protocol.id,
                   }}
                   onRespond={
-                    mine
+                    mine || stopped
                       ? undefined
                       : (reply) =>
                           // Not checked just now (the lookup failed) asks too:
@@ -893,6 +896,7 @@ function ConversationDrafts({
   const { t } = useTranslation();
   const draftsQuery = useAgentDraftsQuery();
   const sendDraft = useSendAgentDraftMutation();
+  const stopped = useStopped();
   const deleteDraft = useDeleteAgentDraftMutation();
   const [opened, setOpened] = useState<Record<string, OpenedDraft | null>>({});
   const [status, setStatus] = useState("");
@@ -987,7 +991,7 @@ function ConversationDrafts({
                   type="button"
                   className="dm-btn accent"
                   onClick={() => void handleSend(draft)}
-                  disabled={!plain || sendDraft.isPending}
+                  disabled={!plain || sendDraft.isPending || stopped !== null}
                 >
                   {t("messages.draftSend")}
                 </button>
@@ -1043,6 +1047,7 @@ function Composer({
 }) {
   const { t } = useTranslation();
   const sendMessage = useSendMessageMutation();
+  const stopped = useStopped();
   const [text, setText] = useState(topic);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
@@ -1134,6 +1139,14 @@ function Composer({
       setSending(false);
     }
   };
+
+  if (stopped) {
+    return (
+      <div className="dm-composer note">
+        <StoppedNote />
+      </div>
+    );
+  }
 
   if (senderDid === undefined) return <div className="dm-composer" />;
 

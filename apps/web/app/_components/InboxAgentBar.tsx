@@ -4,6 +4,7 @@
 // in this browser, so replies go out while the inbox is open. With more
 // than one browser, only the one chosen for it runs them (docs/40 §17.6).
 
+import { useStopped } from "../../lib/account/restriction";
 import { useEffect, useState } from "react";
 import type { Agent } from "../../lib/api/types";
 import { autoReplyBrowser, localDeviceDid } from "../../lib/agents/local-device";
@@ -39,7 +40,8 @@ export function runsHere(inBrowser: Map<string, string> | null, a: Agent): boole
 /** Runs the replies that go out from this browser; shows nothing (AutoReplyStatus does). */
 export function InboxAgentBar({ agents }: { agents: Agent[] }) {
   const inBrowser = useBrowserDevices(agents);
-  if (!inBrowser) return null;
+  const stopped = useStopped();
+  if (!inBrowser || stopped) return null;
   return agents
     .filter((a) => a.auto_reply && runsHere(inBrowser, a))
     .map((a) => <BrowserAutoReply key={a.did} agent={a} deviceDid={inBrowser.get(a.did) ?? a.did} />);

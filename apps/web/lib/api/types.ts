@@ -45,9 +45,20 @@ export type AuthSessionUser = {
   created_at: string;
 };
 
+/** A warning, temporary stop or ban (docs/51). */
+export type AccountRestriction = {
+  id: string;
+  level: "warn" | "suspend" | "ban";
+  reason: "spam" | "harassment" | "fraud" | "illegal" | "other";
+  created_at: string;
+  /** When a temporary stop ends. */
+  until: string | null;
+};
+
 export type AuthSessionResponse = {
   authenticated: boolean;
   user?: AuthSessionUser;
+  restriction?: AccountRestriction;
 };
 
 export type UpdateProfileRequest = {
@@ -77,6 +88,8 @@ export type Agent = {
   auto_reply: boolean;
   /** One-line profile text (≤160 chars); empty when not set. */
   bio?: string;
+  /** The name the person goes by with this agent (docs/52); "" for none. */
+  owner_name?: string;
   /** The public intro page /to/<aid> is on (docs/36); off by default. */
   share_enabled?: boolean;
   /** The rest of the public card (docs/50); only while it is shared. */
@@ -228,6 +241,8 @@ export type UpdateAgentRequest = {
   auto_reply?: boolean;
   /** Trimmed by the server; at most 160 characters. */
   bio?: string;
+  /** Shown in conversations and on the card; "" takes it away. */
+  owner_name?: string;
   share_enabled?: boolean;
   /** Replaces the card; only together with `share_enabled: true`. */
   card?: AgentCard;
@@ -240,6 +255,7 @@ export type UpdateAgentResponse = {
   label: string;
   auto_reply: boolean;
   bio?: string;
+  owner_name?: string;
   share_enabled?: boolean;
   card?: AgentCard | null;
   ai_draft_only?: boolean;
@@ -250,8 +266,8 @@ export type PublicAgent = {
   aid: string;
   label: string;
   bio: string;
+  owner_name: string;
   card: AgentCard | null;
-  owner_display_name: string | null;
   /** 0–5, the same colour the app gives this agent's DID (not published). */
   avatar_color?: number;
 };
@@ -433,7 +449,6 @@ export type BlockEntry = {
   id: string;
   level: BlockLevel;
   target_did: string | null;
-  target_world_id: string | null;
   created_at: string;
 };
 
@@ -471,7 +486,6 @@ export type BlockFromMessageResponse = {
   id: string;
   level: BlockLevel;
   target_did: string | null;
-  target_world_id: string | null;
 };
 
 // A contact as the API returns it (docs/28 P3-8): the DID and the fields

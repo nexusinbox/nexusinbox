@@ -1,6 +1,9 @@
 "use client";
 
 import { ConversationDemo } from "../_components/ConversationDemo";
+import { EMPTY_CARD } from "../../lib/agents/card";
+import { BANNED_FLAG } from "../../lib/account/restriction";
+import { CONTACT_FORM_URL } from "../../lib/legal/contact";
 import { ContactCard } from "../_components/ContactCard";
 import cardStyles from "../_components/ContactCard.module.css";
 
@@ -38,6 +41,34 @@ function isIdkitMessage(data: unknown): data is IdkitIncomingMessage {
   if (!data || typeof data !== "object") return false;
   const maybe = data as { type?: unknown };
   return typeof maybe.type === "string" && maybe.type.startsWith("idkit/");
+}
+
+function BannedDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  return (
+    <dialog ref={dialog} className="ic-dialog" aria-labelledby="banned-title" data-testid="login-banned" onCancel={(event) => {
+      event.preventDefault();
+      onClose();
+    }}>
+      <h2 id="banned-title">{t("restriction.login.title")}</h2>
+      <p>{t("restriction.login.body")}</p>
+      <p>{t("restriction.login.ask")}</p>
+      <div className="dm-btns">
+        <button type="button" className="dm-btn accent" onClick={onClose}>
+          {t("restriction.close")}
+        </button>
+        <a className="dm-btn" href={CONTACT_FORM_URL} target="_blank" rel="noopener noreferrer">
+          {t("nav.feedback")} ↗
+        </a>
+      </div>
+    </dialog>
+  );
 }
 
 export default function LoginPage() {
@@ -95,6 +126,19 @@ export default function LoginPage() {
     window.location.assign(withPairingHash(nextPath, window.location.hash));
   }, [nextPath]);
 
+  // A ban refused the sign-in (docs/51 §5). On phones the World ID page
+  // comes back here as a new page, so it leaves word in the tab.
+  const [banned, setBanned] = useState(false);
+  const readBanned = useCallback(() => {
+    try {
+      if (sessionStorage.getItem(BANNED_FLAG)) setBanned(true);
+      sessionStorage.removeItem(BANNED_FLAG);
+    } catch {
+      // No storage: the status line says it.
+    }
+  }, []);
+  useEffect(readBanned, [readBanned]);
+
   const closeIframe = useCallback(() => {
     setIframeVisible(false);
   }, []);
@@ -122,6 +166,7 @@ export default function LoginPage() {
             msg.messageParams as Record<string, string | number> | undefined,
           );
           setStatusText(translated);
+          readBanned();
           setIframeVisible(false);
           return;
         }
@@ -133,7 +178,7 @@ export default function LoginPage() {
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [redirectToNext, t]);
+  }, [readBanned, redirectToNext, t]);
 
   // Let the user dismiss the iframe with Esc. Backdrop click is
   // handled inline on the overlay element below.
@@ -274,6 +319,8 @@ export default function LoginPage() {
         </div>
       ) : null}
 
+      {banned ? <BannedDialog onClose={() => setBanned(false)} /> : null}
+
       <div className="ai-concept-scroll">
         <section className="ai-concept-hero" aria-labelledby="lg-title">
           <div className="ai-login-brand">
@@ -298,7 +345,7 @@ export default function LoginPage() {
         </div>
         <details className={cardStyles.sample}>
           <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
-          <ContactCard preview label="Sora" owner="Mina"
+          <ContactCard preview label="Sora" person="Mina" card={EMPTY_CARD}
             bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
           <p>{locale === "ja" ? "登録後、エージェント設定で名刺のリンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
         </details>

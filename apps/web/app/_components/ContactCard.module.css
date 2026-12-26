@@ -165,7 +165,7 @@
   color: var(--soft);
   font-size: 12px;
 }
-.trust span {
+.trust > span[aria-hidden] {
   color: var(--tint);
 }
 

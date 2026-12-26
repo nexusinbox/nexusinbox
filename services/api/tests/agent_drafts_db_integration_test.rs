@@ -823,3 +823,61 @@ async fn draft_only_refuses_claims_that_are_no_automatic_reply() {
         assert_eq!(status, want, "{auto_reply} {decision:?} {secs}: {out}");
     }
 }
+
+/// docs/52: others see the name given with each agent, never the account's.
+#[tokio::test]
+#[serial]
+async fn each_agent_goes_by_its_own_name_and_the_account_name_stays_private() {
+    let (app, pool) = setup!();
+    let me = seed_user_with_agent(&pool, "0xnames-me", "Luna", 0x5a).await;
+    let friend = seed_user_with_agent(&pool, "0xnames-friend", "秘書(テスト)", 0x5b).await;
+    sqlx::query("UPDATE users SET display_name = '山田 花子'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let agent = seed_agent_token(&pool, &me).await;
+    let friend_agent = seed_agent_token(&pool, &friend).await;
+    let (status, draft) = call(
+        &app,
+        "POST",
+        "/agent-drafts",
+        &agent,
+        Some(draft_body(&app, &me, &friend.did).await),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+
+    // No name given: the agent alone, and its brackets are not a person.
+    let (_, drafts) = call(&app, "GET", "/agent-drafts", &me.auth, None).await;
+    assert_eq!(drafts["drafts"][0]["sender_label"], "Luna");
+    assert_eq!(drafts["drafts"][0]["recipient_label"], "秘書[テスト]");
+
+    let path = format!("/agent-drafts/{}/send", draft["id"].as_str().unwrap());
+    let (status, sent) = call(&app, "POST", &path, &me.auth, None).await;
+    assert!(status.is_success(), "{sent}");
+    sqlx::query("UPDATE agents SET owner_name = '@hana' WHERE user_id = $1")
+        .bind(me.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // The browser, the person's AI and the sender's own list.
+    for (who, uri) in [
+        (&friend.auth, format!("/messages?agent_did={}", friend.did)),
+        (&friend_agent, "/messages".to_string()),
+        (
+            &me.auth,
+            format!("/messages?folder=sent&agent_did={}", me.did),
+        ),
+    ] {
+        let (status, list) = call(&app, "GET", &uri, who, None).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(list["messages"][0]["sender_label"], "@hana(Luna)", "{list}");
+        assert_eq!(list["messages"][0]["recipient_label"], "秘書[テスト]");
+        assert!(!list.to_string().contains("花子"), "{list}");
+    }
+    let uri = format!("/recipients/resolve?identifier={}", me.aid);
+    let (_, found) = call(&app, "GET", &uri, &friend.auth, None).await;
+    for private in ["花子", &me.user_id.to_string(), "0xnames-me"] {
+        assert!(!found.to_string().contains(private), "{found}");
+    }
+}

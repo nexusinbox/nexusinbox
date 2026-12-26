@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useStopped } from "../../lib/account/restriction";
+import { StoppedNote } from "../_components/RestrictionNotice";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChangeEvent, FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "../_components/AppShell";
@@ -122,6 +124,16 @@ export default function ComposePage() {
 function ComposeRoute() {
   const searchParams = useSearchParams();
   const full = ["reply", "forward", "ai", "to", "full"].some((key) => searchParams?.has(key));
+  const { t } = useTranslation();
+  if (useStopped()) {
+    return (
+      <AppShell title={t("compose.title")} activePath="/compose">
+        <div className="nc">
+          <StoppedNote />
+        </div>
+      </AppShell>
+    );
+  }
   return full ? <ComposePageInner /> : <NewConversation />;
 }
 

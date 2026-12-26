@@ -42,7 +42,7 @@ const tutorialSteps: Step[] = [
   {
     titleKey: "help.step5Title",
     bodyKey: "help.step5Body",
-    href: "/settings/profile",
+    href: "/settings/agents",
     hrefLabelKey: "help.step5Link",
   },
 ];

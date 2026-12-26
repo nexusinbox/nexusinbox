@@ -83,8 +83,10 @@ export function toForm(card: AgentCard, separator: string): CardForm {
 }
 
 export function fromForm(form: CardForm): AgentCard {
+  // Field by field: the editor's form also holds the names, and the server
+  // refuses a card with anything it does not know.
   return {
-    ...form,
+    theme: form.theme,
     intro: form.intro.trim(),
     intro_by_ai: form.intro_by_ai && form.intro.trim() !== "",
     region: form.region.trim(),
@@ -118,6 +120,50 @@ export function isBlank(card: AgentCard): boolean {
     card.topics.length ||
     card.languages.length
   );
+}
+
+export type PrivateHint = "name" | "contact" | "address";
+
+/**
+ * What looks like it identifies the person, to point out before publishing.
+ * It misses things, so the person still reads the card.
+ */
+export function privateHints(
+  card: AgentCard,
+  others: string[],
+  displayName: string | null | undefined,
+  ownerName = "",
+): PrivateHint[] {
+  const own = ownerName.normalize("NFKC").toLowerCase();
+  const rest = [card.intro, card.personality, card.region, ...card.interests, ...card.topics, ...card.languages, ...others]
+    .join("\n")
+    .normalize("NFKC");
+  // The name field can hold an address or a mail address too.
+  const all = `${rest}\n${own}`;
+  const hints: PrivateHint[] = [];
+  // Family and given name count on their own; one or two letters do not.
+  const names = (displayName ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .split(/[\s・]+/)
+    .filter((part) => part.length >= (/^[\x20-\x7e]+$/.test(part) ? 3 : 2));
+  // Someone who gives a name with the agent (docs/52) means to be known by that name, and
+  // by nothing else: "@hana" does not cover a real name in the text.
+  const ownWords = own.split(/[^\p{L}\p{N}]+/u);
+  const given = (part: string) => (/^[\x20-\x7e]+$/.test(part) ? ownWords.includes(part) : own.includes(part));
+  if (names.some((part) => !given(part) && rest.toLowerCase().includes(part))) {
+    hints.push("name");
+  }
+  const phone = all.match(/\+?\d[\d\-() ]{8,}\d/g)?.some((run) => run.replace(/\D/g, "").length >= 10);
+  if (phone || /[\w.+-]+@[\w-]+\.\w/.test(all)) hints.push("contact");
+  if (
+    /〒|(?<![\d-])\d{3}-\d{4}(?![\d-])|丁目|番地/.test(all) ||
+    /(?:東京都|北海道|京都府|大阪府|[一-龠]{2,3}県)[^、。\s]{1,8}[市区町村]/.test(all) ||
+    /\d+\s+[\w ]+\s(?:street|st\.|avenue|ave|road|rd)\b/i.test(all)
+  ) {
+    hints.push("address");
+  }
+  return hints;
 }
 
 // --- the AI's answer ---
@@ -193,8 +239,13 @@ export function readAiAnswer(answer: string): Partial<CardForm> {
 // --- a card that is not public yet ---
 
 const DRAFT_PREFIX = "nexusinbox.card-draft.";
+// Also kept in memory, for a browser that refuses to store it: the words
+// survive until the tab is closed.
+const unsaved = new Map<string, AgentCard>();
 
 export function loadCardDraft(agentId: string): AgentCard | null {
+  const here = unsaved.get(agentId);
+  if (here) return here;
   try {
     return readCard(JSON.parse(window.localStorage.getItem(DRAFT_PREFIX + agentId) ?? "null"));
   } catch {
@@ -202,19 +253,27 @@ export function loadCardDraft(agentId: string): AgentCard | null {
   }
 }
 
+/** What the public page shows, or would show once the person publishes. */
+export function cardToPublish(agent: { id: string; share_enabled?: boolean; card?: AgentCard | null }): AgentCard {
+  return (agent.share_enabled ? agent.card : loadCardDraft(agent.id)) ?? EMPTY_CARD;
+}
+
 /** `null` removes it. False when this browser would not keep it. */
 export function saveCardDraft(agentId: string, card: AgentCard | null): boolean {
+  unsaved.delete(agentId);
   try {
     if (card) window.localStorage.setItem(DRAFT_PREFIX + agentId, JSON.stringify(card));
     else window.localStorage.removeItem(DRAFT_PREFIX + agentId);
     return true;
   } catch {
+    if (card) unsaved.set(agentId, card);
     return false;
   }
 }
 
 /** On sign-out: drafts are about the person who was signed in. */
 export function clearCardDrafts(): void {
+  unsaved.clear();
   try {
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith(DRAFT_PREFIX)) window.localStorage.removeItem(key);

@@ -1076,7 +1076,7 @@ async fn public_agent_pages_show_only_shared_agents() {
     let pool = db!();
     let app = common::test_app();
     let me = seed_user_with_agent(&pool, "0xpublic-agent", "秘書", 0x74).await;
-    sqlx::query("UPDATE users SET display_name = '水本' WHERE id = $1")
+    sqlx::query("UPDATE users SET display_name = '山田 花子' WHERE id = $1")
         .bind(me.user_id)
         .execute(&pool)
         .await
@@ -1109,7 +1109,8 @@ async fn public_agent_pages_show_only_shared_agents() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["label"], "秘書");
     assert_eq!(body["bio"], "日程調整をします");
-    assert_eq!(body["owner_display_name"], "水本");
+    // The account's display name is not on it.
+    assert!(!body.to_string().contains("花子"), "{body}");
     assert!(body["avatar_color"].as_u64().unwrap() < 6, "{body}");
     // Only these fields: no DIDs, keys or ids.
     let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
@@ -1149,6 +1150,18 @@ async fn public_agent_pages_show_only_shared_agents() {
     assert_eq!(body["card"]["intro"], "夜中でも作り始める人です。");
     assert_eq!(body["card"]["interests"], json!(["アニメ", "旅行"]));
     assert_eq!(body["card"]["theme"], "aurora");
+    // The name the person goes by (docs/52) is the agent's, not the card's.
+    assert_eq!(body["owner_name"], "");
+    let card = json!({ "region": "日本" });
+    let named = json!({ "share_enabled": true, "card": card, "owner_name": " @mina_example " });
+    let (status, body) = patch(named).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = call(&app, "GET", &page, "", None).await;
+    assert_eq!(body["owner_name"], "@mina_example");
+    for bad in ["あ".repeat(41), "a\nb".to_string(), "a\u{0}".to_string()] {
+        let (status, _) = patch(json!({ "owner_name": bad })).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
     // Other changes keep it.
     let (_, body) = patch(json!({ "label": "Luna" })).await;
     assert_eq!(body["card"]["region"], "日本");
@@ -1171,6 +1184,11 @@ async fn public_agent_pages_show_only_shared_agents() {
         .await
         .unwrap();
     assert!(left.is_none());
+    // The name stays, for conversations, until it is emptied.
+    let (_, body) = patch(json!({ "label": "Luna" })).await;
+    assert_eq!(body["owner_name"], "@mina_example");
+    let (_, body) = patch(json!({ "owner_name": "" })).await;
+    assert_eq!(body["owner_name"], "");
     let (_, body) = patch(json!({ "share_enabled": true })).await;
     assert!(body["card"].is_null(), "{body}");
 }

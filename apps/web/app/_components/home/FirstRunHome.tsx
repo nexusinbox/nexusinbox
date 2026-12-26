@@ -16,6 +16,8 @@ import { firstSteps, selfTestRow, type FirstStep } from "../../../lib/home/first
 import { useTranslation } from "../../../lib/i18n";
 import { decryptMessageBody } from "../../../lib/inbox/decrypt-message";
 import { conversationsHref } from "../../../lib/url/conversations";
+import { cardToPublish } from "../../../lib/agents/card";
+import { PublishCardDialog } from "../PublishCardDialog";
 import { AgentSharePanel } from "../AgentSharePanel";
 import { HOME_LISTS, LivingCircle } from "../LivingCircle";
 
@@ -250,36 +252,30 @@ function TestStep({
 
 function ShareStep({ agent, done, current }: { agent: Agent; done: boolean; current: FirstStep | null }) {
   const { t } = useTranslation();
-  const updateAgent = useUpdateAgentMutation();
   const [open, setOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const publish = async () => {
-    setFailed(false);
-    try {
-      await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: true } });
-    } catch {
-      setFailed(true);
-    }
-  };
+  const [confirming, setConfirming] = useState(false);
   return (
     <Step step="share" n={3} done={done} current={current}>
-      <button type="button" className={open || done ? "home-link" : buttonClass("share", current)} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {t(open ? "home.item.close" : done ? "firstHome.share.show" : "firstHome.share.button")}
+      <button
+        type="button"
+        className={done ? "home-link" : buttonClass("share", current)}
+        aria-expanded={done ? open : undefined}
+        onClick={() => (done ? setOpen((v) => !v) : setConfirming(true))}
+      >
+        {t(!done ? "firstHome.share.button" : open ? "home.item.close" : "firstHome.share.show")}
       </button>
-      {!open ? null : done ? (
-        <AgentSharePanel agent={agent} />
-      ) : (
-        <div className="home-expand">
-          {/* What becomes visible, before anything does. */}
-          <span>{t("share.invitePublicNote")}</span>
-          <div className="home-acts">
-            <button type="button" className="home-btn primary" disabled={updateAgent.isPending} onClick={() => void publish()}>
-              {t("share.inviteCreate")}
-            </button>
-          </div>
-          {failed ? <Failed>{t("share.failed")}</Failed> : null}
-        </div>
-      )}
+      {done && open ? <AgentSharePanel agent={agent} /> : null}
+      {confirming ? (
+        <PublishCardDialog
+          agent={agent}
+          card={cardToPublish(agent)}
+          onClose={() => setConfirming(false)}
+          onDone={() => {
+            setConfirming(false);
+            setOpen(true);
+          }}
+        />
+      ) : null}
     </Step>
   );
 }

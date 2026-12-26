@@ -1,7 +1,7 @@
 "use client";
 
 // The agent's card on its page (docs/50): what people see, the person's AI
-// writing it, the fields to check, and sharing. Name and one-line text are
+// writing it, the fields to check, and sharing. Names and one-line text are
 // saved to the account; everything else is stored only once it is public.
 
 import { useEffect, useId, useState, type ReactNode } from "react";
@@ -20,17 +20,20 @@ import {
   type CardField,
   type CardForm,
 } from "../../lib/agents/card";
+import { conversationName } from "../../lib/agents/share";
 import { useUpdateAgentMutation } from "../../lib/api/hooks";
 import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 import { AgentSharePanel } from "./AgentSharePanel";
 import { ContactCard } from "./ContactCard";
+import { PublishCardDialog } from "./PublishCardDialog";
 
 const BIO_MAX = 160;
+const OWNER_NAME_MAX = 40;
 
-type Edit = CardForm & { label: string; bio: string };
+type Edit = CardForm & { label: string; owner_name: string; bio: string };
 
-export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string | null }) {
+export function AgentCardEditor({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const updateAgent = useUpdateAgentMutation();
   const shared = agent.share_enabled === true;
@@ -38,6 +41,7 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
   const [edit, setEdit] = useState<Edit | null>(null);
   const [pasted, setPasted] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // Closing the card moves it back here, so look again when that changes.
   useEffect(() => setDraft(loadCardDraft(agent.id)), [agent.id, shared]);
@@ -46,8 +50,10 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
   const start = (): Edit => ({
     ...toForm(saved ?? draft ?? EMPTY_CARD, t("idCard.separator")),
     label: agent.label,
+    owner_name: agent.owner_name ?? "",
     bio: agent.bio ?? "",
   });
+  const textsOf = (now: Edit) => ({ label: now.label.trim(), owner_name: now.owner_name.trim(), bio: now.bio.trim() });
   const card = edit ? fromForm(edit) : saved;
   const over = edit ? tooLong(fromForm(edit)) : [];
   const set = (change: Partial<Edit>) => setEdit((now) => (now ? { ...now, ...change } : now));
@@ -62,37 +68,52 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
   };
 
   const close = () => {
+    setConfirming(false);
     setEdit(null);
     setPasted(false);
   };
 
-  const save = async (publish: boolean) => {
-    if (!edit) return;
-    const label = edit.label.trim();
-    if (!label) {
-      setNote({ tone: "error", text: t("agents.bannerNameEmpty") });
+  const named = () => {
+    if (edit?.label.trim()) return true;
+    setNote({ tone: "error", text: t("agents.bannerNameEmpty") });
+    return false;
+  };
+
+  /** Publishes, or updates the public card, after the person has checked it. */
+  const save = async () => {
+    if (!edit || !named()) return;
+    setNote(null);
+    // Only the design changed: nothing new to check.
+    const before = start();
+    if (shared && JSON.stringify({ ...edit, theme: "" }) === JSON.stringify({ ...before, theme: "" })) {
+      if (edit.theme === before.theme) return close();
+      try {
+        await updateAgent.mutateAsync({ id: agent.id, body: { share_enabled: true, card: fromForm(edit) } });
+        close();
+        setNote({ tone: "ok", text: t("agents.bannerProfileUpdated") });
+      } catch {
+        setNote({ tone: "error", text: t("agents.bannerProfileFailed") });
+      }
       return;
     }
+    setConfirming(true);
+  };
+
+  /** Without publishing: the rest of the card stays in this browser. */
+  const saveHere = async () => {
+    if (!edit || !named()) return;
     const next = fromForm(edit);
+    const body = textsOf(edit);
     setNote(null);
     try {
-      const body = { label, bio: edit.bio.trim() };
-      if (publish) {
-        const result = await updateAgent.mutateAsync({ id: agent.id, body: { ...body, share_enabled: true, card: next } });
-        // An API that does not know cards yet ignores them.
-        if (!result.card) throw new Error("the card was not stored");
-        saveCardDraft(agent.id, null);
-      } else {
-        if (label !== agent.label || body.bio !== (agent.bio ?? "")) {
-          await updateAgent.mutateAsync({ id: agent.id, body });
-        }
-        const blank = isBlank(next) && next.theme === EMPTY_CARD.theme;
-        if (!saveCardDraft(agent.id, blank ? null : next)) throw new Error("this browser keeps no drafts");
-        setDraft(blank ? null : next);
+      if (body.label !== agent.label || body.owner_name !== (agent.owner_name ?? "") || body.bio !== (agent.bio ?? "")) {
+        await updateAgent.mutateAsync({ id: agent.id, body });
       }
+      const blank = isBlank(next) && next.theme === EMPTY_CARD.theme;
+      const kept = saveCardDraft(agent.id, blank ? null : next);
+      setDraft(blank ? null : next);
       close();
-      if (publish && !shared) setSharing(true);
-      setNote({ tone: "ok", text: t(publish ? (shared ? "agents.bannerProfileUpdated" : "share.on") : "idCard.savedHere") });
+      setNote(kept || blank ? { tone: "ok", text: t("idCard.savedHere") } : { tone: "error", text: t("idCard.notKept") });
     } catch {
       setNote({ tone: "error", text: t("agents.bannerProfileFailed") });
     }
@@ -104,13 +125,13 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
       <ContactCard
         preview
         label={edit ? edit.label || agent.label : agent.label}
-        owner={owner}
         bio={edit ? edit.bio : agent.bio}
+        person={edit ? edit.owner_name.trim() : agent.owner_name}
         card={card}
       />
       {!edit && !shared && draft ? <p className="ap-hint">{t("idCard.draftNote")}</p> : null}
 
-      {edit || !saved?.intro ? <AskYourAi agentName={agent.label} owner={owner} onAnswer={takeAnswer} /> : null}
+      {edit || !saved?.intro ? <AskYourAi onAnswer={takeAnswer} /> : null}
       <p className={"sh-note" + (note?.tone === "error" ? " error" : "")} role="status" aria-live="polite">
         {note?.text ?? (pasted && edit ? t("idCard.filled") : "")}
       </p>
@@ -120,9 +141,25 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
           className="ap-edit"
           onSubmit={(event) => {
             event.preventDefault();
-            void save(true);
+            void save();
           }}
         >
+          <h4 className="ic-group">{t("idCard.groupNames")}</h4>
+          <Field label={t("idCard.agentNameLabel")} help={t("idCard.agentNameHelp")}>
+            {(props) => (
+              <input {...props} value={edit.label} onChange={(event) => set({ label: event.target.value })} placeholder={t("agents.namePlaceholder")} />
+            )}
+          </Field>
+          <Field label={t("idCard.ownerNameLabel")} help={t("idCard.ownerNameHelp")}>
+            {(props) => (
+              <input {...props} value={edit.owner_name} maxLength={OWNER_NAME_MAX} onChange={(event) => set({ owner_name: event.target.value })} placeholder={t("idCard.ownerNameHint")} />
+            )}
+          </Field>
+          <p className="ic-sees" data-testid="agent-seen-as">
+            <span>{t("idCard.seenAs")}</span>
+            <b dir="auto">{conversationName(t, edit.label.trim() || agent.label, edit.owner_name)}</b>
+          </p>
+
           <fieldset className="ic-themes">
             <legend>{t("idCard.design")}</legend>
             {CARD_THEMES.map((theme) => (
@@ -165,16 +202,6 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
           ))}
 
           <h4 className="ic-group">{t("idCard.groupAi")}</h4>
-          <Field label={t("agents.nameLabel")}>
-            {(props) => (
-              <input
-                {...props}
-                value={edit.label}
-                onChange={(event) => set({ label: event.target.value })}
-                placeholder={t("agents.namePlaceholder")}
-              />
-            )}
-          </Field>
           {(["personality", "languages"] as const).map((field) => (
             <CardTextField key={field} field={field} edit={edit} over={over} onChange={set} />
           ))}
@@ -201,7 +228,7 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
                 className="dm-btn"
                 type="button"
                 disabled={updateAgent.isPending || over.length > 0}
-                onClick={() => void save(false)}
+                onClick={() => void saveHere()}
               >
                 {t("idCard.saveOnly")}
               </button>
@@ -240,18 +267,30 @@ export function AgentCardEditor({ agent, owner }: { agent: Agent; owner?: string
           {sharing ? <AgentSharePanel agent={agent} card={false} /> : null}
         </>
       )}
+      {confirming && edit ? (
+        <PublishCardDialog
+          agent={agent}
+          card={fromForm(edit)}
+          changes={textsOf(edit)}
+          onClose={() => setConfirming(false)}
+          onDone={() => {
+            close();
+            if (!shared) setSharing(true);
+            setNote({ tone: "ok", text: t(shared ? "agents.bannerProfileUpdated" : "share.on") });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
 /** ① The lead: ask the AI the person already uses, paste its answer. */
-function AskYourAi({ agentName, owner, onAnswer }: { agentName: string; owner?: string | null; onAnswer: (answer: string) => void }) {
+function AskYourAi({ onAnswer }: { onAnswer: (answer: string) => void }) {
   const { t } = useTranslation();
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const [open, setOpen] = useState(false);
-  const person = owner?.trim();
-  const prompt = t("idCard.prompt", { me: person ? t("idCard.promptName", { person }) : "", agent: agentName });
+  const prompt = t("idCard.prompt");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(prompt);
@@ -320,25 +359,27 @@ function CardTextField({
 function Field({
   label,
   count,
+  help,
   over = false,
   limit,
   children,
 }: {
   label: string;
   count?: string;
+  help?: string;
   over?: boolean;
   /** Shown when the field is over it. */
   limit?: string;
   children: (props: { id: string; className: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode;
 }) {
   const id = useId();
-  const foot = over && limit ? limit : count;
+  const foot = over && limit ? limit : (help ?? count);
   return (
     <div className="ap-field">
       <label htmlFor={id}>{label}</label>
       {children({ id, className: "input", "aria-invalid": over, "aria-describedby": foot ? `${id}-foot` : undefined })}
       {foot ? (
-        <span id={`${id}-foot`} className={"ap-count" + (over ? " over" : "")}>
+        <span id={`${id}-foot`} className={"ap-count" + (over ? " over" : "") + (help ? " help" : "")}>
           {foot}
         </span>
       ) : null}

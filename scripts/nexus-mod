@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The operator's command to warn, stop or ban a person (docs/51 §7).
+# Runs on the API machine over `fly ssh`, so the database password never
+# leaves Fly. Needs `fly auth login` with access to the app.
+set -euo pipefail
+
+# The words go into one remote command line: nothing but plain words.
+for word in "$@"; do
+  if [[ ! "$word" =~ ^[A-Za-z0-9:_-]+$ ]]; then
+    echo "使えない文字が入っています: $word" >&2
+    exit 1
+  fi
+done
+
+exec fly ssh console -a nexusinbox-api --pty -C "/usr/local/bin/nexusinbox-api moderate $*"

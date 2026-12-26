@@ -14,6 +14,8 @@ import { formatPartyLabel, resolveParticipantLabel } from "../../../lib/api/labe
 import { draftDeviceWraps, openDraftHere, senderCopyForDraft, type OpenedDraft } from "../../../lib/crypto/review-key";
 import { isSendStop, type SendStop } from "../../../lib/crypto/device-wraps";
 import { useTranslation } from "../../../lib/i18n";
+import { useStopped } from "../../../lib/account/restriction";
+import { StoppedNote } from "../RestrictionNotice";
 import { SendStopNotice } from "../messages/SendStopNotice";
 
 export function draftRecipientName(d: AgentDraft, t: (key: string) => string): string {
@@ -24,6 +26,7 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
   const { t } = useTranslation();
   const sendDraft = useSendAgentDraftMutation();
   const deleteDraft = useDeleteAgentDraftMutation();
+  const stopped = useStopped();
   const agentsQuery = useAgentsQuery();
   // undefined: still opening; null: this browser cannot read it.
   const [plain, setPlain] = useState<OpenedDraft | null | undefined>(undefined);
@@ -74,7 +77,7 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
     };
   }, [draft]);
 
-  const senderName = draft.sender_label ?? t("agentDrafts.unknownParty");
+  const senderName = agentsQuery.data?.agents.find((a) => a.did === draft.sender_did || a.dids?.includes(draft.sender_did))?.label ?? draft.sender_label ?? t("agentDrafts.unknownParty");
   const contact = draftRecipientContact(contactsQuery.data?.contacts, draft.recipient_did, recipientAid);
   // undefined while looking: no badge yet, and sending still takes the second step.
   const known = contact === undefined ? undefined : contact !== null;
@@ -147,11 +150,12 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
         {known === false ? <span className="req-tag stop">{t("agentExperience.unregisteredTag")}</span> : null}
       </div>
       {known === false ? <p className="draft-warn">{t("agentExperience.unregisteredNote")}</p> : null}
+      <StoppedNote />
       {confirming ? (
         <div className="draft-confirm" data-testid="draft-confirm">
           <p>{t(known === false ? "agentExperience.confirmUnregistered" : "agentExperience.confirmTo", { name })}</p>
           <div className="home-acts">
-            <button type="button" className="home-btn primary" onClick={() => void send()} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending}>
+            <button type="button" className="home-btn primary" onClick={() => void send()} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending || stopped !== null}>
               {t("agentExperience.confirmSend")}
             </button>
             <button type="button" className="home-btn" onClick={() => setConfirming(false)} disabled={sending}>
@@ -162,7 +166,7 @@ export function DraftReview({ draft, onDone }: { draft: AgentDraft; onDone: (tex
       ) : (
         <div className="home-acts">
           {/* A contact sends at once; anyone else gets the step above first. */}
-          <button type="button" className="home-btn primary" onClick={() => (known === true ? void send() : setConfirming(true))} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending}>
+          <button type="button" className="home-btn primary" onClick={() => (known === true ? void send() : setConfirming(true))} disabled={!plain || sending || sendDraft.isPending || deleteDraft.isPending || stopped !== null}>
             {t("agentExperience.sendReviewed")}
           </button>
           <button type="button" className="home-btn" onClick={() => setEditing((v) => !v)} aria-expanded={editing} disabled={!plain || sending || deleteDraft.isPending}>

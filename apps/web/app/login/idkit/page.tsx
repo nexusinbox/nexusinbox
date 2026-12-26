@@ -27,6 +27,7 @@
 // and report out via `postMessage` only. Never navigate the top
 // frame from here; the parent owns that responsibility.
 
+import { BANNED_FLAG } from "../../../lib/account/restriction";
 import {
   IDKitErrorCodes,
   IDKitRequestWidget,
@@ -249,7 +250,14 @@ export default function IdkitEmbeddedPage() {
       inflightProofRef.current = null;
       // Re-throw so IDKit treats this as a verification failure and
       // fires onError(FailedByHostApp) instead of onSuccess.
-      if (error instanceof ApiError) {
+      if (error instanceof ApiError && error.code === "account_banned") {
+        try {
+          sessionStorage.setItem(BANNED_FLAG, "1");
+        } catch {
+          // Storage refused: /login shows the plain error instead.
+        }
+        postToParent({ type: "idkit/auth-error", messageKey: "restriction.login.title" });
+      } else if (error instanceof ApiError) {
         postToParent({
           type: "idkit/auth-error",
           messageKey: "auth.statusAuthFailed",

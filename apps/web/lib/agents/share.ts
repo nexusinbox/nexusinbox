@@ -9,10 +9,16 @@ export function shareLink(origin: string, aid: string): string {
   return `${origin.replace(/\/+$/, "")}/to/${encodeURIComponent(aid).replace(/%3A/gi, ":")}`;
 }
 
-/** "水本さんの秘書", or just the agent's name when the owner has none. */
+/** "水本さんの秘書", or just the agent's name when the owner gives no name with it (docs/52). */
 export function sharedAgentName(t: Translate, agent: string, owner: string | null | undefined): string {
   const person = owner?.trim();
   return person ? t("messages.partyName", { person, agent }) : agent;
+}
+
+/** The same name as conversations show it: the server turns a label's own
+ * brackets into square ones, so none can pass for a person's name. */
+export function conversationName(t: Translate, agent: string, owner: string | null | undefined): string {
+  return sharedAgentName(t, agent.trim().replace(/[(（]/g, "[").replace(/[)）]/g, "]"), owner);
 }
 
 /** The one-line introduction, then the link on its own line. */

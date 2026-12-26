@@ -1,5 +1,6 @@
 "use client";
 
+import { useStopped } from "../../../lib/account/restriction";
 import { FormEvent, useEffect, useState } from "react";
 import { AuthLogoutButton } from "../../_components/AuthLogoutButton";
 import {
@@ -44,6 +45,7 @@ export function ProfilePanel() {
   const sessionQuery = useAuthSessionQuery();
   const updateProfile = useUpdateProfileMutation();
   const deleteAccount = useDeleteAccountMutation();
+  const stopped = useStopped();
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleteError, setDeleteError] = useState<"reauth" | "failed" | null>(null);
   const user = sessionQuery.data?.user;
@@ -226,6 +228,11 @@ export function ProfilePanel() {
         <p className="settings-card-desc" style={{ marginBottom: 16 }}>
           {t("profile.deleteReauthNote")}
         </p>
+        {stopped ? (
+          <p className="settings-card-desc" style={{ marginBottom: 16 }} data-testid="delete-while-stopped">
+            {t("restriction.deleteNote")}
+          </p>
+        ) : null}
         <div className="settings-form">
           <div className="field">
             <label htmlFor="delete-confirm" className="field-label">

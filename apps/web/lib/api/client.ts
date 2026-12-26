@@ -68,10 +68,13 @@ export type SendSigning = {
 
 export class ApiError extends Error {
   status: number;
+  /** The API's `error` word, when it sent one. */
+  code?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -126,13 +129,15 @@ export class NexusInboxApiClient {
 
     if (!response.ok) {
       let message = response.statusText;
+      let code: string | undefined;
       try {
-        const payload = (await response.json()) as { message?: string };
+        const payload = (await response.json()) as { message?: string; error?: string };
         message = payload.message ?? message;
+        code = payload.error;
       } catch {
         // no-op
       }
-      throw new ApiError(message || "request failed", response.status);
+      throw new ApiError(message || "request failed", response.status, code);
     }
 
     return (await response.json()) as T;
@@ -152,13 +157,15 @@ export class NexusInboxApiClient {
     });
     if (!response.ok) {
       let message = response.statusText;
+      let code: string | undefined;
       try {
-        const payload = (await response.json()) as { message?: string };
+        const payload = (await response.json()) as { message?: string; error?: string };
         message = payload.message ?? message;
+        code = payload.error;
       } catch {
         // no-op
       }
-      throw new ApiError(message || "request failed", response.status);
+      throw new ApiError(message || "request failed", response.status, code);
     }
   }
 
@@ -874,6 +881,11 @@ export class NexusInboxApiClient {
       },
       { auth: false },
     );
+  }
+
+  /** Closes the notice of a warning (docs/51). */
+  async acknowledgeWarning(id: string): Promise<void> {
+    await this.requestNoContent("/auth/restrictions/" + encodeURIComponent(id) + "/acknowledge", { method: "POST" });
   }
 
   /**

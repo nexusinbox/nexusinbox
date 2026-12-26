@@ -42,6 +42,7 @@ use uuid::Uuid;
 use tracing::{debug, error, info, warn};
 
 pub mod envelope_v2;
+pub mod moderation;
 mod oauth;
 
 const AUTH_COOKIE_NAME: &str = "nexusinbox_session";
@@ -511,6 +512,9 @@ struct AuthSessionResponse {
     authenticated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     user: Option<UserSummary>,
+    /// A warning, stop or ban the person should know about (docs/51 §4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    restriction: Option<moderation::AccountRestriction>,
 }
 
 #[derive(Serialize, Clone)]
@@ -564,6 +568,9 @@ struct Agent {
     dids: Vec<String>,
     /// One line the person wrote about this agent (docs/35 step 3).
     bio: String,
+    /// The name the person goes by with this agent (docs/52): their own, a
+    /// handle, a nickname, or none. Not checked.
+    owner_name: String,
     /// Shown on the public page /to/<aid> (docs/36). Off by default.
     share_enabled: bool,
     /// The rest of the public card (docs/50). Only while it is shared.
@@ -920,21 +927,20 @@ struct AddContactKeysRequest {
     initial: bool,
 }
 
-fn compose_party_label(
-    user_display_name: Option<String>,
-    agent_label: Option<String>,
-) -> Option<String> {
-    let user = user_display_name
+/// How an agent is named to anyone: "owner(agent)", or the agent alone when
+/// its owner gives no name with it (docs/52). Never users.display_name.
+fn compose_party_label(owner_name: Option<String>, agent_label: Option<String>) -> Option<String> {
+    let owner = owner_name
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty());
+    // Readers take a trailing "(…)" for the agent's part, so a label's own
+    // brackets must not make its first half look like a person's name.
     let agent = agent_label
-        .map(|v| v.trim().to_string())
+        .map(|v| v.trim().replace(['(', '（'], "[").replace([')', '）'], "]"))
         .filter(|v| !v.is_empty());
-    match (user, agent) {
-        (Some(u), Some(a)) => Some(format!("{u}({a})")),
-        (Some(u), None) => Some(u),
-        (None, Some(a)) => Some(a),
-        (None, None) => None,
+    match (owner, agent) {
+        (Some(o), Some(a)) => Some(format!("{o}({a})")),
+        (o, a) => o.or(a),
     }
 }
 
@@ -2989,6 +2995,7 @@ async fn agent_owned_by_user_in_db(
         created_at: row.get("created_at"),
         dids: Vec::new(),
         bio: String::new(),
+        owner_name: String::new(),
         share_enabled: false,
         card: None,
         ai_draft_only: true,
@@ -4979,6 +4986,19 @@ async fn resolve_or_create_user(
             user_id
         }
         None => {
+            // A ban outlives the account (docs/51 §5).
+            if moderation::identity_is_banned(&mut tx, human.provider, human.subject_hash)
+                .await
+                .map_err(|e| internal_error("failed to check the identity's state", e))?
+            {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    Json(ErrorResponse {
+                        error: "account_banned".to_string(),
+                        message: "this person may not use NexusInbox".to_string(),
+                    }),
+                ));
+            }
             // World ID accounts keep users.world_id_hash, which human-level
             // blocks match on (docs/30 §3.5). ON CONFLICT adopts a users row
             // left without an identity instead of failing the login.
@@ -5504,11 +5524,13 @@ async fn auth_session(State(state): State<AppState>, headers: HeaderMap) -> impl
     match authenticated_claims(&state, &headers).await {
         Ok(claims) => {
             let user = load_user_summary(&state, &claims).await;
+            let restriction = load_restriction(&state, &claims).await;
             (
                 StatusCode::OK,
                 Json(AuthSessionResponse {
                     authenticated: true,
                     user,
+                    restriction,
                 }),
             )
                 .into_response()
@@ -5523,6 +5545,22 @@ async fn auth_session(State(state): State<AppState>, headers: HeaderMap) -> impl
             response
         }
     }
+}
+
+/// What to tell the person about their account. Only the notice depends on
+/// this; what a stop refuses is checked where it is refused.
+async fn load_restriction(
+    state: &AppState,
+    claims: &TokenClaims,
+) -> Option<moderation::AccountRestriction> {
+    let user_uuid = Uuid::parse_str(&claims.sub).ok()?;
+    let pool = state.database_pool().await.ok()??;
+    moderation::current_restriction(&pool, user_uuid)
+        .await
+        .unwrap_or_else(|error| {
+            error!("failed to load the account's state: {error}");
+            None
+        })
 }
 
 /// Load the profile summary for an authenticated user. Falls back to a
@@ -5627,9 +5665,11 @@ async fn update_auth_profile(
     }
 
     let user = load_user_summary(&state, &claims).await;
+    let restriction = load_restriction(&state, &claims).await;
     Ok(Json(AuthSessionResponse {
         authenticated: true,
         user,
+        restriction,
     }))
 }
 
@@ -7023,6 +7063,7 @@ async fn create_agent_draft(
     ctx.require_scope("messages.send")?;
     let user_uuid = parse_user_uuid(ctx.user_id())?;
     let pool = drafts_pool(&state).await?;
+    moderation::ensure_not_stopped(&pool, user_uuid).await?;
 
     let sender_did = bounded_field(&payload.sender_did, "sender_did", 256)?;
     validate_did(sender_did, "sender_did")?;
@@ -7213,21 +7254,19 @@ async fn list_agent_drafts(
                d.signature_v2 IS NOT NULL AS signed_v2,
                d.sender_encrypted_keys,
                d.via, d.created_at::text AS created_at, d.expires_at::text AS expires_at,
-               sa.label AS sender_agent_label, su.display_name AS sender_user_name,
-               ra.label AS recipient_agent_label, ru.display_name AS recipient_user_name
+               sa.label AS sender_agent_label, sa.owner_name AS sender_owner_name,
+               ra.label AS recipient_agent_label, ra.owner_name AS recipient_owner_name
         FROM agent_drafts d
         LEFT JOIN agents sa ON sa.id = COALESCE(
           (SELECT i.agent_id FROM agent_identity_keys k
              JOIN agent_identities i ON i.aid = k.aid
             WHERE k.did = d.sender_did),
           (SELECT a.id FROM agents a WHERE a.did = d.sender_did LIMIT 1))
-        LEFT JOIN users  su ON su.id  = sa.user_id
         LEFT JOIN agents ra ON ra.id = COALESCE(
           (SELECT i.agent_id FROM agent_identity_keys k
              JOIN agent_identities i ON i.aid = k.aid
             WHERE k.did = d.recipient_did),
           (SELECT a.id FROM agents a WHERE a.did = d.recipient_did LIMIT 1))
-        LEFT JOIN users  ru ON ru.id  = ra.user_id
         WHERE d.owner_user_id = $1 AND d.expires_at > NOW() AND d.sending_at IS NULL
         ORDER BY d.created_at DESC
         "#,
@@ -7243,12 +7282,12 @@ async fn list_agent_drafts(
             aid: row.get("aid"),
             sender_did: row.get("sender_did"),
             sender_label: compose_party_label(
-                row.get("sender_user_name"),
+                row.get("sender_owner_name"),
                 row.get("sender_agent_label"),
             ),
             recipient_did: row.get("recipient_did"),
             recipient_label: compose_party_label(
-                row.get("recipient_user_name"),
+                row.get("recipient_owner_name"),
                 row.get("recipient_agent_label"),
             ),
             thread_id: row.get("thread_id"),
@@ -7606,9 +7645,22 @@ async fn resolve_recipient(
     }
 
     let resolved = if let Some(pool) = maybe_pool {
-        resolve_recipient_record_in_db(&pool, &identifier)
+        let found = resolve_recipient_record_in_db(&pool, &identifier)
             .await
-            .map_err(|message| internal_server_error(&message))?
+            .map_err(|message| internal_server_error(&message))?;
+        match found {
+            Some(record)
+                if moderation::recipient_is_banned(
+                    &pool,
+                    &record.did,
+                    parse_user_uuid(ctx.user_id())?,
+                )
+                .await? =>
+            {
+                None
+            }
+            found => found,
+        }
     } else {
         resolve_recipient_record_in_memory(&state, &identifier)
     };
@@ -7654,6 +7706,7 @@ async fn list_agents(
               a.unread_count,
               a.created_at::text AS created_at,
               a.bio,
+              a.owner_name,
               a.share_enabled,
               a.card,
               a.ai_draft_only,
@@ -7755,6 +7808,7 @@ async fn list_agents(
                 created_at: row.get("created_at"),
                 dids: row.get("dids"),
                 bio: row.get("bio"),
+                owner_name: row.get("owner_name"),
                 share_enabled: row.get("share_enabled"),
                 card: row.get("card"),
                 ai_draft_only: row.get("ai_draft_only"),
@@ -7811,6 +7865,7 @@ async fn create_agent(
 
     if let Some(pool) = maybe_pool {
         let user_uuid = parse_user_uuid(&user_id)?;
+        moderation::ensure_not_stopped(&pool, user_uuid).await?;
         // One transaction: the cap holds under concurrent creates, and a
         // failure no longer leaves an agent without its identity rows.
         let mut tx = pool
@@ -7912,6 +7967,7 @@ async fn create_agent(
             created_at: Utc::now().to_rfc3339(),
             dids: Vec::new(),
             bio: String::new(),
+            owner_name: String::new(),
             share_enabled: false,
             card: None,
             ai_draft_only: true,
@@ -7944,6 +8000,8 @@ struct UpdateAgentRequest {
     label: Option<String>,
     auto_reply: Option<bool>,
     bio: Option<String>,
+    /// '' takes the name away.
+    owner_name: Option<String>,
     share_enabled: Option<bool>,
     /// Replaces the whole card; only together with `share_enabled: true`.
     card: Option<AgentCard>,
@@ -7956,12 +8014,14 @@ struct UpdateAgentResponse {
     label: String,
     auto_reply: bool,
     bio: String,
+    owner_name: String,
     share_enabled: bool,
     card: Option<serde_json::Value>,
     ai_draft_only: bool,
 }
 
 const MAX_AGENT_BIO_CHARS: usize = 160;
+const MAX_OWNER_NAME_CHARS: usize = 40;
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -8068,12 +8128,13 @@ async fn update_agent(
     if payload.label.is_none()
         && payload.auto_reply.is_none()
         && payload.bio.is_none()
+        && payload.owner_name.is_none()
         && payload.share_enabled.is_none()
         && payload.card.is_none()
         && payload.ai_draft_only.is_none()
     {
         return Err(validation_error(
-            "at least one of label, auto_reply, bio, share_enabled, card or ai_draft_only must be provided",
+            "at least one of label, auto_reply, bio, owner_name, share_enabled, card or ai_draft_only must be provided",
         ));
     }
     if let Some(label) = payload.label.as_deref() {
@@ -8082,6 +8143,14 @@ async fn update_agent(
     let bio = payload.bio.as_deref().map(str::trim);
     if let Some(bio) = bio {
         validate_agent_bio(bio)?;
+    }
+    let owner_name = payload.owner_name.as_deref().map(str::trim);
+    if owner_name.is_some_and(|name| {
+        name.chars().count() > MAX_OWNER_NAME_CHARS || !is_clean_text(name) || name.contains('\n')
+    }) {
+        return Err(validation_error(&format!(
+            "owner_name is too long or contains invalid characters (at most {MAX_OWNER_NAME_CHARS})"
+        )));
     }
     // The card is stored only when the same request makes it public.
     if payload.card.is_some() && payload.share_enabled != Some(true) {
@@ -8097,6 +8166,9 @@ async fn update_agent(
 
     if let Some(pool) = maybe_pool {
         let user_uuid = parse_user_uuid(&user_id)?;
+        if payload.share_enabled == Some(true) {
+            moderation::ensure_not_stopped(&pool, user_uuid).await?;
+        }
         // Letting AI tools send again widens what they may do (docs/47 §3.4).
         if payload.ai_draft_only == Some(false) {
             require_recent_sign_in(
@@ -8120,10 +8192,11 @@ async fn update_agent(
               bio        = COALESCE($5, bio),
               share_enabled = COALESCE($6, share_enabled),
               card = CASE WHEN COALESCE($6, share_enabled) THEN COALESCE($8, card) END,
-              ai_draft_only = COALESCE($7, a.ai_draft_only)
+              ai_draft_only = COALESCE($7, a.ai_draft_only),
+              owner_name = COALESCE($9, owner_name)
             FROM before
             WHERE a.id = before.id
-            RETURNING a.label, a.auto_reply, a.bio, a.share_enabled, a.card, a.ai_draft_only,
+            RETURNING a.label, a.auto_reply, a.bio, a.owner_name, a.share_enabled, a.card, a.ai_draft_only,
                       a.ai_draft_only <> before.ai_draft_only AS draft_only_changed,
                       (SELECT aid FROM agent_identities WHERE agent_id = a.id LIMIT 1) AS aid
             "#,
@@ -8136,6 +8209,7 @@ async fn update_agent(
         .bind(payload.share_enabled)
         .bind(payload.ai_draft_only)
         .bind(card)
+        .bind(owner_name)
         .fetch_optional(&pool)
         .await
         .map_err(|error| internal_error("failed to update agent", error))?;
@@ -8160,6 +8234,7 @@ async fn update_agent(
                 label: row.get("label"),
                 auto_reply: row.get("auto_reply"),
                 bio: row.get("bio"),
+                owner_name: row.get("owner_name"),
                 share_enabled: row.get("share_enabled"),
                 card: row.get("card"),
                 ai_draft_only,
@@ -8181,6 +8256,9 @@ async fn update_agent(
             if let Some(bio) = bio {
                 agent.bio = bio.to_string();
             }
+            if let Some(owner_name) = owner_name {
+                agent.owner_name = owner_name.to_string();
+            }
             if let Some(share) = payload.share_enabled {
                 agent.share_enabled = share;
                 if !share {
@@ -8198,6 +8276,7 @@ async fn update_agent(
                 label: agent.label.clone(),
                 auto_reply: agent.auto_reply,
                 bio: agent.bio.clone(),
+                owner_name: agent.owner_name.clone(),
                 share_enabled: agent.share_enabled,
                 card: agent.card.clone(),
                 ai_draft_only: agent.ai_draft_only,
@@ -10076,8 +10155,7 @@ fn avatar_color_index(did: &str) -> u32 {
 }
 
 /// GET /public/agents/{aid} — the public page of an agent whose owner
-/// turned sharing on (docs/36): its name, bio, card (docs/50) and the owner's display
-/// name, plus the avatar colour (0–5) so the face matches the app without
+/// turned sharing on (docs/36): its name, bio, the name its owner goes by (docs/52) and card (docs/50), plus the avatar colour (0–5) so the face matches the app without
 /// publishing the DID. Nothing else, and 404 for every agent that is not shared, so the
 /// answer does not tell whether an address exists.
 async fn public_agent_profile(
@@ -10109,15 +10187,15 @@ async fn public_agent_profile(
         .await
         .map_err(|msg| internal_server_error(&msg))?
         .ok_or_else(not_found)?;
-    let row = sqlx::query(
+    let row = sqlx::query(&format!(
         r#"
-        SELECT a.label, a.bio, a.card, a.did, u.display_name
+        SELECT a.label, a.bio, a.owner_name, a.card, a.did
         FROM agent_identities ai
         JOIN agents a ON a.id = ai.agent_id
-        JOIN users u ON u.id = a.user_id
-        WHERE ai.aid = $1 AND a.share_enabled AND a.is_active
+        WHERE ai.aid = $1 AND a.share_enabled AND a.is_active AND NOT {}
         "#,
-    )
+        moderation::person_is_stopped_sql("a.user_id")
+    ))
     .bind(&aid)
     .fetch_optional(&pool)
     .await
@@ -10127,8 +10205,8 @@ async fn public_agent_profile(
         "aid": aid,
         "label": row.get::<String, _>("label"),
         "bio": row.get::<String, _>("bio"),
+        "owner_name": row.get::<String, _>("owner_name"),
         "card": row.get::<Option<serde_json::Value>, _>("card"),
-        "owner_display_name": row.get::<Option<String>, _>("display_name"),
         "avatar_color": avatar_color_index(&row.get::<String, _>("did")),
     })))
 }
@@ -10221,6 +10299,7 @@ async fn create_agent_credential(
         .map_err(|msg| internal_server_error(&msg))?
         .ok_or_else(database_required_but_unavailable_error)?;
     let user_uuid = parse_user_uuid(&user_id)?;
+    moderation::ensure_not_stopped(&pool, user_uuid).await?;
 
     // Validate label
     let label = payload.label.trim().to_string();
@@ -12975,6 +13054,11 @@ async fn send_message_as(
         return Err(database_required_but_unavailable_error());
     }
 
+    // Every way of sending comes through here (docs/51 §6).
+    if let Some(pool) = &maybe_pool {
+        moderation::ensure_not_stopped(pool, parse_user_uuid(ctx.user_id())?).await?;
+    }
+
     // Policy L3: daily send limit for agent credentials
     if let AuthContext::Agent { credential_id, .. } = &ctx {
         if let Some(pool) = &maybe_pool {
@@ -13108,12 +13192,17 @@ async fn send_message_as(
     .map_err(|e| validation_error(&e))?;
 
     let recipient_did = if let Some(pool) = maybe_pool.clone() {
-        match resolve_recipient_in_db(&pool, &recipient_ref)
+        let resolved = resolve_recipient_in_db(&pool, &recipient_ref)
             .await
-            .map_err(|message| internal_server_error(&message))?
-        {
-            Some(did) => did,
-            None => {
+            .map_err(|message| internal_server_error(&message))?;
+        match resolved {
+            Some(did)
+                if !moderation::recipient_is_banned(&pool, &did, parse_user_uuid(&user_id)?)
+                    .await? =>
+            {
+                did
+            }
+            _ => {
                 return Err((
                     StatusCode::NOT_FOUND,
                     Json(ErrorResponse {
@@ -15546,6 +15635,7 @@ pub struct RetentionSummary {
     pub agent_drafts: u64,
     /// Expired OAuth codes and tokens, ended grants, unused app registrations.
     pub oauth: u64,
+    pub restrictions: u64,
     pub errors: u64,
 }
 
@@ -15584,7 +15674,7 @@ async fn run_retention_pass_with_state(
     // logged and counted, and the remaining steps still run. Message rows
     // go first: deleting them cascades to message_attachments, and the
     // attachment cleanup job then purges the unlinked blobs.
-    let steps: [(&str, &str, &[i64]); 11] = [
+    let steps: [(&str, &str, &[i64]); 12] = [
         (
             "attachment_uploads",
             "purged_at < NOW() - ($1::bigint * INTERVAL '1 day') \
@@ -15650,6 +15740,14 @@ async fn run_retention_pass_with_state(
              OR last_used_at < NOW() - ($2::bigint * INTERVAL '1 day')",
             &[30, 60],
         ),
+        // Ended warnings, stops and bans, kept a year to tell repeats
+        // (docs/51 §9). A ban in force has no end and stays.
+        (
+            "account_restrictions",
+            "COALESCE(lifted_at, until, CASE WHEN level = 'warn' THEN created_at END) \
+               < NOW() - ($1::bigint * INTERVAL '1 day')",
+            &[365],
+        ),
         // App registrations nobody connected within 30 days.
         (
             "oauth_clients",
@@ -15671,6 +15769,7 @@ async fn run_retention_pass_with_state(
                 "oauth_codes" | "oauth_tokens" | "oauth_grants" | "oauth_clients" => {
                     summary.oauth += rows
                 }
+                "account_restrictions" => summary.restrictions = rows,
                 _ => summary.audit_log = rows,
             },
             Err(error) => {
@@ -15832,6 +15931,7 @@ pub async fn spawn_retention_job_if_configured() -> bool {
                 send_counters = summary.send_counters,
                 agent_drafts = summary.agent_drafts,
                 oauth = summary.oauth,
+                restrictions = summary.restrictions,
                 errors = summary.errors,
                 "data retention pass completed"
             );
@@ -16093,9 +16193,9 @@ async fn list_messages(
                 WHERE c.owner_user_id = m.owner_user_id AND c.did = m.sender_did
               ) END AS sender_is_contact,
               sa.label AS sender_agent_label,
-              su.display_name AS sender_user_name,
+              sa.owner_name AS sender_owner_name,
               ra.label AS recipient_agent_label,
-              ru.display_name AS recipient_user_name,
+              ra.owner_name AS recipient_owner_name,
               COUNT(*) OVER () AS total_count
             FROM message_index m
             -- An agent is found by any of its DIDs: agents.did keeps the
@@ -16106,13 +16206,11 @@ async fn list_messages(
                  JOIN agent_identities i ON i.aid = k.aid
                 WHERE k.did = m.sender_did),
               (SELECT a.id FROM agents a WHERE a.did = m.sender_did LIMIT 1))
-            LEFT JOIN users  su ON su.id  = sa.user_id
             LEFT JOIN agents ra ON ra.id = COALESCE(
               (SELECT i.agent_id FROM agent_identity_keys k
                  JOIN agent_identities i ON i.aid = k.aid
                 WHERE k.did = m.recipient_did),
               (SELECT a.id FROM agents a WHERE a.did = m.recipient_did LIMIT 1))
-            LEFT JOIN users  ru ON ru.id  = ra.user_id
             WHERE m.owner_user_id = $1
               -- Agent scope.
               -- $2 (agent_scope_all):
@@ -16196,15 +16294,15 @@ async fn list_messages(
                 .get::<Option<String>, _>("thread_id")
                 .and_then(|value| Uuid::parse_str(&value).ok());
             let sender_agent_label: Option<String> = row.get("sender_agent_label");
-            let sender_user_name: Option<String> = row.get("sender_user_name");
+            let sender_owner_name: Option<String> = row.get("sender_owner_name");
             let recipient_agent_label: Option<String> = row.get("recipient_agent_label");
-            let recipient_user_name: Option<String> = row.get("recipient_user_name");
+            let recipient_owner_name: Option<String> = row.get("recipient_owner_name");
             out.push(MessageIndexEntryResponse {
                 id,
                 sender_did: row.get("sender_did"),
-                sender_label: compose_party_label(sender_user_name, sender_agent_label),
+                sender_label: compose_party_label(sender_owner_name, sender_agent_label),
                 recipient_did: row.get("recipient_did"),
-                recipient_label: compose_party_label(recipient_user_name, recipient_agent_label),
+                recipient_label: compose_party_label(recipient_owner_name, recipient_agent_label),
                 thread_id,
                 subject_encrypted: row.get("subject_encrypted"),
                 status: row.get("status"),
@@ -18063,6 +18161,10 @@ fn app_with_state(state: AppState) -> Router {
         )
         .route("/auth/logout", post(auth_logout))
         .route("/auth/account", axum::routing::delete(delete_account))
+        .route(
+            "/auth/restrictions/{id}/acknowledge",
+            post(moderation::acknowledge_warning),
+        )
         .route("/agents", get(list_agents).post(create_agent))
         .route(
             "/agents/{id}",
@@ -19317,6 +19419,7 @@ mod internal_tests {
             created_at: Utc::now().to_rfc3339(),
             dids: Vec::new(),
             bio: String::new(),
+            owner_name: String::new(),
             share_enabled: false,
             card: None,
             ai_draft_only: true,

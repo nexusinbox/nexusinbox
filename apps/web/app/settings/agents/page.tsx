@@ -13,7 +13,6 @@ import {
   useAgentCredentialsQuery,
   useAgentsQuery,
   useAuditLogQuery,
-  useAuthSessionQuery,
   useCreateAgentCredentialMutation,
   useDeleteAgentMutation,
   useEmergencyShutdownMutation,
@@ -593,7 +592,6 @@ export default function AgentsSettingsPage() {
   const credentialsQuery = useAgentCredentialsQuery();
   const now = useNow(15_000);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const session = useAuthSessionQuery();
   // On phones the list and the profile take turns, as on the messages screen.
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
   const createCredential = useCreateAgentCredentialMutation();
@@ -806,7 +804,7 @@ export default function AgentsSettingsPage() {
                 ) : null}
 
                 <div className="ap-cols">
-                <AgentCardEditor key={activeAgent.id} agent={activeAgent} owner={session.data?.user?.display_name} />
+                <AgentCardEditor key={activeAgent.id} agent={activeAgent} />
 
                 <AgentStatusCard key={activeAgent.id} agent={activeAgent}>
                 <Fold title={t("agentFlow.details")} open={detailsOpen} onToggle={setDetailsOpen} testId="agent-details">
