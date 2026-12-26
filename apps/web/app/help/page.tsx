@@ -12,7 +12,7 @@ import { useTranslation } from "../../lib/i18n";
 import { AccordionChevron, PublicHelpShell, RichText } from "./HelpParts";
 import { CONTACT_FORM_URL, SECURITY_POLICY_URL } from "../../lib/legal/contact";
 
-const SECTIONS = ["what", "start", "daily", "ai", "safe", "trouble", "words"] as const;
+const SECTIONS = ["what", "before", "start", "daily", "ai", "safe", "trouble", "words"] as const;
 
 function Section({ id, children }: { id: (typeof SECTIONS)[number]; children: ReactNode }) {
   const { t } = useTranslation();
@@ -39,7 +39,7 @@ function Para({ k }: { k: string }) {
 function Terms({ prefix, keys }: { prefix: string; keys: string[] }) {
   const { t } = useTranslation();
   return (
-    <dl className="help-glossary-list">
+    <dl className="help-glossary-list" data-count={keys.length}>
       {keys.map((key) => (
         <div key={key} className="help-glossary-item">
           <dt className="help-glossary-term">{t(`guide.${prefix}.${key}Term`)}</dt>
@@ -131,6 +131,15 @@ export default function HelpPage() {
       <Section id="what">
         <Para k="guide.what.body" />
         <Terms prefix="what" keys={["private", "human", "ai"]} />
+      </Section>
+
+      <Section id="before">
+        <Terms prefix="before" keys={["none", "worldId", "again"]} />
+        <p style={{ margin: "14px 0 0" }}>
+          <Link href="/login#demo" className="help-step-link" data-testid="help-demo-link">
+            {t("guide.before.demo")} →
+          </Link>
+        </p>
       </Section>
 
       <Section id="start">

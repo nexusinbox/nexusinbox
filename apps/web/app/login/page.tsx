@@ -53,6 +53,7 @@ export default function LoginPage() {
   const [statusText, setStatusText] = useState<string>("");
   const [iframeVisible, setIframeVisible] = useState(false);
   const [nextPath, setNextPath] = useState("/");
+  const signedInRef = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -69,6 +70,11 @@ export default function LoginPage() {
       .getAuthSession()
       .then((session) => {
         if (!cancelled && session.authenticated) {
+          // Came for the demo (docs/48): stay, and let the button go on.
+          if (window.location.hash === "#demo") {
+            signedInRef.current = true;
+            return;
+          }
           window.location.replace(withPairingHash(next, window.location.hash));
         }
       })
@@ -153,6 +159,10 @@ export default function LoginPage() {
   }, [nextPath]);
 
   const handleOpenWidget = () => {
+    if (signedInRef.current) {
+      window.location.assign(nextPath);
+      return;
+    }
     setStatusText(t("auth.statusVerifying"));
 
     // Mobile UA detection. On phones IDKit's "Open World App" button
@@ -283,7 +293,9 @@ export default function LoginPage() {
           <p className="ai-concept-hero-sub">{t("auth.sub")}</p>
         </section>
 
-        <ConversationDemo />
+        <div id="demo" className="lgx-demo">
+          <ConversationDemo />
+        </div>
         <details className={cardStyles.sample}>
           <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
           <ContactCard preview label="Sora" owner="Mina" color={2}

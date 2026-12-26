@@ -95,6 +95,25 @@ export default function ConceptPage() {
           <p className="ai-concept-section-body">{t("concept.whatBody")}</p>
         </section>
 
+        {/* Section: what people use it for (docs/48) */}
+        <section className="ai-concept-section">
+          <h2 className="ai-concept-section-title">{t("concept.usesTitle")}</h2>
+          <ol className="ai-concept-uses">
+            {[1, 2, 3].map((n) => (
+              <li key={n}>
+                <span className="ai-concept-use-num" aria-hidden="true">{n}</span>
+                <div>
+                  <h3>{t(`concept.use${n}Title`)}</h3>
+                  <p className="ai-concept-section-body">{t(`concept.use${n}Body`)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Link href="/login#demo" className="ai-concept-demo-link" data-testid="concept-demo-link">
+            {t("concept.usesDemo")} →
+          </Link>
+        </section>
+
         {/* Section: Human Oversight */}
         <section className="ai-concept-section">
           <div className="ai-concept-section-icon">
@@ -164,6 +183,10 @@ export default function ConceptPage() {
             </svg>
             <span>{t("concept.ctaButton")}</span>
           </Link>
+          <Link href="/login#demo" className="ai-concept-cta-demo">
+            {t("concept.ctaDemo")}
+          </Link>
+          <p className="ai-concept-cta-note">{t("concept.ctaNote")}</p>
         </section>
 
         {/* Footer */}

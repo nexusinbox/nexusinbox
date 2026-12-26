@@ -440,6 +440,12 @@ export default function DeveloperHelpPage() {
             <RichText text={t("help.publicIntroBody")} />
           </p>
         )}
+        <p className="help-before-connect">
+          {t("help.beforeConnect")}{" "}
+          <Link href="/login#demo" className="help-step-link">
+            {t("guide.before.demo")} →
+          </Link>
+        </p>
       </div>
 
       {/* === BASICS GROUP === */}
