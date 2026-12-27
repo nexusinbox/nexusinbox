@@ -17,7 +17,8 @@ describe("sealed contacts", () => {
     const key = generateContactsKey();
     const sealed = await sealContactFields(key, DID_A, fields);
     expect(sealed.startsWith("cs1:")).toBe(true);
-    expect(sealed).not.toContain("山田");
+    // Decoded first: base64url text could never hold these characters.
+    expect(Buffer.from(sealed.split(":").at(-1)!, "base64url").toString("utf8")).not.toContain("山田さん");
     await expect(openContactFields(key, DID_A, sealed)).resolves.toEqual(fields);
   });
 

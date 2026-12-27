@@ -101,7 +101,8 @@ describe("what goes to the operator and comes out", () => {
     expect((await openReport(sealed, privateKey)).note).toHaveLength(1000);
     // Within what the API takes (MAX_SEALED_TEXT_LEN).
     expect(sealed.length).toBeLessThan(16_000);
-    expect(Buffer.from(sealed.split(":").at(-1)!, "base64url").toString("utf8")).not.toContain("あ");
+    // Four in a row: one alone (3 bytes) turns up in random bytes by chance.
+    expect(Buffer.from(sealed.split(":").at(-1)!, "base64url").toString("utf8")).not.toContain("ああああ");
   });
 
   it("cannot take over the operator's terminal", () => {

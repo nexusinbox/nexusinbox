@@ -106,7 +106,8 @@ describe("address book", () => {
     // What it saves holds no plaintext, and opens again on the next load.
     const sealed = await sealForSave(server, "did:key:z6MkBob", name("Bob"));
     expect(sealed).toMatch(/^cs1:/);
-    expect(sealed).not.toContain("Bob");
+    // Decoded, and the note rather than the name: three letters turn up by chance.
+    expect(Buffer.from(sealed.split(":").at(-1)!, "base64url").toString("utf8")).not.toContain("met at work");
     server.contacts = [record("c1", "did:key:z6MkBob", sealed)];
     forgetContactsKey();
     const reopened = await loadAddressBook(server);
