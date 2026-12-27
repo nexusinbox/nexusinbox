@@ -4302,7 +4302,7 @@ details[open] .help-accordion-chevron {
 }
 
 @media (max-width: 560px) {
-  .ai-concept-scroll { padding: 60px 16px 40px; }
+  .ai-concept-scroll { padding: 80px 16px 40px; }
   .ai-concept-section { padding: 20px 20px 18px; }
   .ai-concept-hero .ai-login-title { font-size: 30px; }
   .ai-concept-pills { gap: 8px; }

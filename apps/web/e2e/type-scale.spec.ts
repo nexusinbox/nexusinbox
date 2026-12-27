@@ -28,3 +28,14 @@ test("text follows the scale; fields are 16px on a phone and fit", async ({ page
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(320);
   }
 });
+
+test("the language button stays clear of the first line on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  for (const path of ["/login", "/concept", "/terms", "/privacy"]) {
+    await page.goto(path);
+    const button = await page.locator(".ai-concept-lang-toggle").boundingBox();
+    const first = await page.locator(".ai-concept-scroll > *").first().boundingBox();
+    expect(first!.y - (button!.y + button!.height), path).toBeGreaterThanOrEqual(12);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/lang${path.replaceAll("/", "_")}.png` });
+  }
+});
