@@ -33,3 +33,15 @@ export function readTestRequest(t: Translate, target: { aid: string; messageId: 
   if (!AID.test(target.aid) || !UUID.test(target.messageId)) return null;
   return `${t("aiRequest.readTest", target)}\n\n${t("aiRequest.common")}`;
 }
+
+/** What in the newest messages needs the person (docs/54 P1-1). Reads only. */
+export function needsMeRequest(t: Translate, aid: string): string | null {
+  if (!AID.test(aid)) return null;
+  return [t("aiRequest.target", { aid }), t("aiRequest.needsMe"), t("aiRequest.common")].join("\n\n");
+}
+
+/** One draft in answer to one received message (docs/54 P1-2). */
+export function draftReplyRequest(t: Translate, target: { aid: string; messageId: string }): string | null {
+  if (!AID.test(target.aid) || !UUID.test(target.messageId)) return null;
+  return [t("aiRequest.target", target), t("aiRequest.draftReply", target), t("aiRequest.common")].join("\n\n");
+}

@@ -38,7 +38,8 @@ test("login page: shows error state when world config endpoint returns non-json"
   // the test stays locale-independent — the same flow is exercised in
   // both ja and en builds.
   const status = page.getByTestId("login-status");
-  await expect(status).toHaveAttribute("data-kind", "error");
+  // The iframe's page is compiled on this first visit; slow on a busy machine.
+  await expect(status).toHaveAttribute("data-kind", "error", { timeout: 15_000 });
   // Sanity: the status element renders *some* non-empty message.
   await expect(status).not.toHaveText(/^\s*$/);
 });

@@ -20,6 +20,7 @@ import {
 import type { A2ARespondPayload } from "../../../lib/protocol/a2aReply";
 import {
   queryKeys as apiQueryKeys,
+  useAgentCredentialsQuery,
   useAgentDraftsQuery,
   useAuditLogQuery,
   useContactsQuery,
@@ -76,6 +77,7 @@ import { localDeviceDid, readableElsewhere } from "../../../lib/agents/local-dev
 import { elsewhereText } from "../AgentDevices";
 import { conversationRequests, type RequestMessage, type RequestSummary } from "@nexusinbox/core/request-state";
 import { cardStandings } from "../../../lib/inbox/card-standing";
+import { AskReply, canAskReply } from "./AskReply";
 import { RequestPanel } from "./RequestPanel";
 import { TroubleDialog } from "./TroubleDialog";
 import { useNow } from "../AgentStatusCard";
@@ -518,6 +520,12 @@ export function ConversationView({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  // Asking the person's own AI for a reply (docs/54 P1-2), once a computer
+  // is connected: without one no AI can read this agent's messages.
+  const credentialsQuery = useAgentCredentialsQuery();
+  const [askOpen, setAskOpen] = useState(false);
+  const canAsk = canAskReply(conversation, credentialsQuery.data?.credentials);
+
   const latestReceived = conversation.latestReceived;
   // For someone else's messages, not for one's own agents'.
   const canGetHelp =
@@ -838,7 +846,15 @@ export function ConversationView({
         ) : null}
       </div>
 
+      {canAsk && askOpen ? (
+        <AskReply
+          conversation={conversation}
+          readings={rendered}
+          onClose={() => setAskOpen(false)}
+        />
+      ) : null}
       <Composer
+        onAskAi={canAsk && !askOpen ? () => setAskOpen(true) : undefined}
         ownDid={conversation.ownDid}
         ownDids={conversation.ownDids}
         ownAgent={conversation.ownAgent}
@@ -1058,6 +1074,7 @@ function Composer({
   threadId,
   replyToId,
   topic,
+  onAskAi,
 }: {
   ownDid: string;
   ownDids: string[];
@@ -1071,6 +1088,7 @@ function Composer({
   /** Newest received message, for the full form's reply. */
   replyToId: string | null;
   topic: string;
+  onAskAi?: () => void;
 }) {
   const { t } = useTranslation();
   const sendMessage = useSendMessageMutation();
@@ -1167,6 +1185,12 @@ function Composer({
     }
   };
 
+  const askButton = onAskAi ? (
+    <button type="button" className="dm-link" onClick={onAskAi} data-testid="dm-ask-ai">
+      {t("askMyAi.reply")}
+    </button>
+  ) : null;
+
   if (stopped) {
     return (
       <div className="dm-composer note">
@@ -1187,6 +1211,8 @@ function Composer({
             ? t("messages.composerElsewhere", { where: elsewhereText(t, other, "messages.devicesOrComputerTool") })
             : t("messages.composerOnComputer")}
         </p>
+        {/* An AI on that computer can still draft a reply. */}
+        {askButton ? <div className="dm-composer-foot">{askButton}</div> : null}
       </div>
     );
   }
@@ -1248,6 +1274,7 @@ function Composer({
             {t("messages.sendFailed")}
           </span>
         ) : null}
+        {askButton}
         <Link href={composeHref} className="dm-link">
           {t("messages.composeMore")}
         </Link>

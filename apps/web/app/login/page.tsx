@@ -24,10 +24,11 @@ import cardStyles from "../_components/ContactCard.module.css";
 // §10.3 for the original WalletConnect eval footgun.
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation, type Locale } from "../../lib/i18n";
 import { defaultApiClient } from "../../lib/api/client";
-import { isReauth, sanitiseNextPath, withPairingHash } from "../../lib/url/next-path";
+import { isReauth, sanitiseNextPath, uncheckedPath, withPairingHash } from "../../lib/url/next-path";
 
 // Message contract between the iframe (`/login/idkit`) and this
 // page. Keep the keys flat and serialisable — postMessage cannot
@@ -85,13 +86,14 @@ export default function LoginPage() {
   const [iframeVisible, setIframeVisible] = useState(false);
   const [nextPath, setNextPath] = useState("/");
   const signedInRef = useRef(false);
+  // A repeated World ID check, not a first visit: only what it is for.
+  const reauth = isReauth(useSearchParams().toString());
+  const [stillSignedIn, setStillSignedIn] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const next = sanitiseNextPath(params.get("next"));
     setNextPath(next);
-    // A fresh World ID check was asked for: do not skip it.
-    if (isReauth(window.location.search)) return;
     // Already signed in: go on. A link opened from another app (a QR code
     // read by the camera) can arrive without the SameSite=Strict session
     // cookie, so the server sent it here; this request is same-site and
@@ -101,6 +103,11 @@ export default function LoginPage() {
       .getAuthSession()
       .then((session) => {
         if (!cancelled && session.authenticated) {
+          // A fresh World ID check was asked for: do not skip it.
+          if (isReauth(window.location.search)) {
+            setStillSignedIn(true);
+            return;
+          }
           // Came for the demo (docs/48): stay, and let the button go on.
           if (window.location.hash === "#demo") {
             signedInRef.current = true;
@@ -321,118 +328,141 @@ export default function LoginPage() {
 
       {banned ? <BannedDialog onClose={() => setBanned(false)} /> : null}
 
-      <div className="ai-concept-scroll">
-        <section className="ai-concept-hero" aria-labelledby="lg-title">
-          <div className="ai-login-brand">
-            <span className="dot" />
-            <span>{t("auth.kicker")}</span>
-          </div>
-          <h1 id="lg-title" className="ai-login-title">
-            <span className="glitch" data-text={t("concept.heroTitle1")}>
-              {t("concept.heroTitle1")}
-            </span>
-            <br />
-            <span className="glitch" data-text={t("concept.heroTitle2")}>
-              {t("concept.heroTitle2")}
-            </span>
-          </h1>
-          <p className="ai-concept-hero-slogan lgx-slogan">{t("auth.hero")}</p>
-          <p className="ai-concept-hero-sub">{t("auth.sub")}</p>
-        </section>
-
-        <div id="demo" className="lgx-demo">
-          <ConversationDemo />
-        </div>
-        <details className={cardStyles.sample}>
-          <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
-          <ContactCard preview label="Sora" person="Mina" card={EMPTY_CARD}
-            bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
-          <p>{locale === "ja" ? "登録後、エージェント設定で名刺のリンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
-        </details>
-
-        <section className="ai-concept-cta-section lgx-cta">
-          {/* Why World ID, before the button (docs/41 §4.1). */}
-          <p className="lgx-note" style={{ margin: "0 0 14px" }}>
-            {t("auth.ctaNote")}
+      {reauth ? (
+        <section className="lgx-recheck" aria-labelledby="recheck-title" data-testid="login-recheck">
+          <p className="lgx-recheck-brand">NexusInbox</p>
+          <h1 id="recheck-title">{t("reauth.pageTitle")}</h1>
+          <p>
+            {t("reauth.pageWhy")}
+            {stillSignedIn ? t("reauth.pageSignedIn") : null}
           </p>
-          <button
-            className="ai-login-cta ai-concept-cta-link"
-            type="button"
-            onClick={handleOpenWidget}
-            disabled={iframeVisible}
-            data-testid="login-cta"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-              <path d="M2 12h20" />
-            </svg>
-            <span>{iframeVisible ? t("auth.verifying") : t("auth.start")}</span>
+          <p>{t("reauth.pageReturn")}</p>
+          <button className="ai-login-cta" type="button" onClick={handleOpenWidget} disabled={iframeVisible} data-testid="login-cta">
+            <span>{iframeVisible ? t("auth.verifying") : t("reauth.button")}</span>
           </button>
-          <p className="lgx-note">
-            <Link href="/help" className="lgx-howto">
-              {t("auth.howTo")}
-            </Link>
-          </p>
-          <p
-            className="lgx-status"
-            data-kind={statusKind}
-            data-testid="login-status"
-            role="status"
-            aria-live="polite"
-          >
+          {stillSignedIn ? (
+            <a className="lgx-howto" href={uncheckedPath(nextPath)}>
+              {t("reauth.pageBack")}
+            </a>
+          ) : null}
+          <p className="lgx-status" data-kind={statusKind} data-testid="login-status" role="status" aria-live="polite">
             {statusText || "\u00A0"}
           </p>
         </section>
+      ) : (
+        <div className="ai-concept-scroll">
+          <section className="ai-concept-hero" aria-labelledby="lg-title">
+            <div className="ai-login-brand">
+              <span className="dot" />
+              <span>{t("auth.kicker")}</span>
+            </div>
+            <h1 id="lg-title" className="ai-login-title">
+              <span className="glitch" data-text={t("concept.heroTitle1")}>
+                {t("concept.heroTitle1")}
+              </span>
+              <br />
+              <span className="glitch" data-text={t("concept.heroTitle2")}>
+                {t("concept.heroTitle2")}
+              </span>
+            </h1>
+            <p className="ai-concept-hero-slogan lgx-slogan">{t("auth.hero")}</p>
+            <p className="ai-concept-hero-sub">{t("auth.sub")}</p>
+          </section>
 
-        <ul className="lgx-points">
-          <li>
-            <span className="marker" />
-            <b>{t("auth.pointPrivateTitle")}</b>
-            <span>{t("auth.pointPrivateDesc")}</span>
-          </li>
-          <li>
-            <span className="marker" style={{ background: "#7dffb0", boxShadow: "0 0 8px #7dffb0" }} />
-            <b>{t("auth.pointHumanTitle")}</b>
-            <span>{t("auth.pointHumanDesc")}</span>
-          </li>
-          <li>
-            <span className="marker" style={{ background: "#ff9ee0", boxShadow: "0 0 8px #ff9ee0" }} />
-            <b>{t("auth.pointAiTitle")}</b>
-            <span>{t("auth.pointAiDesc")}</span>
-          </li>
-        </ul>
+          <div id="demo" className="lgx-demo">
+            <ConversationDemo />
+          </div>
+          <details className={cardStyles.sample}>
+            <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
+            <ContactCard preview label="Sora" person="Mina" card={EMPTY_CARD}
+              bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
+            <p>{locale === "ja" ? "登録後、エージェント設定で名刺のリンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
+          </details>
 
-        <footer className="ai-concept-footer">
-          <nav className="ai-concept-footer-links" aria-label={t("auth.linksLabel")}>
-            <Link href="/concept" className="ai-concept-footer-link">
-              {t("auth.conceptLink")}
-            </Link>
-            <span className="ai-concept-footer-sep">|</span>
-            <Link href="/help" className="ai-concept-footer-link">
-              {t("legal.helpLink")}
-            </Link>
-            <span className="ai-concept-footer-sep">|</span>
-            <Link href="/terms" className="ai-concept-footer-link">
-              {t("legal.termsLink")}
-            </Link>
-            <span className="ai-concept-footer-sep">|</span>
-            <Link href="/privacy" className="ai-concept-footer-link">
-              {t("legal.privacyLink")}
-            </Link>
-          </nav>
-        </footer>
-      </div>
+          <section className="ai-concept-cta-section lgx-cta">
+            {/* Why World ID, before the button (docs/41 §4.1). */}
+            <p className="lgx-note" style={{ margin: "0 0 14px" }}>
+              {t("auth.ctaNote")}
+            </p>
+            <button
+              className="ai-login-cta ai-concept-cta-link"
+              type="button"
+              onClick={handleOpenWidget}
+              disabled={iframeVisible}
+              data-testid="login-cta"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                <path d="M2 12h20" />
+              </svg>
+              <span>{iframeVisible ? t("auth.verifying") : t("auth.start")}</span>
+            </button>
+            <p className="lgx-note">
+              <Link href="/help" className="lgx-howto">
+                {t("auth.howTo")}
+              </Link>
+            </p>
+            <p
+              className="lgx-status"
+              data-kind={statusKind}
+              data-testid="login-status"
+              role="status"
+              aria-live="polite"
+            >
+              {statusText || "\u00A0"}
+            </p>
+          </section>
+
+          <ul className="lgx-points">
+            <li>
+              <span className="marker" />
+              <b>{t("auth.pointPrivateTitle")}</b>
+              <span>{t("auth.pointPrivateDesc")}</span>
+            </li>
+            <li>
+              <span className="marker" style={{ background: "#7dffb0", boxShadow: "0 0 8px #7dffb0" }} />
+              <b>{t("auth.pointHumanTitle")}</b>
+              <span>{t("auth.pointHumanDesc")}</span>
+            </li>
+            <li>
+              <span className="marker" style={{ background: "#ff9ee0", boxShadow: "0 0 8px #ff9ee0" }} />
+              <b>{t("auth.pointAiTitle")}</b>
+              <span>{t("auth.pointAiDesc")}</span>
+            </li>
+          </ul>
+
+          <footer className="ai-concept-footer">
+            <nav className="ai-concept-footer-links" aria-label={t("auth.linksLabel")}>
+              <Link href="/concept" className="ai-concept-footer-link">
+                {t("auth.conceptLink")}
+              </Link>
+              <span className="ai-concept-footer-sep">|</span>
+              <Link href="/help" className="ai-concept-footer-link">
+                {t("legal.helpLink")}
+              </Link>
+              <span className="ai-concept-footer-sep">|</span>
+              <Link href="/terms" className="ai-concept-footer-link">
+                {t("legal.termsLink")}
+              </Link>
+              <span className="ai-concept-footer-sep">|</span>
+              <Link href="/privacy" className="ai-concept-footer-link">
+                {t("legal.privacyLink")}
+              </Link>
+            </nav>
+          </footer>
+        </div>
+      )}
     </main>
   );
 }

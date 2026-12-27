@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "../../lib/i18n";
 
 /**
@@ -12,11 +12,14 @@ export function AskAi({
   label,
   primary = false,
   testId,
+  beside,
 }: {
   text: string;
   label: string;
   primary?: boolean;
   testId: string;
+  /** Another button next to it. */
+  beside?: ReactNode;
 }) {
   const { t } = useTranslation();
   // Kept with its text, so another target or language starts over.
@@ -34,9 +37,12 @@ export function AskAi({
   };
   return (
     <div className="ask-ai" data-testid={testId}>
-      <button type="button" className={primary ? "btn primary" : "btn"} onClick={() => void copy()}>
-        {label}
-      </button>
+      <div className="ask-ai-row">
+        <button type="button" className={primary ? "btn primary" : "btn"} onClick={() => void copy()}>
+          {label}
+        </button>
+        {beside}
+      </div>
       <p className="ask-ai-note" role="status" data-ok={shown?.ok}>
         {shown ? t(shown.ok ? "aiRequest.copied" : "aiRequest.copyFailed") : ""}
       </p>

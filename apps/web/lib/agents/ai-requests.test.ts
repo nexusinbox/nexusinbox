@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { translate, type Locale } from "../i18n/translate";
-import { addRequest, addressRequest, checkedMcpUrl, readTestRequest } from "./ai-requests";
+import { addRequest, addressRequest, checkedMcpUrl, draftReplyRequest, needsMeRequest, readTestRequest } from "./ai-requests";
 
 const URL = "https://k3x9q7.mcp.agent-inbox.ai/mcp";
 const aid = "aid:ai:01ABC";
@@ -48,5 +48,21 @@ describe.each(["ja", "en"] as const)("requests in %s", (locale) => {
     expect(addressRequest(t, "")).toBeNull();
     expect(readTestRequest(t, { aid, messageId: "" })).toBeNull();
     expect(readTestRequest(t, { aid: "", messageId })).toBeNull();
+  });
+
+  it("asks what needs the person, by inbox id, and saves nothing", () => {
+    const text = needsMeRequest(t, aid)!;
+    for (const part of [aid, "list_my_agents", "read_message", "5", t("aiRequest.common")]) expect(text).toContain(part);
+    expect(text).not.toContain("create_draft");
+    expect(text).not.toMatch(/\{\w+\}|aiRequest\./);
+    expect(needsMeRequest(t, "Secretary")).toBeNull();
+  });
+
+  it("asks for one draft to the one message, only from a checked sender", () => {
+    const text = draftReplyRequest(t, { aid, messageId })!;
+    for (const part of [aid, messageId, "list_my_agents", "sender_check", "create_draft", "reply_to_message_id", t("aiRequest.common")]) expect(text).toContain(part);
+    expect(text).not.toMatch(/\{\w+\}|aiRequest\./);
+    expect(draftReplyRequest(t, { aid, messageId: "1" })).toBeNull();
+    expect(draftReplyRequest(t, { aid: "", messageId })).toBeNull();
   });
 });

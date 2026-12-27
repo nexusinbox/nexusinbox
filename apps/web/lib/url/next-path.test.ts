@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReauth, reauthLoginPath, sanitiseNextPath, withPairingHash } from "./next-path";
+import { isReauth, reauthLoginPath, sanitiseNextPath, uncheckedPath, withPairingHash } from "./next-path";
 
 describe("sanitiseNextPath", () => {
   it("accepts a simple site-relative path", () => {
@@ -91,5 +91,10 @@ describe("reauthLoginPath", () => {
     expect(path).toBe("/login?next=%2Fsettings%2Fagents%3FaddBrowser%3D1&reauth=1");
     expect(isReauth(path.slice(path.indexOf("?")))).toBe(true);
     expect(isReauth("?next=%2F")).toBe(false);
+  });
+
+  it("goes back without checking to the same page, not marked as checked", () => {
+    expect(uncheckedPath("/onboarding?agent=a1&ai=claude_code&checked=1")).toBe("/onboarding?agent=a1&ai=claude_code");
+    expect(uncheckedPath("/oauth/authorize?redirect_uri=https%3A%2F%2Fx%2Fcb%3Fa%3D1#top")).toBe("/oauth/authorize?redirect_uri=https%3A%2F%2Fx%2Fcb%3Fa%3D1#top");
   });
 });

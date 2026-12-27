@@ -133,10 +133,7 @@ export default function HomePage() {
                 </div>
               )}
             </div>
-            <details className="agent-experience-card">
-              <summary>{t("agentExperience.askAi")}</summary>
-              <AiQuickStart />
-            </details>
+            <AiQuickStart key={picked?.id ?? "all"} agents={shownAgents} />
             {agents.length > 0 ? <HomeStatus agents={shownAgents} /> : null}
           </>
         )}

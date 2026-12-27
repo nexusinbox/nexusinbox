@@ -170,7 +170,9 @@ function OnboardingFlow() {
   // An app the person says is the one just allowed, whatever it calls itself.
   const [pickedGrant, setPickedGrant] = useState<string | null>(null);
   // The one computer being set up; only the person changes it.
-  const [keptPc, setKeptPc] = useState<string | null>(null);
+  const [keptPc, setKeptPc] = useState<string | null>(searchParams.get("pc"));
+  // Back from the World ID check asked for while connecting.
+  const [checked, setChecked] = useState(searchParams.get("checked") === "1");
 
   // Picking up again after a reload or a later visit: from the server's
   // agents and permissions and this browser's keys, never a flag kept here.
@@ -185,7 +187,7 @@ function OnboardingFlow() {
     void hasSigningPrivateKeyMaterial(found.did).then((keyHere) => {
       if (cancelled) return;
       setAgent({ id: found.id, aid: found.aid, did: found.did, label: found.label });
-      const pc = guideComputer(agentComputers(credentialsQuery.data?.credentials, found.aid), null, Date.now());
+      const pc = guideComputer(agentComputers(credentialsQuery.data?.credentials, found.aid), keptPc, Date.now());
       const at = resumeStep({
         ai,
         keyHere,
@@ -194,6 +196,11 @@ function OnboardingFlow() {
       });
       if (at === "elsewhere" || at === "ai") {
         setScreen(at);
+      } else if (at === "connect" && checked) {
+        // Straight back to what the check was for; reloading later is an
+        // ordinary return.
+        setScreen(at);
+        router.replace(onboardingHref({ agent: found.id, ai, with: keepWith }));
       } else {
         setResumeAt(at);
         setScreen("resume");
@@ -202,7 +209,7 @@ function OnboardingFlow() {
     return () => {
       cancelled = true;
     };
-  }, [agent, resumeId, agentsQuery.data, grantsQuery.isFetched, grantsQuery.data, credentialsQuery.isFetched, credentialsQuery.data, ai]);
+  }, [agent, resumeId, agentsQuery.data, grantsQuery.isFetched, grantsQuery.data, credentialsQuery.isFetched, credentialsQuery.data, ai, keptPc, checked, router, keepWith]);
 
   const flow = stepsFor(ai ?? "claude_code");
   const isStep = (s: Screen | null): s is Step => s !== null && (flow as string[]).includes(s);
@@ -274,6 +281,9 @@ function OnboardingFlow() {
             onPickPc={setKeptPc}
             pickedGrant={pickedGrant}
             onPickGrant={setPickedGrant}
+            checked={checked}
+            onCheckUsed={() => setChecked(false)}
+            returnTo={onboardingHref({ agent: agent.id, ai, with: keepWith, pc: pcId ?? undefined, checked: true })}
             onBack={() => go("ai")}
             onNext={() => go("replies")}
           />
@@ -492,6 +502,9 @@ function ConnectStep({
   onPickPc,
   pickedGrant,
   onPickGrant,
+  checked,
+  onCheckUsed,
+  returnTo,
   onBack,
   onNext,
 }: {
@@ -502,6 +515,11 @@ function ConnectStep({
   onPickPc: (credentialId: string) => void;
   pickedGrant: string | null;
   onPickGrant: (id: string) => void;
+  /** Just back from a World ID check, not used yet. */
+  checked: boolean;
+  onCheckUsed: () => void;
+  /** Where the World ID check comes back to. */
+  returnTo: string;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -529,6 +547,7 @@ function ConnectStep({
   const turnOn = async (credentialId: string) => {
     setCloudFailed(false);
     setCloudReauth(false);
+    onCheckUsed();
     try {
       await setCloudAccess.mutateAsync({ credentialId, enabled: true });
     } catch (e) {
@@ -590,8 +609,13 @@ function ConnectStep({
               <span className="item-sub" style={{ display: "block" }}>
                 {t("firstRun.connect2.cloudNote")}
               </span>
+              {checked ? (
+                <p className="first-run-checked" role="status">
+                  {t("firstRun.connect2.checked")}
+                </p>
+              ) : null}
               <button
-                className="btn"
+                className="btn primary"
                 type="button"
                 style={{ marginTop: 8 }}
                 disabled={setCloudAccess.isPending}
@@ -600,7 +624,7 @@ function ConnectStep({
               >
                 {t("firstRun.connect2.cloudTurnOn")}
               </button>
-              {cloudReauth ? <ReauthNotice reason="readAccess" /> : null}
+              {cloudReauth ? <ReauthNotice reason="readAccess" returnTo={returnTo} /> : null}
             {cloudFailed ? <ErrorLine>{t("firstRun.connect2.cloudFailed")}</ErrorLine> : null}
             </>
           ) : cloud.kind === "preparing" ? (

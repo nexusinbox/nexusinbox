@@ -63,6 +63,17 @@ export function reauthLoginPath(next: string): string {
   return `/login?next=${encodeURIComponent(next)}&reauth=1`;
 }
 
+/**
+ * Where "back without checking" goes: the same page, without the mark that
+ * says a check was made (`checked=1`, set by the first-run guide).
+ */
+export function uncheckedPath(next: string): string {
+  const url = new URL(next, "https://nexusinbox.invalid");
+  if (!url.searchParams.has("checked")) return next;
+  url.searchParams.delete("checked");
+  return url.pathname + url.search + url.hash;
+}
+
 /** Whether a sign-in page was opened as a fresh World ID check. */
 export function isReauth(search: string): boolean {
   return new URLSearchParams(search).get("reauth") === "1";

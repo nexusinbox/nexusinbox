@@ -31,12 +31,18 @@ export function resumeStep(facts: {
   return "replies";
 }
 
-/** The guide's URL, keeping what it needs to carry on (and an invitation's address). */
-export function onboardingHref(params: { agent?: string; ai?: OnboardingAi | null; with?: string }): string {
+/**
+ * The guide's URL, keeping what it needs to carry on (and an invitation's
+ * address). `pc` is the computer being set up; `checked` says the person
+ * comes back from a World ID check, which only changes what is shown.
+ */
+export function onboardingHref(params: { agent?: string; ai?: OnboardingAi | null; with?: string; pc?: string; checked?: boolean }): string {
   const q = new URLSearchParams();
   if (params.agent) q.set("agent", params.agent);
   if (params.ai) q.set("ai", params.ai);
   if (params.with) q.set("with", params.with);
+  if (params.pc) q.set("pc", params.pc);
+  if (params.checked) q.set("checked", "1");
   const qs = q.toString();
   return qs ? `/onboarding?${qs}` : "/onboarding";
 }

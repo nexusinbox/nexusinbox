@@ -1,27 +1,124 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { needsMeRequest } from "../../lib/agents/ai-requests";
+import { useAgentCredentialsQuery, useOAuthGrantsQuery } from "../../lib/api/hooks";
+import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
+import { onboardingHref } from "../../lib/onboarding/flow";
+import { usableGrants } from "../../lib/onboarding/grant";
+import { agentComputers } from "../../lib/onboarding/guide-computer";
+import { AskAi } from "./AskAi";
 
-/** Instructions stay selectable when clipboard permission is unavailable. */
-export function AiQuickStart() {
+/**
+ * Home's one request to the person's own AI (docs/54 P1-1): what in the
+ * newest messages needs them. An AI reads through a computer of the agent,
+ * so without one there is only the way to connect it, and a setup left
+ * before the AI was allowed can be picked up again.
+ */
+export function AiQuickStart({ agents }: { agents: Agent[] }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const prompt = t("agentExperience.promptDaily");
-  return (
-    <section aria-label={t("agentExperience.askAi")}>
-      <p>{t("agentExperience.aiLimits")}</p>
-      <blockquote className="agent-experience-prompt">{prompt}</blockquote>
-      <div className="home-acts">
-        <button type="button" className="home-btn" onClick={async () => {
-          try { await navigator.clipboard.writeText(prompt); setCopied(true); setFailed(false); }
-          catch { setCopied(false); setFailed(true); }
-        }}>{t(copied ? "agentExperience.copied" : "agentExperience.copy")}</button>
-        <Link className="home-link" href="/help">{t("agentExperience.connectionHelp")}</Link>
-      </div>
-      {failed ? <p role="status">{t("agentExperience.copyFailed")}</p> : null}
-    </section>
+  const credentialsQuery = useAgentCredentialsQuery();
+  const grantsQuery = useOAuthGrantsQuery();
+  const [picked, setPicked] = useState("");
+  const fold = (title: string, body: ReactNode, open = false) => (
+    <details className="agent-experience-card" open={open}>
+      <summary>{title}</summary>
+      {body}
+    </details>
+  );
+  const askTitle = t("agentExperience.askAi");
+  if (agents.length === 0 || credentialsQuery.isPending || grantsQuery.isPending) return fold(askTitle, null);
+
+  // When this could not be looked up, offer the request rather than hide it.
+  const connected = credentialsQuery.data
+    ? agents.filter((a) => agentComputers(credentialsQuery.data.credentials, a.aid).length > 0)
+    : agents;
+  if (connected.length === 0) {
+    return fold(
+      t("askMyAi.connectFold"),
+      <section data-testid="ask-connect">
+        <h3 className="ask-my-ai">{t("askMyAi.connectTitle")}</h3>
+        <p className="ask-my-ai-sub">{t("askMyAi.connectDesc")}</p>
+        <div className="ask-ai-row">
+          <Link
+            className="btn primary"
+            href={agents.length === 1 ? onboardingHref({ agent: agents[0].id, ai: "claude_code" }) : "/settings/agents"}
+          >
+            {t("askMyAi.connect")}
+          </Link>
+        </div>
+      </section>,
+    );
+  }
+
+  // Nothing allowed is known only when both lists could be read. An AI on
+  // the computer itself leaves no permission here, so this alone does not
+  // say a setup is unfinished; having turned cloud AIs on does.
+  const notAllowed = (agent: Agent) =>
+    credentialsQuery.data !== undefined &&
+    grantsQuery.data !== undefined &&
+    usableGrants(grantsQuery.data.grants, agentComputers(credentialsQuery.data.credentials, agent.aid), agent.aid).length === 0;
+  const halfway = (agent: Agent) =>
+    notAllowed(agent) && agentComputers(credentialsQuery.data?.credentials, agent.aid).some((c) => c.cloud_access);
+  const continueHref = (agent: Agent) => onboardingHref({ agent: agent.id, ai: "claude_code" });
+  if (connected.every(halfway)) {
+    return fold(
+      t("askMyAi.connectFold"),
+      <section data-testid="ask-continue">
+        <h3 className="ask-my-ai">{t("askMyAi.continueTitle")}</h3>
+        <p className="ask-my-ai-sub">{t("askMyAi.continueDesc", { agent: connected[0].label })}</p>
+        <div className="ask-ai-row">
+          <Link className="btn primary" href={continueHref(connected[0])}>
+            {t("askMyAi.continue")}
+          </Link>
+        </div>
+      </section>,
+      true,
+    );
+  }
+
+  const target = connected.length === 1 ? connected[0] : (connected.find((a) => a.id === picked) ?? null);
+  const text = target ? needsMeRequest(t, target.aid) : null;
+  return fold(
+    askTitle,
+    <section data-testid="ask-needs-me">
+      <h3 className="ask-my-ai">{t("askMyAi.needsMe")}</h3>
+      {connected.length > 1 ? (
+        <label className="ask-my-ai-pick">
+          {t("askMyAi.pick")}
+          <select value={target?.id ?? ""} onChange={(event) => setPicked(event.target.value)}>
+            <option value="">{t("askMyAi.pickOne")}</option>
+            {connected.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {target && text ? (
+        <>
+          <p className="ask-my-ai-sub">{t("askMyAi.needsMeDesc", { agent: target.label })}</p>
+          <AskAi key={target.id} text={text} label={t("aiRequest.copy")} primary testId="ask-needs-me-copy" />
+          <p className="ask-my-ai-sub">{t("askMyAi.limit", { section: t("home.attention.title") })}</p>
+          {notAllowed(target) ? (
+            <p className="ask-my-ai-sub">
+              {t("askMyAi.notYet")} <Link href={continueHref(target)}>{t("askMyAi.continue")}</Link>
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <div className="ask-ai-row">
+          <button type="button" className="btn primary" disabled>
+            {t("aiRequest.copy")}
+          </button>
+        </div>
+      )}
+      <Link className="home-link" href="/help">
+        {t("agentExperience.connectionHelp")}
+      </Link>
+    </section>,
   );
 }

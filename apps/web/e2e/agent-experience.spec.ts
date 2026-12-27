@@ -5,7 +5,7 @@ import { generateContentKey, wrapContentKeyForRecipient } from "@nexusinbox/core
 import { didKeyFromEd25519, signDeviceList } from "@nexusinbox/core/device-list";
 import { encryptText, serializeEncryptedPayload } from "@nexusinbox/crypto";
 
-test("Home explains AI permissions without enabling automation", async ({ page, baseURL }) => {
+test("without a computer Home offers to connect an AI, and enables nothing", async ({ page, baseURL }) => {
   await page.addInitScript(() => window.localStorage.setItem("nexusinbox-locale", "ja"));
   await mockNexusInboxBackend(page);
   await seedAuthSessionCookie(page.context(), baseURL);
@@ -14,16 +14,15 @@ test("Home explains AI permissions without enabling automation", async ({ page, 
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) && request.url().includes("/api/agents/")) writes.push(request.url());
   });
   await page.goto("/");
-  await page.locator("summary").filter({ hasText: "普段の AI に頼む" }).click();
-  await expect(page.getByText("URL でつないだ AI は読み取りと下書き作成まで。送信はあなたがホームで確認します。", { exact: true })).toBeVisible();
-  await expect(page.locator("blockquote")).toContainText("まだ送信しないで");
-  await expect(page.getByRole("link", { name: "接続・復旧の手順" })).toHaveAttribute("href", "/help");
+  await page.locator("summary").filter({ hasText: "普段の AI をつなぐ" }).click();
+  await expect(page.getByTestId("ask-connect").getByRole("link", { name: "AI をつなぐ" })).toHaveAttribute("href", /^\/onboarding\?agent=/);
+  await expect(page.getByTestId("ask-needs-me")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "任せる範囲を確認" })).toBeVisible();
   // Opening instructions and delegation settings must never enable replies.
   expect(writes).toEqual([]);
   await page.screenshot({ path: "test-results/agent-experience-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 320, height: 780 });
-  await expect(page.locator("blockquote")).toBeVisible();
+  await expect(page.getByTestId("ask-connect")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.screenshot({ path: "test-results/agent-experience-mobile.png", fullPage: true, animations: "disabled" });
 });

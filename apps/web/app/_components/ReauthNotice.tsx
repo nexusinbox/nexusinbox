@@ -14,9 +14,16 @@ export function needsReauth(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-export function ReauthNotice({ reason }: { reason: "readAccess" | "readAccessReturn" | "irreversible" | "aiSend" }) {
+export function ReauthNotice({
+  reason,
+  returnTo,
+}: {
+  reason: "readAccess" | "readAccessReturn" | "irreversible" | "aiSend";
+  /** Where to come back to, when it is not this page's own URL. */
+  returnTo?: string;
+}) {
   const { t } = useTranslation();
-  const back = typeof window === "undefined" ? "/" : window.location.pathname + window.location.search;
+  const back = returnTo ?? (typeof window === "undefined" ? "/" : window.location.pathname + window.location.search);
   return (
     <div
       role="alert"

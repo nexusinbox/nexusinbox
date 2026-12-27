@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docs/54: 確かめ直しと、設定に戻る入口（案）</title>
+<style>
+  :root { --bg:#edf3fc; --surface:#fff; --alt:#f4f8fe; --line:#b3c5df; --strong:#a4b7d2; --text:#0b1938; --muted:#354867; --primary:#064fbe; --soft:#dbe9ff; --on:#fff; --ok:#096438; --ok-soft:#e3f3ea; --warn:#864708; --warn-soft:#fdf1dc; --btn:linear-gradient(135deg,#064fc4,#4134bf); --btn-t:#fff; --ring:none; }
+  [data-theme=dark] { color-scheme:dark; --bg:#0a0b14; --surface:#12131f; --alt:#171828; --line:#2a2b3e; --strong:#44465f; --text:#e0e0f0; --muted:#9a9ab8; --primary:#00f0ff; --soft:#0d2b38; --on:#0a0b14; --ok:#00e676; --ok-soft:#0b2b20; --warn:#ffd700; --warn-soft:#2c2812; --btn:#0a0b14; --btn-t:#e0e0f0; --ring:inset 0 0 0 1px #00f0ff; }
+  * { box-sizing:border-box; }
+  html:lang(ja) { word-break:auto-phrase; }
+  body { margin:0; font:17px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--text); background:var(--bg); }
+  .wrap { max-width:1120px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:23px; margin:0 0 4px; }
+  .lead { color:var(--muted); font-size:15px; margin:0 0 14px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .tabs button { font:inherit; font-size:13px; font-weight:700; min-height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--strong); background:var(--surface); color:var(--text); cursor:pointer; }
+  .tabs button[aria-pressed=true] { background:var(--text); color:var(--bg); border-color:var(--text); }
+  .why { font-size:15px; margin:0 0 16px; padding:10px 14px; border-radius:12px; background:var(--surface); }
+  .frames { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:start; }
+  @media (max-width:920px) { .frames { grid-template-columns:minmax(0,1fr); } }
+  .cap { font-size:13px; font-weight:700; color:var(--muted); margin:0 0 6px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; max-width:640px; }
+  .narrow .panel { padding:16px; max-width:340px; }
+  .stepof { font-size:15px; font-weight:600; color:var(--muted); margin:0; }
+  .bar { display:flex; gap:4px; margin:6px 0 16px; } .bar i { flex:1; height:4px; border-radius:2px; background:var(--strong); } .bar i.on { background:var(--primary); }
+  h2 { font-size:19px; margin:0; } .sub { font-size:15px; color:var(--muted); margin:2px 0 0; } .desc { margin-top:6px; }
+  ol,ul { list-style:none; margin:14px 0 0; padding:0; }
+  ol { display:grid; gap:16px; } ol > li { display:grid; grid-template-columns:24px minmax(0,1fr); gap:2px 12px; }
+  .m { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:13px; margin-top:2px; background:var(--alt); color:var(--muted); }
+  .m.done,.m.ok { background:var(--ok-soft); color:var(--ok); } .m.now { background:var(--primary); color:var(--on); } .m.wait { background:var(--soft); color:var(--primary); } .m.warn { background:var(--warn-soft); color:var(--warn); }
+  .later { opacity:.6; }
+  .t { font-weight:700; display:block; }
+  .checks { border:1px solid var(--strong); border-radius:14px; overflow:hidden; } .checks > li { display:grid; grid-template-columns:26px minmax(0,1fr); gap:2px 10px; padding:12px 14px; border-top:1px solid var(--line); } .checks > li:first-child { border-top:0; }
+  .btn { font:inherit; font-size:15px; font-weight:700; min-height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--strong); background:var(--surface); color:var(--text); cursor:pointer; }
+  .btn.pri { background:var(--btn); color:var(--btn-t); border-color:transparent; box-shadow:var(--ring); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:18px; } .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .narrow .row .btn { flex:1 1 auto; }
+  details { margin-top:10px; font-size:15px; } summary { cursor:pointer; color:var(--primary); font-weight:600; min-height:32px; }
+  .prompt { margin:6px 0 0; padding:10px 14px; border-left:3px solid var(--primary); background:var(--alt); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+  .cmd { display:flex; gap:8px; align-items:center; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--alt); } .cmd code { flex:1 1 0; width:0; overflow-x:auto; white-space:nowrap; font-size:13px; }
+  .note { margin:14px 0 0; padding:10px 12px; border-radius:12px; background:var(--alt); font-size:15px; }
+  .said { font-size:15px; color:var(--ok); font-weight:600; margin:8px 0 0; min-height:0; }
+  .word { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin-top:12px; padding:10px 14px; border-radius:12px; background:var(--soft); } .word span { font-size:15px; } .word b { font:700 27px/1.3 ui-monospace,Menlo,monospace; letter-spacing:.14em; }
+  a { color:var(--primary); font-weight:600; }
+  .mini { position:relative; overflow:hidden; border-radius:18px; padding:16px; color:#eef1ff; background:radial-gradient(circle at 88% 0,#2b2f78,transparent 55%),#0a0e26; font-size:15px; }
+  .mini .top { display:flex; gap:12px; align-items:center; } .mini .orb { flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font:600 20px Georgia,serif; background:radial-gradient(circle at 32% 26%,#ffffff99,transparent 36%),linear-gradient(140deg,#4cc9f0,#7b5cff); }
+  .mini b { font-size:19px; display:block; line-height:1.3; } .mini small { color:#b4bce0; font-size:13px; } .mini .say { margin:10px 0 0; font-weight:600; } .mini .ex { position:absolute; top:12px; right:12px; font-size:13px; padding:1px 9px; border-radius:999px; background:#ffffff22; }
+  .cardask { margin-top:16px; padding:16px; border:1px solid var(--strong); border-radius:16px; } .cardask h3 { font-size:17px; margin:12px 0 0; line-height:1.5; } .cardask.quiet h3 { margin:0; }
+  .cardask.quiet { background:var(--alt); border-color:var(--line); }
+  .app { background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden; max-width:680px; } .narrow .app { max-width:340px; }
+  .app .bar2 { padding:12px 16px; border-bottom:1px solid var(--line); font-weight:700; display:flex; gap:10px; align-items:center; } .app .in { padding:16px; display:grid; gap:14px; }
+  .ask { border:1px solid var(--strong); border-radius:16px; padding:16px; } .ask.lit { box-shadow:0 0 0 3px var(--soft); border-color:var(--primary); } .ask h4 { margin:0; font-size:19px; line-height:1.5; }
+  .fake { width:100%; margin-top:4px; border:1px solid var(--strong); border-radius:10px; padding:10px 12px; min-height:76px; color:var(--muted); font-size:15px; background:var(--surface); }
+  .lab { font-size:15px; font-weight:700; margin:12px 0 0; }
+  .rowlist > button { display:block; width:100%; text-align:left; font:inherit; font-weight:600; color:var(--text); background:none; border:0; border-top:1px solid var(--line); padding:12px 4px; min-height:44px; cursor:pointer; }
+  .fold { border:1px solid var(--line); border-radius:14px; background:var(--alt); padding:14px 16px; } .fold > b { display:block; font-size:16px; } .fold h3 { margin:12px 0 0; font-size:17px; line-height:1.5; }
+  .pick { display:block; width:100%; min-height:44px; margin-top:4px; padding:0 10px; border:1px solid var(--strong); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; }
+  .conv { display:grid; gap:10px; } .bub { max-width:82%; padding:10px 14px; border-radius:20px 20px 20px 6px; background:var(--alt); box-shadow:inset 0 0 0 1px var(--line); font-size:16px; line-height:1.55; }
+  .bub.me { justify-self:end; border-radius:20px 20px 6px 20px; background:var(--soft); box-shadow:none; } .meta { margin:-6px 4px 0; color:var(--muted); font-size:13px; }
+  .compose { border-top:1px solid var(--line); padding-top:12px; } .inp { border:1px solid var(--strong); border-radius:20px; padding:10px 14px; color:var(--muted); font-size:16px; }
+  .foot { display:flex; flex-wrap:wrap; gap:4px 18px; } .foot button { background:none; border:0; padding:0; min-height:44px; font:inherit; font-size:15px; font-weight:600; color:var(--primary); cursor:pointer; }
+  .sheet { border:1px solid var(--primary); border-radius:16px; padding:16px; background:var(--surface); } .sheet h3 { margin:0; font-size:17px; } .sheet .q { margin:8px 0 0; padding:8px 12px; border-left:3px solid var(--primary); background:var(--alt); font-size:15px; }
+  .draft { border:1.5px dashed var(--primary); border-radius:14px; background:var(--soft); padding:14px; } .okline { margin:8px 0 0; font-size:15px; font-weight:600; }
+
+  .login { border-radius:16px; padding:32px 20px; background:radial-gradient(circle at 50% 0,#1b2350,transparent 60%),#0a0c18; color:#e8ecff; max-width:640px; }
+  .narrow .login { max-width:340px; }
+  .login .card { max-width:420px; margin:0 auto; display:grid; gap:12px; }
+  .login .brand { font-weight:800; font-size:15px; } .login .brand i { font-style:normal; color:#4cc9f0; }
+  .login h2 { font-size:23px; line-height:1.4; } .login p { margin:0; font-size:15px; color:#b9c2ea; }
+  .login .go { font:inherit; font-weight:700; min-height:52px; border-radius:999px; border:0; background:#4cc9f0; color:#07101f; cursor:pointer; }
+  .login a { color:#8fdcff; font-size:15px; min-height:44px; display:inline-flex; align-items:center; }
+  .okbox { margin:10px 0 0; padding:10px 12px; border-radius:12px; background:var(--ok-soft); color:var(--ok); font-size:15px; font-weight:600; }
+  .sum { cursor:default; font-weight:700; font-size:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>確かめ直しの画面と、設定に戻る入口（案）</h1>
+  <p class="lead">2026-12-27 の本番での確認で、迷った 2 か所。名前は見本です。</p>
+  <div class="tabs" id="tabs"></div>
+  <p class="why" id="why"></p>
+  <div class="frames">
+    <div><p class="cap">パソコン</p><div id="wide"></div></div>
+    <div class="narrow"><p class="cap">スマホ</p><div id="narrow"></div></div>
+  </div>
+</div>
+<script>
+const home = (sum, body) => `<div class="app"><div class="bar2">ホーム</div><div class="in"><div class="fold"><div class="sum">▾ ${sum}</div>${body}</div></div></div>`;
+const S = [
+  ["1. 確かめ直し", "今は、初めての人向けの紹介ページと「使い始める」が出ます。確かめ直しのときだけ、用件とボタンだけにします。設定以外（端末の追加、アカウントの削除など）でも同じ画面です。",
+   `<div class="login"><div class="card"><div class="brand">Nexus<i>Inbox</i></div>
+    <h2>World ID で、もう一度確かめます</h2>
+    <p>大切な操作の前に、ご本人か確かめます。ログアウトはしていません。</p>
+    <p>確かめると、元の画面に戻ります。</p>
+    <button class="go">World ID で確かめる</button>
+    <a href="#">確かめずに戻る</a></div></div>`],
+  ["2. 戻ったところ", "今は「続きから始めます」を挟み、どこを押すか分かりにくくなっています。確かめて戻ったときは、つなぐ画面を直接開き、次に押すところを示します。切り替えは自動でせず、本人が押します。",
+   `<div class="panel"><p class="stepof">ステップ 3 / 6</p><div class="bar"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+    <h2>Claude Code とつなぐ</h2><ol>
+    <li><span class="m done">✓</span><div><span class="t">パソコンにプログラムを入れて、つなぐ</span><p class="sub">接続しました（macOS）</p></div></li>
+    <li><span class="m now">2</span><div><span class="t">クラウドの AI を使えるようにする</span><p class="sub">つないだ AI は、受信箱を読み、下書きを作れます。送信はできません。</p>
+    <p class="okbox">World ID で確かめました。続けて押してください（10 分以内）。</p><div class="row"><button class="btn pri">使えるようにする</button></div></div></li>
+    <li class="later"><span class="m">3</span><div><span class="t">Claude Code に追加する</span></div></li></ol></div>`],
+  ["3. ホーム: まだつないでいない", "「まず Web で試す」で始めた人の入口です。見出しも「つなぐ」に変えます。押すと、そのエージェントの「Claude Code とつなぐ」が開きます（この入口は P1 で実装済み。見出しだけ変更）。",
+   home("普段の AI をつなぐ", `<h3>AI をつなぐと、ここから頼めます</h3><p class="sub">届いた連絡から、あなたが決めることを教えてもらえます。</p><div class="row"><button class="btn pri">AI をつなぐ</button></div>`)],
+  ["4. ホーム: つなぐ途中", "パソコンはつないだが、AI の許可がまだの人です。クラウドの AI を使えるようにしてあって、許可が 1 つもないときだけ出し、最初から開いておきます。",
+   home("普段の AI をつなぐ", `<h3>あと少しで、AI に頼めます</h3><p class="sub">「仕事用」は、パソコンの接続まで済んでいます。残りは、AI への追加と許可です。</p><div class="row"><button class="btn pri">設定の続きを開く</button></div>`)],
+  ["5. ホーム: つないである", "パソコンの中で直接つなぐ使い方（ローカル MCP）では、許可の記録が残らず、つなぎ終えたか画面から分かりません。お願い文はそのまま出し、下に小さく入口を足します。許可が 1 つでもあれば、この行は出しません。",
+   home("普段の AI に頼む", `<h3>私が決めることはある？</h3><p class="sub">「仕事用」に届いた新しい 5 通までを、AI が読みます。答えは AI との会話に出ます。</p><div class="row"><button class="btn pri">お願い文をコピー</button></div><p class="sub desc">AI をまだつないでいないときは、<a href="#">設定の続きを開く</a></p>`)],
+];
+let cur = 0, dark = matchMedia("(prefers-color-scheme: dark)").matches;
+function draw() {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  tabs.innerHTML = S.map((s, i) => `<button aria-pressed="${i === cur}" data-i="${i}">${s[0]}</button>`).join("") + `<button data-i="d">${dark ? "明るい表示" : "暗い表示"}</button>`;
+  why.textContent = S[cur][1]; wide.innerHTML = S[cur][2]; narrow.innerHTML = S[cur][2];
+}
+const tabs = document.getElementById("tabs"), why = document.getElementById("why"), wide = document.getElementById("wide"), narrow = document.getElementById("narrow");
+tabs.onclick = (e) => { const i = e.target.dataset.i; if (!i) return; if (i === "d") dark = !dark; else cur = Number(i); draw(); };
+document.addEventListener("click", (e) => { if (e.target.matches("a[href='#']")) e.preventDefault(); });
+draw();
+</script>
+</body>
+</html>
