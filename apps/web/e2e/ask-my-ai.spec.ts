@@ -78,6 +78,9 @@ test("a conversation asks for a reply to the one message picked", async ({ page 
   // Named by id only: no body, subject or name goes along.
   for (const secret of [...TEXTS, "ご連絡", "taro"]) expect(text).not.toContain(secret);
   await shot(page, "p1_reply");
+  const [help] = await Promise.all([page.waitForEvent("popup"), ask.getByRole("link", { name: "AI に渡る内容" }).click()]);
+  await expect(help.getByText("最大 30 通まで開きます")).toBeVisible({ timeout: 15_000 });
+  await help.close();
 
   await ask.getByRole("combobox").selectOption(id(0));
   await expect(ask.getByRole("status")).toHaveText("");
@@ -92,6 +95,46 @@ test("a conversation asks for a reply to the one message picked", async ({ page 
   await expect(page.getByTestId("dm-ask-ai")).toBeVisible();
   await shot(page, "p1_conv_phone");
   expect(writes).toEqual([]);
+});
+
+test("the message asked about stays the same when others come in, and is picked again when it is gone", async ({ page }) => {
+  await connect(page, [SEED_AGENT.aid]);
+  let present = [0, 1];
+  await openConversation(page, { listed: true, canWrite: true, present: () => present });
+  await page.getByTestId("dm-ask-ai").click();
+  const ask = page.getByTestId("dm-ask");
+  const target = ask.getByRole("combobox");
+  await expect(target).toHaveValue(id(1));
+
+  present = [0, 1, 2];
+  await page.getByRole("button", { name: "更新" }).first().click();
+  await expect(target.locator("option")).toHaveCount(3);
+  await expect(target).toHaveValue(id(1));
+  await expect(ask.locator("textarea")).toHaveValue(new RegExp(id(1)));
+
+  present = [0, 2];
+  await page.getByRole("button", { name: "更新" }).first().click();
+  await expect(target).toHaveValue("");
+  await expect(ask.getByRole("status")).toHaveText("選んでいたメッセージが使えなくなりました。もう一度選んでください。");
+  await shot(page, "ac_again");
+  await expect(ask.getByRole("button", { name: "お願い文をコピー" })).toBeDisabled();
+  await expect(ask.locator("textarea")).toHaveCount(0);
+  await target.selectOption(id(2));
+  await expect(ask.getByText("使えなくなりました")).toHaveCount(0);
+  await expect(ask.locator("textarea")).toHaveValue(new RegExp(id(2)));
+});
+
+test("nothing is offered while a newer message is still being checked", async ({ page }) => {
+  await connect(page, [SEED_AGENT.aid]);
+  let release = () => {};
+  const hold = { 2: new Promise<void>((resolve) => (release = resolve)) };
+  await openConversation(page, { listed: true, canWrite: true, hold });
+  await page.getByTestId("dm-ask-ai").click();
+  const ask = page.getByTestId("dm-ask");
+  await expect(page.getByText(TEXTS[1]).first()).toBeVisible();
+  await expect(ask.getByRole("status")).toHaveText("送り主を確かめています。");
+  release();
+  await expect(ask.getByRole("combobox")).toHaveValue(id(2));
 });
 
 test("a sender that did not check out cannot be asked about", async ({ page }) => {

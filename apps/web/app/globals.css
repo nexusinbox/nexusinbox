@@ -5564,6 +5564,15 @@ details[open] .help-accordion-chevron {
   word-break: auto-phrase;
 }
 
+/* What a deleted agent leaves on a computer. */
+.computer-cleanup { max-width: 680px; margin: 16px; }
+.dm-ask p a { color: var(--primary-text); font-weight: 600; text-decoration: underline; }
+.computer-cleanup h2 { margin: 14px 0 4px; font-size: var(--fs-lg); }
+.computer-cleanup .first-run-checked { margin: 0; }
+.computer-cleanup .item-sub { margin: 4px 0 0; }
+.computer-cleanup-url { overflow-wrap: anywhere; }
+.delete-computers { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-alt); font-size: var(--fs-sm); line-height: 1.6; }
+
 /* Not-found and error pages: plain words on the /login stage
    (docs/error_pages_mock.html). */
 .ai-error-title {

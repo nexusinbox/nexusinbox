@@ -53,6 +53,20 @@ export function AiQuickStart({ agents }: { agents: Agent[] }) {
     );
   }
 
+  const pick = (label: string, chosen: Agent | null) => (
+    <label className="ask-my-ai-pick">
+      {label}
+      <select value={chosen?.id ?? ""} onChange={(event) => setPicked(event.target.value)}>
+        <option value="">{t("askMyAi.pickOne")}</option>
+        {connected.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   // Nothing allowed is known only when both lists could be read. An AI on
   // the computer itself leaves no permission here, so this alone does not
   // say a setup is unfinished; having turned cloud AIs on does.
@@ -64,15 +78,26 @@ export function AiQuickStart({ agents }: { agents: Agent[] }) {
     notAllowed(agent) && agentComputers(credentialsQuery.data?.credentials, agent.aid).some((c) => c.cloud_access);
   const continueHref = (agent: Agent) => onboardingHref({ agent: agent.id, ai: "claude_code" });
   if (connected.every(halfway)) {
+    const several = connected.length > 1;
+    const next = several ? (connected.find((a) => a.id === picked) ?? null) : connected[0];
     return fold(
       t("askMyAi.connectFold"),
       <section data-testid="ask-continue">
         <h3 className="ask-my-ai">{t("askMyAi.continueTitle")}</h3>
-        <p className="ask-my-ai-sub">{t("askMyAi.continueDesc", { agent: connected[0].label })}</p>
+        <p className="ask-my-ai-sub">
+          {several ? t("askMyAi.continueSeveral") : t("askMyAi.continueDesc", { agent: connected[0].label })}
+        </p>
+        {several ? pick(t("askMyAi.continuePick"), next) : null}
         <div className="ask-ai-row">
-          <Link className="btn primary" href={continueHref(connected[0])}>
-            {t("askMyAi.continue")}
-          </Link>
+          {next ? (
+            <Link className="btn primary" href={continueHref(next)}>
+              {t("askMyAi.continue")}
+            </Link>
+          ) : (
+            <button type="button" className="btn primary" disabled>
+              {t("askMyAi.continue")}
+            </button>
+          )}
         </div>
       </section>,
       true,
@@ -85,19 +110,7 @@ export function AiQuickStart({ agents }: { agents: Agent[] }) {
     askTitle,
     <section data-testid="ask-needs-me">
       <h3 className="ask-my-ai">{t("askMyAi.needsMe")}</h3>
-      {connected.length > 1 ? (
-        <label className="ask-my-ai-pick">
-          {t("askMyAi.pick")}
-          <select value={target?.id ?? ""} onChange={(event) => setPicked(event.target.value)}>
-            <option value="">{t("askMyAi.pickOne")}</option>
-            {connected.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+      {connected.length > 1 ? pick(t("askMyAi.pick"), target) : null}
       {target && text ? (
         <>
           <p className="ask-my-ai-sub">{t("askMyAi.needsMeDesc", { agent: target.label })}</p>

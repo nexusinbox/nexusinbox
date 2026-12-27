@@ -93,6 +93,20 @@ test.describe("Home", () => {
     await shot(page, "rt_home");
   });
 
+  test("lets the person pick which of several setups to go on with", async ({ page }) => {
+    const other = { ...SEED_AGENT, id: "00000000-0000-0000-0000-000000000aa2", did: "did:key:zE2EAGENTWORK02", aid: "aid:ai:01E2EWORKAGENT02", label: "仕事用" };
+    await page.route("**/api/agents*", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { agents: [SEED_AGENT, other] } }) : r.fallback()));
+    await computers(page, () => [SEED_AGENT.aid, other.aid].map((aid, n) => computer(aid, `c${n}`, { cloud_access: true })));
+    await grants(page, []);
+    await page.goto("/");
+    const left = page.getByTestId("ask-continue");
+    await expect(left.getByRole("button", { name: "設定の続きを開く" })).toBeDisabled();
+    await left.getByRole("combobox").selectOption({ label: "仕事用" });
+    await expect(left.getByRole("link", { name: "設定の続きを開く" })).toHaveAttribute("href", `/onboarding?agent=${other.id}&ai=claude_code`);
+    await left.scrollIntoViewIfNeeded();
+    await shot(page, "ac_several");
+  });
+
   test("keeps the request, with a small way back, when it cannot tell", async ({ page }) => {
     await computers(page, () => [computer(SEED_AGENT.aid, "c1")]);
     await grants(page, []);

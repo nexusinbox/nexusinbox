@@ -5,7 +5,7 @@
 // The technical reference lives at /help/developers.
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AppShell } from "../_components/AppShell";
 import { useAuthSessionQuery } from "../../lib/api/hooks";
 import { useTranslation } from "../../lib/i18n";
@@ -74,8 +74,16 @@ function Steps({ prefix, count, link }: { prefix: string; count: number; link?: 
 
 function Question({ k, id, children }: { k: string; id?: string; children?: ReactNode }) {
   const { t } = useTranslation();
+  // A link to this question shows its answer.
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (id && details.current && window.location.hash === `#${id}`) {
+      details.current.open = true;
+      details.current.scrollIntoView();
+    }
+  }, [id]);
   return (
-    <details className="help-card help-card-accordion" id={id} style={{ padding: 0, marginTop: 10 }}>
+    <details ref={details} className="help-card help-card-accordion" id={id} style={{ padding: 0, marginTop: 10 }}>
       <summary className="help-card-header help-accordion-summary" style={{ padding: "14px 18px" }}>
         <span style={{ fontWeight: 600 }}>{t(`${k}Q`)}</span>
         <AccordionChevron />
@@ -178,6 +186,13 @@ export default function HelpPage() {
         <div style={{ ...BOX, background: "var(--warn-soft)", color: "var(--warn)" }}>
           <RichText text={t("guide.ai.provider")} />
         </div>
+        <Question k="guide.ai.reads" id="help-ai-reads">
+          {["guide.ai.readsState", "guide.ai.readsLimit", "guide.ai.readsProvider"].map((k) => (
+            <p key={k} className="help-card-desc" style={{ margin: "8px 0 0" }}>
+              {t(k)}
+            </p>
+          ))}
+        </Question>
         <h3 style={{ fontSize: "var(--fs-md)", margin: "18px 0 4px" }}>{t("guide.ai.localTitle")}</h3>
         <p className="help-card-desc" style={{ margin: "6px 0" }}>
           {t("guide.ai.localBody")}{" "}

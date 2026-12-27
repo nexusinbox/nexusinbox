@@ -15,7 +15,7 @@ export const TEXTS = [
 ];
 export const id = (n: number) => `00000000-0000-0000-0000-0000000000f${n}`;
 
-type Setup = { noKey?: boolean; blockFails?: boolean; /** Their agent has a signed device list, so the sender checks out. */ listed?: boolean; /** This browser can write for the agent too. */ canWrite?: boolean };
+type Setup = { noKey?: boolean; blockFails?: boolean; /** Their agent has a signed device list, so the sender checks out. */ listed?: boolean; /** This browser can write for the agent too. */ canWrite?: boolean; /** Which of the messages exist now; all of them by default. */ present?: () => number[]; /** Holds back what the nth message says until this resolves. */ hold?: Record<number, Promise<void>> };
 
 /** Three really signed and encrypted messages, opened with this browser's key. */
 export async function openConversation(page: Page, setup: Setup = {}) {
@@ -89,9 +89,12 @@ export async function openConversation(page: Page, setup: Setup = {}) {
   await page.route("**/api/messages**", async (r) => {
     const url = new URL(r.request().url());
     const hit = all.find((m) => url.pathname === `/api/messages/${m.entry.id}/content`);
-    if (hit) return r.fulfill({ json: hit.content });
+    if (hit) {
+      await setup.hold?.[all.indexOf(hit)];
+      return r.fulfill({ json: hit.content });
+    }
     if (url.pathname === "/api/messages") {
-      const messages = url.searchParams.get("folder") === "sent" ? [] : all.map((m) => m.entry);
+      const messages = url.searchParams.get("folder") === "sent" ? [] : all.filter((_, n) => setup.present?.().includes(n) ?? true).map((m) => m.entry);
       return r.fulfill({ json: { messages, total: messages.length, page: 1, per_page: 100 } });
     }
     return r.fallback();

@@ -1,6 +1,11 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   agentDirName,
+  cleanupCommand,
   daemonConnectCommand,
   daemonEnrollCommand,
   daemonStartCommand,
@@ -24,6 +29,28 @@ describe("enroll command", () => {
     expect(enroll).toContain("--api-url https://api.nexusinbox.ai");
     expect(enroll).not.toMatch(/ens_|secret/i);
     expect(daemonStartCommand("enroll-test")).toBe("nexusinbox start ~/.nexusinbox/enroll-test");
+  });
+
+  it("cleans up the folder that holds this agent, whatever it is called", () => {
+    const command = cleanupCommand("aid:ai:01ABC")!;
+    const home = mkdtempSync(join(tmpdir(), "nx-cleanup-"));
+    const run = (text: string) =>
+      spawnSync("sh", ["-c", `nexusinbox() { echo "ran $*"; }; ${text}`], { env: { ...process.env, HOME: home }, encoding: "utf8" }).stdout;
+    try {
+      for (const [dir, aid] of [["work", "aid:ai:01OTHER"], ["my work-2", "aid:ai:01ABC"]]) {
+        mkdirSync(join(home, ".nexusinbox", dir), { recursive: true });
+        writeFileSync(join(home, ".nexusinbox", dir, "agent.env"), `AGENT_INBOX_AID=${aid}\n`);
+      }
+      const dir = join(home, ".nexusinbox", "my work-2");
+      expect(run(command)).toBe(`ran autostart off ${dir}\nran stop ${dir}\n${dir}\n`);
+      expect(run(cleanupCommand("aid:ai:01NONE")!)).toBe("");
+    } finally {
+      rmSync(home, { recursive: true });
+    }
+  });
+
+  it("makes no command from an id that is not one", () => {
+    for (const aid of ["", "aid:ai:", "aid:ai:x' ; rm -rf ~ '", "aid:ai:$(id)"]) expect(cleanupCommand(aid)).toBeNull();
   });
 
   it("connects with just the pairing code against production", () => {

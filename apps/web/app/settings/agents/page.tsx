@@ -34,6 +34,8 @@ import {
   daemonStartCommand,
 } from "../../../lib/agents/enroll-command";
 import { AgentCardEditor } from "../../_components/AgentCardEditor";
+import { ComputerCleanup, leftoverOf, type Leftover } from "../../_components/ComputerCleanup";
+import { agentComputers } from "../../../lib/onboarding/guide-computer";
 import { Avatar } from "../../_components/messages/ConversationView";
 import { conversationsHref } from "../../../lib/url/conversations";
 
@@ -589,6 +591,7 @@ export default function AgentsSettingsPage() {
   const updateAgent = useUpdateAgentMutation();
   const deleteAgent = useDeleteAgentMutation();
   const [deleteReauth, setDeleteReauth] = useState(false);
+  const [leftover, setLeftover] = useState<Leftover | null>(null);
   const credentialsQuery = useAgentCredentialsQuery();
   const now = useNow(15_000);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -638,6 +641,7 @@ export default function AgentsSettingsPage() {
     }
     return agents[0];
   }, [agents, activeDid]);
+  const activeComputers = activeAgent ? agentComputers(credentialsQuery.data?.credentials, activeAgent.aid) : [];
   const linkMissing = activeDid !== "" && agents.length > 0 && !activeAgent && !agentsQuery.isFetching;
 
   // Reset per-agent transient state whenever the selection changes so
@@ -677,11 +681,15 @@ export default function AgentsSettingsPage() {
       t("agents.confirmDelete", { label: activeAgent.label }),
     );
     if (!confirmed) return;
+    // Its computers are no longer listed once it is gone.
+    const left = leftoverOf(activeAgent, credentialsQuery.data?.credentials);
     try {
       await deleteAgent.mutateAsync(activeAgent.id);
       setActiveDid("");
       setDeleteReauth(false);
-      setBanner({ tone: "success", text: t("agents.bannerDeleted") });
+      setLeftover(left);
+      setBanner(left ? null : { tone: "success", text: t("agents.bannerDeleted") });
+      if (left) window.scrollTo({ top: 0 });
     } catch (e) {
       if (needsReauth(e)) {
         setBanner(null);
@@ -726,6 +734,7 @@ export default function AgentsSettingsPage() {
           {t("agents.newAgent")}
         </Link>
       </section>
+      {leftover ? <ComputerCleanup leftover={leftover} onClose={() => setLeftover(null)} /> : null}
       {linkMissing ? (
         <p className="agent-missing" role="status">
           {t("agents.linkMissing")}
@@ -1321,6 +1330,11 @@ export default function AgentsSettingsPage() {
                     <p className="item-sub">
                       {t("agents.deleteDesc")}
                     </p>
+                    {activeComputers.length > 0 ? (
+                      <p className="delete-computers">
+                        {t("cleanup.before", { devices: [...new Set(activeComputers.map((c) => c.label))].join(", ") })}
+                      </p>
+                    ) : null}
                     <div className="row" style={{ marginTop: 6 }}>
                       <button
                         className="btn"

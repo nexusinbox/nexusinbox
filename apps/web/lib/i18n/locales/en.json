@@ -1105,7 +1105,12 @@
       "others": "Other apps that can add a \"custom connector\" or a \"remote MCP server\" work the same way.",
       "provider": "Whatever text the AI is given **can be read by the company that runs it (such as Meta or Anthropic)**. NexusInbox only provides the path and cannot see the contents. \"Turn off\" disconnects every connected AI at once; to disconnect one, use “Change what it may do” → Connected AIs in the agent settings.",
       "localTitle": "AI tools on your computer (Claude Code and others)",
-      "localBody": "This keeps the AI on your own computer. It involves editing a settings file, so the steps are on the developer page."
+      "localBody": "This keeps the AI on your own computer. It involves editing a settings file, so the steps are on the developer page.",
+      "readsQ": "What does my AI receive when I ask it?",
+      "readsA": "The subject and body of each message it opens, who the other side is, and whether the sender checked out. For scheduling and task requests it also gets where things stand (waiting for a reply, agreed, and so on).",
+      "readsState": "To work that out, the program on your computer opens up to 30 messages with the same person. The bodies of messages opened for this are not given to the AI.",
+      "readsLimit": "A request asks the AI to keep to a range. An AI you allowed can still read other messages in the inbox when asked. To stop that, take back the permission on the agent's page.",
+      "readsProvider": "What the AI receives is handled by the company behind it. The operator of NexusInbox cannot read it."
     },
     "safe": {
       "title": "How it stays safe",
@@ -2810,7 +2815,7 @@
     "connect": "Connect an AI",
     "reply": "Ask my AI for a reply",
     "replyTo": "Message to answer",
-    "replyDesc": "Your AI reads this one message and saves a draft on Home. Nothing is sent until you check it.",
+    "replyDesc": "Your AI drafts a reply to the message you picked and saves it on Home. Nothing is sent until you check it.",
     "replyOld": "Your AI may not be able to read messages from before you connected it.",
     "replyExists": "Drafts already waiting for this message: {count}. Asking adds another one.",
     "replyUnsure": "The sender could not be checked, so you cannot ask for a reply to this.",
@@ -2820,6 +2825,24 @@
     "continueTitle": "Almost ready to ask your AI",
     "continueDesc": "The computer for “{agent}” is connected. What is left is adding it to your AI and allowing it.",
     "continue": "Continue setup",
-    "notYet": "No AI connected yet?"
+    "notYet": "No AI connected yet?",
+    "replyWhat": "What your AI receives",
+    "replyGone": "The message you picked is no longer available. Choose one again.",
+    "continueSeveral": "The computers are connected. What is left is adding each agent to your AI and allowing it.",
+    "continuePick": "Which agent do you want to continue with?"
+  },
+  "cleanup": {
+    "before": "The programs and keys on the connected computer ({devices}) cannot be removed from here. After deleting, you will see how to remove them.",
+    "deleted": "“{agent}” was deleted.",
+    "title": "Clean up the computer too",
+    "desc": "It can no longer connect, but its programs and keys are still on the computer. If you connected more than one, do this on each.",
+    "stopTitle": "Stop the programs, also at login",
+    "stopDesc": "Run this in a terminal on the connected computer. Other agents keep running.",
+    "stopLinux": "On Linux the part about starting at login shows an error; that is fine.",
+    "keysTitle": "Move the key folder to the trash",
+    "keysDesc": "It is the folder shown at the end of step 1. If nothing is shown, this computer has none.",
+    "aiTitle": "Take it out of your AI",
+    "aiDesc": "Remove “nexusinbox” from Claude Code only if it is for this agent. Check its address first.",
+    "aiUrl": "This agent's address: {url}"
   }
 }

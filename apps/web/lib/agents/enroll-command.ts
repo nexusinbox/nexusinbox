@@ -48,3 +48,18 @@ export function daemonConnectCommand(pairingCode: string): string {
 export function daemonStartCommand(dirName: string): string {
   return `nexusinbox start ~/.nexusinbox/${dirName}`;
 }
+
+/**
+ * Stops a deleted agent's programs on a computer, for good, and prints the
+ * folder its keys are in. Found by the agent's id: the folder is named when
+ * connecting and may differ from today's name, or be another agent's.
+ * Null for an id that must not go into a shell command.
+ */
+export function cleanupCommand(aid: string): string | null {
+  if (!/^aid:ai:[A-Za-z0-9]+$/.test(aid)) return null;
+  return `f=$(grep -lF '${aid}' ~/.nexusinbox/*/agent.env) && d=$(dirname "$f") && { nexusinbox autostart off "$d"; nexusinbox stop "$d"; echo "$d"; }`;
+}
+
+/** Which address the connection added by the guide has, and taking it out. */
+export const MCP_CHECK_COMMAND = "claude mcp get nexusinbox";
+export const MCP_REMOVE_COMMAND = "claude mcp remove nexusinbox";
