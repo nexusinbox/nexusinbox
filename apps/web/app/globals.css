@@ -1,13 +1,14 @@
 :root {
   /* docs/35 §3: the design foundation. Component styles read these. */
   --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Segoe UI", Meiryo, sans-serif;
-  /* The type scale (docs/type_scale_mock.html): every font size is one of these. */
-  --fs-xs: 13px;
-  --fs-sm: 15px;
-  --fs-md: 17px;
-  --fs-lg: 19px;
-  --fs-xl: 23px;
-  --fs-2xl: 27px;
+  /* The type scale: every font size is one of these. A step smaller since
+     2026-12-27, close to PlayRoom (12 and 14px there). */
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
   --radius: 16px;
 
   /* Colours follow PlayRoom: a pale blue ground, white cards, navy text. */
@@ -6385,4 +6386,10 @@ button.dm-link { padding: 0; border: 0; background: none; font-family: inherit; 
   .x-head { position:relative; }
   .ar-status { position:static; }
   .ar-menu { top:52px; left:12px; right:12px; width:auto; max-width:none; }
+}
+
+/* iPhones zoom the page in when a field with text under 16px is tapped.
+   Whatever size a field has elsewhere, it is 16px on phones. */
+@media (max-width: 980px), (pointer: coarse) {
+  input, textarea, select { font-size: 16px !important; }
 }
