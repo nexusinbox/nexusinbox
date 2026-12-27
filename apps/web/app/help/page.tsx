@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AppShell } from "../_components/AppShell";
 import { useAuthSessionQuery } from "../../lib/api/hooks";
+import { LIST_FOLDERS_COMMAND, MCP_CHECK_COMMAND, MCP_REMOVE_COMMAND } from "../../lib/agents/enroll-command";
+import { CommandLine } from "../_components/AgentSetup";
 import { useTranslation } from "../../lib/i18n";
 import { AccordionChevron, PublicHelpShell, RichText } from "./HelpParts";
 import { CONTACT_FORM_URL, SECURITY_POLICY_URL } from "../../lib/legal/contact";
@@ -95,6 +97,37 @@ function Question({ k, id, children }: { k: string; id?: string; children?: Reac
         {children}
       </div>
     </details>
+  );
+}
+
+/**
+ * What a deleted agent left on a computer, found later: its address is no
+ * longer known here, so the person tells the folders apart. The commands
+ * do nothing until the folder's name is filled in.
+ */
+function CleanupSteps() {
+  const { t } = useTranslation();
+  const folder = `~/.nexusinbox/${t("guide.cleanup.folder")}`;
+  const steps: [string, string[]][] = [
+    ["find", [LIST_FOLDERS_COMMAND]],
+    ["stop", [`nexusinbox autostart off ${folder}`, `nexusinbox stop ${folder}`]],
+    ["keys", []],
+    ["ai", [MCP_CHECK_COMMAND, MCP_REMOVE_COMMAND]],
+  ];
+  return (
+    <ol className="connect-steps">
+      {steps.map(([key, commands]) => (
+        <li key={key}>
+          <p className="connect-step-title">{t(`guide.cleanup.${key}Title`)}</p>
+          <p className="help-card-desc" style={{ margin: "4px 0 0" }}>
+            {t(`guide.cleanup.${key}Desc`)}
+          </p>
+          {commands.map((command) => (
+            <CommandLine key={command} command={command} />
+          ))}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -214,6 +247,9 @@ export default function HelpPage() {
         <Question k="guide.trouble.cannotRead" />
         <Question k="guide.trouble.stranger" />
         <Question k="guide.trouble.unwanted" id="help-unwanted" />
+        <Question k="guide.cleanup.left" id="help-cleanup">
+          <CleanupSteps />
+        </Question>
       </Section>
 
       <Section id="words">

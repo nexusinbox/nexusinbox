@@ -60,6 +60,9 @@ export function cleanupCommand(aid: string): string | null {
   return `f=$(grep -lF '${aid}' ~/.nexusinbox/*/agent.env) && d=$(dirname "$f") && { nexusinbox autostart off "$d"; nexusinbox stop "$d"; echo "$d"; }`;
 }
 
+/** The folders on a computer, each with its agent's address (help: one deleted earlier). */
+export const LIST_FOLDERS_COMMAND = "grep -H AGENT_INBOX_AID ~/.nexusinbox/*/agent.env";
+
 /** Which address the connection added by the guide has, and taking it out. */
 export const MCP_CHECK_COMMAND = "claude mcp get nexusinbox";
 export const MCP_REMOVE_COMMAND = "claude mcp remove nexusinbox";

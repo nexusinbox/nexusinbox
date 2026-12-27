@@ -1163,6 +1163,19 @@
       "private": "Do not include message contents, addresses or passphrases. Report vulnerabilities (security problems) privately, not in public:",
       "securityLink": "how to report",
       "formLink": "Open the contact form"
+    },
+    "cleanup": {
+      "leftQ": "How do I clean up a computer after deleting an agent?",
+      "leftA": "Deleting an agent leaves its programs and keys on the computer you connected. It can no longer connect, and you can remove what is left as follows. If you connected more than one computer, do this on each.",
+      "folder": "FOLDER",
+      "findTitle": "Find the deleted agent's folder",
+      "findDesc": "Run this in a terminal. It lists each folder with its agent's address. The addresses of the agents you still use are under “Agents” → “More information”. A folder that matches none of them belongs to a deleted agent. Agents of another account may be listed too, so leave any you are not sure about.",
+      "stopTitle": "Stop the programs, also at login",
+      "stopDesc": "Replace FOLDER with the name of the folder you found, then run these. On Linux the first line shows an error; that is fine.",
+      "keysTitle": "Move the key folder to the trash",
+      "keysDesc": "Move only the folder you found. An agent whose folder is gone stops working on that computer.",
+      "aiTitle": "Take it out of your AI",
+      "aiDesc": "Only if you added “nexusinbox” to Claude Code. Check its address with the first line, and remove it with the second only if it is not the URL of an agent you still use (shown under “Cloud AI”)."
     }
   },
   "help": {

@@ -3198,6 +3198,8 @@ button, input, textarea, select {
 
 /* Accordion Specific Styles */
 .help-card-accordion {
+  /* A link here must not end up under the header that stays on top. */
+  scroll-margin-top: 96px;
   padding: 0;
   overflow: hidden;
 }
