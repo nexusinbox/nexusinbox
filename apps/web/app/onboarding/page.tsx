@@ -26,7 +26,7 @@ import { AskAi } from "../_components/AskAi";
 import { useNow } from "../_components/AgentStatusCard";
 import { CardInvite, useCardState } from "../_components/CardInvite";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
-import { cloudAccessStatus, computerStatus } from "../../lib/agents/agent-status";
+import { cloudAccessStatus, computerStatus, parseServerTime } from "../../lib/agents/agent-status";
 import { addRequest, addressRequest, checkedMcpUrl, mcpAddCommand, readTestRequest } from "../../lib/agents/ai-requests";
 import { type AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
 import { createAgentWithLocalKeys } from "../../lib/agents/create-agent";
@@ -48,6 +48,7 @@ import { acknowledgeDevicesAfterConnect, keepDevicesUpToDate } from "../../lib/h
 import { useTranslation } from "../../lib/i18n";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { appGrant, isApp, usableGrants } from "../../lib/onboarding/grant";
+import { agentComputers, guideComputer } from "../../lib/onboarding/guide-computer";
 import { agentHref } from "../../lib/url/agents";
 import { onboardingHref, parseAi, resumeStep, stepsFor, type OnboardingAi, type Step } from "../../lib/onboarding/flow";
 
@@ -168,6 +169,8 @@ function OnboardingFlow() {
   const [preset, setPreset] = useState<AutoReplyPreset>("manual");
   // An app the person says is the one just allowed, whatever it calls itself.
   const [pickedGrant, setPickedGrant] = useState<string | null>(null);
+  // The one computer being set up; only the person changes it.
+  const [keptPc, setKeptPc] = useState<string | null>(null);
 
   // Picking up again after a reload or a later visit: from the server's
   // agents and permissions and this browser's keys, never a flag kept here.
@@ -182,11 +185,12 @@ function OnboardingFlow() {
     void hasSigningPrivateKeyMaterial(found.did).then((keyHere) => {
       if (cancelled) return;
       setAgent({ id: found.id, aid: found.aid, did: found.did, label: found.label });
+      const pc = guideComputer(agentComputers(credentialsQuery.data?.credentials, found.aid), null, Date.now());
       const at = resumeStep({
         ai,
         keyHere,
         allowed:
-          ai !== null && ai !== "web" && appGrant(usableGrants(grantsQuery.data?.grants, credentialsQuery.data?.credentials, found.aid), AI_NAME[ai]) !== null,
+          ai !== null && ai !== "web" && appGrant(usableGrants(grantsQuery.data?.grants, pc ? [pc] : [], found.aid), AI_NAME[ai]) !== null,
       });
       if (at === "elsewhere" || at === "ai") {
         setScreen(at);
@@ -208,14 +212,17 @@ function OnboardingFlow() {
     window.scrollTo({ top: 0 });
   };
 
+  const computers = agent ? agentComputers(credentialsQuery.data?.credentials, agent.aid) : [];
+  const pc = guideComputer(computers, keptPc, Date.now());
+  const pcId = pc?.credential_id ?? null;
+  useEffect(() => {
+    if (pcId) setKeptPc(pcId);
+  }, [pcId]);
   const granted =
     agent && ai && ai !== "web"
-      ? appGrant(usableGrants(grantsQuery.data?.grants, credentialsQuery.data?.credentials, agent.aid), AI_NAME[ai], pickedGrant)
+      ? appGrant(usableGrants(grantsQuery.data?.grants, pc ? [pc] : [], agent.aid), AI_NAME[ai], pickedGrant)
       : null;
   const aiName = granted && ai && ai !== "web" ? (isApp(granted, AI_NAME[ai]) ? AI_NAME[ai] : granted.client_name) : null;
-  const computerHere = agent
-    ? computerStatus(credentialsQuery.data?.credentials ?? [], agent.aid, Date.now()).kind !== "browser"
-    : false;
   const test = useTestAttempt(agent, granted?.id ?? null);
 
   return (
@@ -262,6 +269,9 @@ function OnboardingFlow() {
           <ConnectStep
             agent={agent}
             aiName={AI_NAME[ai]}
+            computers={computers}
+            pc={pc}
+            onPickPc={setKeptPc}
             pickedGrant={pickedGrant}
             onPickGrant={setPickedGrant}
             onBack={() => go("ai")}
@@ -284,7 +294,7 @@ function OnboardingFlow() {
             key={test.attempt?.messageId ?? "none"}
             agent={agent}
             test={test}
-            where={computerHere ? "pc" : "browser"}
+            where={pc ? "pc" : "browser"}
             preset={preset}
             aiName={aiName}
             onBack={() => go("replies")}
@@ -477,6 +487,9 @@ function NameStep({ onBack, onCreated }: { onBack: () => void; onCreated: (agent
 function ConnectStep({
   agent,
   aiName,
+  computers,
+  pc,
+  onPickPc,
   pickedGrant,
   onPickGrant,
   onBack,
@@ -484,21 +497,26 @@ function ConnectStep({
 }: {
   agent: NewAgent;
   aiName: string;
+  computers: AgentCredential[];
+  pc: AgentCredential | null;
+  onPickPc: (credentialId: string) => void;
   pickedGrant: string | null;
   onPickGrant: (id: string) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const queryClient = useQueryClient();
-  const credentialsQuery = useAgentCredentialsQuery({ refetchInterval: CONNECT_POLL_MS });
+  // Keeps the list the guide reads fresh.
+  useAgentCredentialsQuery({ refetchInterval: CONNECT_POLL_MS });
   const grantsQuery = useOAuthGrantsQuery({ refetchInterval: CONNECT_POLL_MS });
   const setCloudAccess = useSetCloudAccessMutation();
   const [cloudFailed, setCloudFailed] = useState(false);
   const [cloudReauth, setCloudReauth] = useState(false);
   const now = useNow(CONNECT_POLL_MS);
 
-  const credentials: AgentCredential[] = credentialsQuery.data?.credentials ?? [];
+  // This computer only: another one's address or permission says nothing here.
+  const credentials: AgentCredential[] = pc ? [pc] : [];
   // "Connected" only once the computer itself reached the API, not when a
   // command said it started (docs/41 §5.2.1).
   const computer = computerStatus(credentials, agent.aid, now);
@@ -528,6 +546,26 @@ function ConnectStep({
       <StepHeading title={t("firstRun.connect2.title")} desc={t("firstRun.connect2.desc")} />
       <ol style={STEPS}>
         <StepItem state={stage(pcDone, true)} title={t("firstRun.connect2.pcStep")}>
+          {pc && computers.length > 1 ? (
+            <label className="first-run-pc">
+              <span>{t("firstRun.connect2.pcPick")}</span>
+              <select value={pc.credential_id} onChange={(event) => onPickPc(event.target.value)} data-testid="first-run-pc">
+                {computers.map((c) => {
+                  const since = parseServerTime(c.activated_at);
+                  return (
+                    <option key={c.credential_id} value={c.credential_id}>
+                      {since === null
+                        ? c.label
+                        : t("firstRun.connect2.pcSince", {
+                            device: c.label,
+                            date: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(since),
+                          })}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          ) : null}
           {computer.kind === "connected" ? (
             <span className="item-sub" data-testid="first-run-connected">
               {t("firstRun.connect2.pcDone", { device: computer.device })}

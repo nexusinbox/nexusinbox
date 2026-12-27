@@ -1691,7 +1691,9 @@
       "otherWaiting": "{ai} の許可は、まだ届いていません。",
       "otherTitle": "{ai} を許可したのに切り替わらないとき",
       "otherDesc": "いま許可した AI がこの中にあれば、選んで進めます。",
-      "otherPick": "「{app}」で進む"
+      "otherPick": "「{app}」で進む",
+      "pcPick": "設定するパソコン",
+      "pcSince": "{device}（{date} に接続）"
     },
     "resume": {
       "title": "続きから始めます",

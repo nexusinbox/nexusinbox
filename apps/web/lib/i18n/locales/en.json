@@ -1691,7 +1691,9 @@
       "otherWaiting": "{ai} has not been allowed yet.",
       "otherTitle": "If you allowed {ai} and nothing changed",
       "otherDesc": "If the AI you just allowed is listed here, choose it to go on.",
-      "otherPick": "Go on with “{app}”"
+      "otherPick": "Go on with “{app}”",
+      "pcPick": "Computer to set up",
+      "pcSince": "{device} (connected {date})"
     },
     "resume": {
       "title": "Pick up where you left off",

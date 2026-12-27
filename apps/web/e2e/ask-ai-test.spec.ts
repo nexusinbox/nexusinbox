@@ -199,3 +199,63 @@ test("an app under another name counts only once the person says so", async ({ p
   await page.getByTestId("first-run-send-test").click();
   await expect(page.getByText("Muse で読む")).toBeVisible();
 });
+
+test("with two computers, only the one being set up counts, and it does not change by itself", async ({ page, context, baseURL }) => {
+  await mockOwnAgent(page);
+  await seedAuthSessionCookie(context, baseURL);
+  const url = { a: "https://aaaa.mcp.agent-inbox.ai/mcp", b: "https://bbbb.mcp.agent-inbox.ai/mcp" };
+  const allowed = new Set(["a"]);
+  let asked = 0;
+  await page.route("**/api/agent-credentials*", (r) => {
+    asked += 1;
+    // Each is heard from in turn, as when both are running.
+    const used = (first: boolean) => new Date(Date.now() - (first ? 0 : 20_000)).toISOString();
+    const pc = (id: "a" | "b", label: string, activated: string, first: boolean) => ({
+      credential_id: id, aid: OWN_AID, label, status: "active", key_holder: "signer_daemon", activated_at: activated,
+      last_used_at: used(first), cloud_access: true, cloud_url: url[id], cloud_serving_at: now(),
+    });
+    return r.fulfill({ json: { credentials: [pc("a", "iMac", "2026-12-01T03:00:00Z", asked % 2 === 0), pc("b", "MacBook Air", "2026-12-27T03:00:00Z", asked % 2 === 1)] } });
+  });
+  await page.route("**/api/oauth/grants*", (r) =>
+    r.fulfill({
+      json: { grants: [...allowed].map((id) => ({ id: `g-${id}`, aid: OWN_AID, resource: url[id as "a" | "b"], agent_label: "秘書", client_name: "Claude Code (nexusinbox)", scope: [], created_at: now(), last_used_at: now() })) },
+    }),
+  );
+  await page.goto("/onboarding");
+  await page.getByTestId("first-run-ai-claude-code").click();
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-name").fill("秘書");
+  await page.getByTestId("first-run-create").click();
+
+  // B, connected last, is not allowed yet, although A is.
+  const text = page.getByTestId("first-run-ask-add").locator("textarea");
+  await expect(text).toHaveValue(new RegExp(url.b));
+  const before = asked;
+  await expect.poll(() => asked, { timeout: 15_000 }).toBeGreaterThan(before + 1);
+  await expect(text).toHaveValue(new RegExp(url.b));
+  await expect(page.getByTestId("first-run-granted")).toHaveCount(0);
+  await expect(page.getByTestId("first-run-other-ai")).toHaveCount(0);
+  await shot(page, "two_computers");
+
+  allowed.add("b");
+  await expect(page.getByTestId("first-run-granted")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-send-test").click();
+  await page.getByTestId("first-run-word-same").click();
+  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "戻る" }).click();
+
+  // B's permission taken away: back to asking, with A's still there.
+  allowed.delete("b");
+  await expect(page.getByTestId("first-run-granted")).toHaveCount(0, { timeout: 15_000 });
+  await expect(text).toHaveValue(new RegExp(url.b));
+
+  // On A, what was read through B does not count.
+  await page.getByTestId("first-run-pc").selectOption("a");
+  await expect(page.getByTestId("first-run-granted")).toBeVisible();
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-next").click();
+  await expect(page.getByTestId("first-run-send-test")).toBeVisible();
+  await expect(page.getByTestId("first-run-word")).toHaveCount(0);
+});
