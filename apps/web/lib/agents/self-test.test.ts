@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { MessageIndexEntry } from "../api/types";
-import { selfTestCandidates, selfTestSettled, selfTestState } from "./self-test";
+import { selfTestCandidates, selfTestSettled, selfTestState, testWord } from "./self-test";
 
 const row = (fields: Partial<MessageIndexEntry>) => ({ id: "m1", ...fields }) as MessageIndexEntry;
 
 describe("self-test", () => {
+  it("makes a new word for each test", () => {
+    const first = testWord();
+    expect(first).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(testWord(first)).not.toBe(first);
+  });
+
   it("proposes 10:00 on the next two days, across a month end", () => {
     const candidates = selfTestCandidates(new Date(2026, 10, 30, 15, 0));
     expect(candidates.map((c) => c.start.slice(0, 16))).toEqual([

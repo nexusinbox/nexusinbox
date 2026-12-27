@@ -10,7 +10,7 @@ import { needsReauth, ReauthNotice } from "../_components/ReauthNotice";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AutoReplyPresetChoices,
   ChoiceCard,
@@ -22,10 +22,11 @@ import {
   useApplyAutoReplyPreset,
 } from "../_components/AgentSetup";
 import { AppShell } from "../_components/AppShell";
-import { AiQuickStart } from "../_components/AiQuickStart";
+import { AskAi } from "../_components/AskAi";
 import { useNow } from "../_components/AgentStatusCard";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { cloudAccessStatus, computerStatus } from "../../lib/agents/agent-status";
+import { addRequest, addressRequest, checkedMcpUrl, mcpAddCommand, readTestRequest } from "../../lib/agents/ai-requests";
 import { type AutoReplyPreset } from "../../lib/agents/auto-reply-presets";
 import { createAgentWithLocalKeys } from "../../lib/agents/create-agent";
 import { sendSelfTest } from "../../lib/agents/send-self-test";
@@ -42,15 +43,24 @@ import {
 } from "../../lib/api/hooks";
 import type { Agent, AgentCredential, MessageIndexEntry, OAuthGrant } from "../../lib/api/types";
 import { hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
-import { acknowledgeDevicesAfterConnect } from "../../lib/home/device-attention";
+import { acknowledgeDevicesAfterConnect, keepDevicesUpToDate } from "../../lib/home/device-attention";
 import { useTranslation } from "../../lib/i18n";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { onboardingHref, parseAi, resumeStep, stepsFor, type OnboardingAi, type Step } from "../../lib/onboarding/flow";
 
 type Screen = Step | "mobile" | "resume" | "elsewhere";
 type NewAgent = { id: string; aid: string; did: string; label: string };
-type AiRead = "shown" | "not_shown" | "later";
+/** What the person saw when comparing the AI's answer with the code word. */
+type AiRead = "same" | "other";
 type AutoResult = "skipped" | "ok" | "not_yet";
+/** The one test message being followed. Kept in memory only, its word included. */
+type Attempt = {
+  messageId: string;
+  recipientDid: string;
+  word: string;
+  /** The AI's permission when it was sent: with another one, it is not this test's reader. */
+  grantId: string | null;
+};
 
 const POLL_MS = 2000;
 // How long the test waits for the message and the setting to apply, and
@@ -71,6 +81,61 @@ function isPhone(): boolean {
 
 function allowedGrant(grants: OAuthGrant[] | undefined, aid: string): OAuthGrant | null {
   return (grants ?? []).find((g) => g.aid === aid) ?? null;
+}
+
+/**
+ * The test sent to oneself. Sending another forgets the last one and what
+ * was found with it, also when sending fails.
+ */
+function useTestAttempt(agent: NewAgent | null, grantId: string | null) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const sendMessage = useSendMessageMutation();
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [aiRead, setAiRead] = useState<AiRead | null>(null);
+  const [autoResult, setAutoResult] = useState<AutoResult | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const lastWord = useRef<string | undefined>(undefined);
+
+  const send = async () => {
+    if (!agent || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setError(null);
+    setAttempt(null);
+    setAiRead(null);
+    setAutoResult(null);
+    try {
+      // Home signs a new agent's device list; whoever has not been there
+      // yet has none, and nothing can be sent without it.
+      const { agents } = await defaultApiClient.listAgents();
+      if (await keepDevicesUpToDate(agents.filter((a) => a.id === agent.id))) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.agents() });
+      }
+      const test = await sendSelfTest(agent, t, sendMessage.mutateAsync, lastWord.current);
+      lastWord.current = test.word;
+      setAttempt({ ...test, grantId });
+    } catch (err) {
+      setError(t("firstRun.test.failed", { error: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  };
+
+  const current = attempt?.grantId === grantId ? attempt : null;
+  return {
+    attempt: current,
+    aiRead: current ? aiRead : null,
+    autoResult: current ? autoResult : null,
+    sending,
+    error,
+    send,
+    setAiRead,
+    setAutoResult,
+  };
 }
 
 export default function OnboardingPage() {
@@ -101,8 +166,6 @@ function OnboardingFlow() {
   const [ai, setAi] = useState<OnboardingAi | null>(parseAi(searchParams.get("ai")));
   const [agent, setAgent] = useState<NewAgent | null>(null);
   const [preset, setPreset] = useState<AutoReplyPreset>("manual");
-  const [aiRead, setAiRead] = useState<AiRead | null>(null);
-  const [autoResult, setAutoResult] = useState<AutoResult | null>(null);
 
   // Picking up again after a reload or a later visit: from the server's
   // agents and permissions and this browser's keys, never a flag kept here.
@@ -142,6 +205,7 @@ function OnboardingFlow() {
   const computerHere = agent
     ? computerStatus(credentialsQuery.data?.credentials ?? [], agent.aid, Date.now()).kind !== "browser"
     : false;
+  const test = useTestAttempt(agent, granted?.id ?? null);
 
   return (
     <AppShell title={t("firstRun.title")} activePath="/onboarding">
@@ -204,13 +268,12 @@ function OnboardingFlow() {
 
         {screen === "test" && agent ? (
           <TestStep
+            key={test.attempt?.messageId ?? "none"}
             agent={agent}
+            test={test}
             where={computerHere ? "pc" : "browser"}
             preset={preset}
             aiName={ai && ai !== "web" && granted ? AI_NAME[ai] : null}
-            aiRead={aiRead}
-            onAiRead={setAiRead}
-            onAutoResult={setAutoResult}
             onBack={() => go("replies")}
             onNext={() => go("done")}
           />
@@ -220,14 +283,18 @@ function OnboardingFlow() {
           <DoneStep
             agent={agent}
             aiName={ai && ai !== "web" && granted ? AI_NAME[ai] : null}
-            aiRead={aiRead}
+            aiRead={test.aiRead}
             preset={preset}
-            autoResult={autoResult}
+            autoResult={test.autoResult}
             onConnectAi={() => {
               setAi("claude_code");
               go("connect");
             }}
-            onTestAgain={() => go("test")}
+            onCheckAgain={() => go("test")}
+            onSendNew={() => {
+              void test.send();
+              go("test");
+            }}
             onReturn={returnTo ? () => router.push(returnTo) : undefined}
           />
         ) : null}
@@ -419,7 +486,8 @@ function ConnectStep({
   // command said it started (docs/41 §5.2.1).
   const computer = computerStatus(credentials, agent.aid, now);
   const cloud = cloudAccessStatus(credentials, agent.aid, now);
-  const url = cloud.kind === "ready" ? cloud.url : null;
+  const url = checkedMcpUrl(cloud.kind === "ready" ? cloud.url : null);
+  const addressText = addressRequest(t, agent.aid);
   const grant = allowedGrant(grantsQuery.data?.grants, agent.aid);
 
   const turnOn = async (credentialId: string) => {
@@ -435,7 +503,7 @@ function ConnectStep({
 
   const stage = (done: boolean, current: boolean): "done" | "now" | "later" => (done ? "done" : current ? "now" : "later");
   const pcDone = computer.kind === "connected";
-  const cloudDone = url !== null;
+  const cloudDone = cloud.kind === "ready";
 
   return (
     <div className="panel" data-testid="first-run-connect">
@@ -486,7 +554,19 @@ function ConnectStep({
           ) : null}
         </StepItem>
         <StepItem state={stage(grant !== null, cloudDone)} title={t("firstRun.connect2.addStep")}>
-          {url ? <CommandLine command={`claude mcp add --transport http nexusinbox ${url}`} testId="first-run-mcp-add" /> : null}
+          {grant || !cloudDone ? null : url ? (
+            <>
+              <span className="item-sub">{t("firstRun.connect2.addDesc")}</span>
+              <AskAi text={addRequest(t, url)} label={t("firstRun.connect2.addCopy")} primary testId="first-run-ask-add" />
+              <details className="ask-ai-more">
+                <summary>{t("firstRun.connect2.addSelf")}</summary>
+                <CommandLine command={mcpAddCommand(url)} testId="first-run-mcp-add" />
+                <span className="item-sub">{t("firstRun.connect2.addLocal")}</span>
+              </details>
+            </>
+          ) : (
+            <ErrorLine>{t("firstRun.connect2.addBadUrl")}</ErrorLine>
+          )}
         </StepItem>
         <StepItem state={stage(grant !== null, cloudDone)} title={t("firstRun.connect2.allowStep")}>
           {grant ? (
@@ -498,6 +578,14 @@ function ConnectStep({
           ) : null}
         </StepItem>
       </ol>
+      {grant && addressText ? (
+        <details className="ask-ai-more">
+          <summary>{t("firstRun.connect2.addressTitle")}</summary>
+          <span className="item-sub">{t("firstRun.connect2.addressLabel")}</span>
+          <CommandLine command={agent.aid} />
+          <AskAi text={addressText} label={t("firstRun.connect2.addressCopy")} testId="first-run-ask-address" />
+        </details>
+      ) : null}
       {url && !grant ? <Note>{t("firstRun.connect2.waitingGrant")}</Note> : null}
       <Note>{t("firstRun.connect2.oldMessages")}</Note>
       <Actions>
@@ -577,60 +665,40 @@ const TEST_LINES: Record<SelfTestState, string> = {
   accept_in_browser: "firstRun.test.acceptInBrowser",
 };
 
+/** Follows one test message; mounted anew for each (its key). */
 function TestStep({
   agent,
+  test,
   where,
   preset,
   aiName,
-  aiRead,
-  onAiRead,
-  onAutoResult,
   onBack,
   onNext,
 }: {
   agent: NewAgent;
+  test: ReturnType<typeof useTestAttempt>;
   where: "browser" | "pc";
   preset: AutoReplyPreset;
   /** The connected and allowed AI, if any. */
   aiName: string | null;
-  aiRead: AiRead | null;
-  onAiRead: (read: AiRead) => void;
-  onAutoResult: (result: AutoResult) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
   const { t } = useTranslation();
-  const sendMessage = useSendMessageMutation();
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ messageId: string; recipientDid: string; at: number } | null>(null);
+  const { attempt, aiRead, sending, error, setAiRead, setAutoResult } = test;
   const [row, setRow] = useState<MessageIndexEntry | null>(null);
   const [web, setWeb] = useState<"ok" | "no" | null>(null);
   // When the current wait started; checking again restarts it without sending again.
-  const [waitFrom, setWaitFrom] = useState(0);
+  const [waitFrom, setWaitFrom] = useState(() => Date.now());
   const [timedOut, setTimedOut] = useState(false);
 
-  const state = sent ? selfTestState(row, where) : null;
+  const state = attempt ? selfTestState(row, where) : null;
   const settled = state !== null && selfTestSettled(state);
   const autoSkipped = preset === "manual";
 
-  const send = async () => {
-    setSending(true);
-    setError(null);
-    try {
-      const test = await sendSelfTest(agent, t, sendMessage.mutateAsync);
-      setSent({ ...test, at: Date.now() });
-      setWaitFrom(Date.now());
-    } catch (err) {
-      setError(t("firstRun.test.failed", { error: err instanceof Error ? err.message : String(err) }));
-    } finally {
-      setSending(false);
-    }
-  };
-
   // Follow the one test message until nothing more happens without the person.
   useEffect(() => {
-    if (!sent || settled || timedOut) return;
+    if (!attempt || settled || timedOut) return;
     const timer = setInterval(() => {
       const limit = state === "accept_pending_pc" ? COMPUTER_REPLY_TIMEOUT_MS : ARRIVAL_TIMEOUT_MS;
       if (Date.now() - waitFrom > limit) {
@@ -638,15 +706,15 @@ function TestStep({
         return;
       }
       void defaultApiClient
-        .listMessages({ agentDid: sent.recipientDid, status: "all", perPage: 20 })
+        .listMessages({ agentDid: attempt.recipientDid, status: "all", perPage: 20 })
         .then((list) => {
-          const found = list.messages.find((m) => m.id === sent.messageId);
+          const found = list.messages.find((m) => m.id === attempt.messageId);
           if (found) setRow(found);
         })
         .catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [sent, settled, timedOut, state, waitFrom]);
+  }, [attempt, settled, timedOut, state, waitFrom]);
 
   // Once it is here: can this browser open it?
   useEffect(() => {
@@ -674,17 +742,29 @@ function TestStep({
         ? "not_yet"
         : null;
   useEffect(() => {
-    if (autoResult) onAutoResult(autoResult);
-  }, [autoResult, onAutoResult]);
+    if (attempt && autoResult) setAutoResult(autoResult);
+  }, [attempt, autoResult, setAutoResult]);
+
+  const checkAgain = () => {
+    setTimedOut(false);
+    setWaitFrom(Date.now());
+  };
+  const sendNew = (
+    <button className="btn primary" type="button" onClick={() => void test.send()} data-testid="first-run-send-new">
+      {t("firstRun.test.sendNew")}
+    </button>
+  );
+  const readText = attempt && aiName ? readTestRequest(t, { aid: agent.aid, messageId: attempt.messageId }) : null;
+  const toCompare = aiName !== null && attempt !== null && aiRead !== "same";
 
   const waitedMin = Math.max(1, Math.round((state === "accept_pending_pc" ? COMPUTER_REPLY_TIMEOUT_MS : ARRIVAL_TIMEOUT_MS) / 60_000));
 
   return (
     <div className="panel">
       <StepHeading title={t("firstRun.test.title")} desc={t("firstRun.test.desc")} />
-      {!sent ? (
+      {!attempt ? (
         <div style={{ marginTop: 14 }}>
-          <button className="btn primary" type="button" onClick={() => void send()} disabled={sending} data-testid="first-run-send-test">
+          <button className="btn primary" type="button" onClick={() => void test.send()} disabled={sending} data-testid="first-run-send-test">
             {sending ? t("firstRun.test.sending") : error ? t("firstRun.test.retry") : t("firstRun.test.send")}
           </button>
           {error ? <ErrorLine>{error}</ErrorLine> : null}
@@ -695,43 +775,70 @@ function TestStep({
             state={row ? "ok" : timedOut ? "warn" : "wait"}
             title={t("firstRun.check.received")}
             sub={row ? t("firstRun.check.receivedOk") : timedOut ? t("firstRun.test.timeout") : t("firstRun.check.waiting")}
-          />
+          >
+            {timedOut && !row ? (
+              <div className="ask-ai-row">
+                <button className="btn" type="button" onClick={checkAgain}>
+                  {t("firstRun.check.checkAgain")}
+                </button>
+                {sendNew}
+              </div>
+            ) : null}
+          </CheckRow>
           <CheckRow
             state={web === "ok" ? "ok" : web === "no" ? "warn" : "wait"}
             title={t("firstRun.check.web")}
             sub={web === "ok" ? t("firstRun.check.webOk") : web === "no" ? t("firstRun.check.webNo") : t("firstRun.check.waiting")}
           />
           {aiName ? (
-            <>
-              <CheckRow state="ok" title={t("firstRun.check.grant", { ai: aiName })} sub={t("firstRun.check.grantOk", { ai: aiName })} />
-              <CheckRow
-                state={aiRead === "shown" ? "ok" : aiRead === "not_shown" ? "warn" : "wait"}
-                title={t("firstRun.check.aiRead", { ai: aiName })}
-                sub={
-                  aiRead === "shown"
-                    ? t("firstRun.check.aiShownDone")
-                    : aiRead === "not_shown"
-                      ? t("firstRun.check.aiNotShownDone")
-                      : t("firstRun.check.aiReadAsk", { ai: aiName })
-                }
-              >
-                {aiRead === null || aiRead === "later" ? (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-                    <button className="btn" type="button" onClick={() => onAiRead("shown")} data-testid="first-run-ai-shown">
-                      {t("firstRun.check.aiShown")}
+            <CheckRow
+              state={aiRead === "same" ? "ok" : aiRead === "other" ? "warn" : "wait"}
+              title={t("firstRun.check.aiRead", { ai: aiName })}
+              sub={
+                aiRead === "same"
+                  ? t("firstRun.check.aiSameDone")
+                  : aiRead === "other"
+                    ? t("firstRun.check.aiOtherDone")
+                    : row
+                      ? t("firstRun.check.aiReadAsk", { ai: aiName })
+                      : t("firstRun.check.waiting")
+              }
+            >
+              {aiRead === "other" ? (
+                <>
+                  <ol className="ask-ai-checks">
+                    <li>{t("firstRun.check.aiOther1")}</li>
+                    <li>{t("firstRun.check.aiOther2", { ai: aiName })}</li>
+                    <li>{t("firstRun.check.aiOther3", { aid: agent.aid })}</li>
+                  </ol>
+                  <div className="ask-ai-row">
+                    {sendNew}
+                    <button className="btn" type="button" onClick={() => setAiRead(null)}>
+                      {t("firstRun.check.compareAgain")}
                     </button>
-                    <button className="btn" type="button" onClick={() => onAiRead("not_shown")}>
-                      {t("firstRun.check.aiNotShown")}
-                    </button>
-                    {aiRead === null ? (
-                      <button className="btn" type="button" onClick={() => onAiRead("later")}>
-                        {t("firstRun.check.aiLater")}
-                      </button>
-                    ) : null}
                   </div>
-                ) : null}
-              </CheckRow>
-            </>
+                </>
+              ) : aiRead === null && row && readText ? (
+                <>
+                  <p className="ask-ai-word">
+                    <span>{t("firstRun.check.word")}</span>
+                    <b data-testid="first-run-word">{attempt.word}</b>
+                  </p>
+                  <AskAi text={readText} label={t("firstRun.check.aiReadCopy")} primary testId="first-run-ask-read" />
+                  <p className="item-sub" style={{ margin: "10px 0 0" }}>
+                    {t("firstRun.check.wordAsk")}
+                  </p>
+                  <div className="ask-ai-row">
+                    <button className="btn" type="button" onClick={() => setAiRead("same")} data-testid="first-run-word-same">
+                      {t("firstRun.check.wordSame")}
+                    </button>
+                    <button className="btn" type="button" onClick={() => setAiRead("other")} data-testid="first-run-word-other">
+                      {t("firstRun.check.wordOther")}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </CheckRow>
           ) : null}
           <CheckRow
             state={autoSkipped ? "none" : settled ? "ok" : timedOut ? "warn" : "wait"}
@@ -746,15 +853,12 @@ function TestStep({
                     : t("firstRun.check.waiting")
             }
           >
-            {!autoSkipped && timedOut && !settled ? (
+            {!autoSkipped && timedOut && row && !settled ? (
               <button
                 className="btn"
                 type="button"
                 style={{ marginTop: 8 }}
-                onClick={() => {
-                  setTimedOut(false);
-                  setWaitFrom(Date.now());
-                }}
+                onClick={checkAgain}
               >
                 {t("firstRun.check.checkAgain")}
               </button>
@@ -766,8 +870,8 @@ function TestStep({
         <button className="btn" type="button" onClick={onBack} disabled={sending}>
           {t("firstRun.back")}
         </button>
-        <button className={sent ? "btn primary" : "btn"} type="button" onClick={onNext} data-testid="first-run-next">
-          {sent ? t("firstRun.next") : t("firstRun.test.skip")}
+        <button className={attempt && !toCompare ? "btn primary" : "btn"} type="button" onClick={onNext} disabled={sending} data-testid="first-run-next">
+          {!attempt ? t("firstRun.test.skip") : toCompare ? t("firstRun.check.aiLater") : t("firstRun.next")}
         </button>
       </Actions>
     </div>
@@ -781,7 +885,8 @@ function DoneStep({
   preset,
   autoResult,
   onConnectAi,
-  onTestAgain,
+  onCheckAgain,
+  onSendNew,
   onReturn,
 }: {
   agent: NewAgent;
@@ -790,7 +895,9 @@ function DoneStep({
   preset: AutoReplyPreset;
   autoResult: AutoResult | null;
   onConnectAi: () => void;
-  onTestAgain: () => void;
+  /** Look at the same test again. */
+  onCheckAgain: () => void;
+  onSendNew: () => void;
   /** Back to the message that brought them here, when there is one. */
   onReturn?: () => void;
 }) {
@@ -798,12 +905,6 @@ function DoneStep({
   const agentsQuery = useAgentsQuery();
   const full = agentsQuery.data?.agents.find((a) => a.id === agent.id);
   const [inviting, setInviting] = useState(false);
-  const readLine =
-    aiRead === "shown"
-      ? t("firstRun.check.aiShownDone")
-      : aiRead === "not_shown"
-        ? t("firstRun.check.aiNotShownDone")
-        : t("firstRun.check.aiLaterDone");
   return (
     <div className="panel" data-testid="first-run-done">
       <StepHeading
@@ -816,13 +917,13 @@ function DoneStep({
           <>
             <CheckRow state="ok" title={t("firstRun.check.grant", { ai: aiName })} sub={t("firstRun.done2.aiOk")} />
             <CheckRow
-              state={aiRead === "shown" ? "ok" : aiRead === "not_shown" ? "warn" : "wait"}
+              state={aiRead === "same" ? "ok" : "warn"}
               title={t("firstRun.check.aiRead", { ai: aiName })}
-              sub={readLine}
+              sub={t(aiRead === "same" ? "firstRun.check.aiSameDone" : "firstRun.check.aiLaterDone")}
             >
-              {aiRead !== "shown" ? (
-                <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onTestAgain}>
-                  {t("firstRun.check.checkAgain")}
+              {aiRead !== "same" ? (
+                <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onSendNew} data-testid="first-run-send-new">
+                  {t("firstRun.test.sendNew")}
                 </button>
               ) : null}
             </CheckRow>
@@ -846,14 +947,13 @@ function DoneStep({
             sub={autoResult === "ok" ? t("firstRun.test.acceptedPc") : t("firstRun.check.aiLaterDone")}
           >
             {autoResult !== "ok" ? (
-              <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onTestAgain}>
+              <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onCheckAgain}>
                 {t("firstRun.check.checkAgain")}
               </button>
             ) : null}
           </CheckRow>
         ) : null}
       </ul>
-      {aiName ? <AiQuickStart test /> : null}
       {full && inviting ? <DoneInvite agent={full} onLater={() => setInviting(false)} /> : null}
       <Actions>
         {!inviting ? (

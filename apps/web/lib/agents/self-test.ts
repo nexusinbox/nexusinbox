@@ -21,6 +21,15 @@ export function selfTestCandidates(now: Date): ScheduleCandidate[] {
   });
 }
 
+// Without the characters that are easily mixed up (0/O, 1/I).
+const WORD_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** The word that shows an AI opened this very test (docs/54). It proves reading only: it is no secret and no login. */
+export function testWord(previous?: string): string {
+  const word = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => WORD_LETTERS[b % WORD_LETTERS.length]).join("");
+  return word === previous ? testWord(previous) : word;
+}
+
 export type SelfTestState =
   /** Not in the inbox yet. */
   | "waiting"

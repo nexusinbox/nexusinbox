@@ -5,14 +5,13 @@ import { useState } from "react";
 import { useTranslation } from "../../lib/i18n";
 
 /** Instructions stay selectable when clipboard permission is unavailable. */
-export function AiQuickStart({ test = false, embedded = false }: { test?: boolean; embedded?: boolean }) {
+export function AiQuickStart() {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
-  const prompt = t(test ? "agentExperience.promptTest" : "agentExperience.promptDaily");
+  const prompt = t("agentExperience.promptDaily");
   return (
-    <section className={embedded ? undefined : "agent-experience-card"} aria-label={t("agentExperience.askAi")}>
-      {!embedded ? <h3>{t("agentExperience.askAi")}</h3> : null}
+    <section aria-label={t("agentExperience.askAi")}>
       <p>{t("agentExperience.aiLimits")}</p>
       <blockquote className="agent-experience-prompt">{prompt}</blockquote>
       <div className="home-acts">

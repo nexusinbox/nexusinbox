@@ -6095,6 +6095,18 @@ details[open] .help-accordion-chevron {
 .agent-experience-card p { font-size: var(--fs-sm); line-height: 1.6; }
 .agent-experience-card summary { cursor: pointer; font-weight: 600; }
 .agent-experience-prompt { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--primary); line-height: 1.7; user-select: text; }
+/* A request to copy to the person's own AI (docs/54). */
+.ask-ai { margin-top: 10px; min-width: 0; }
+.ask-ai-note { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--ok); }
+.ask-ai-note:not(:empty) { margin-top: 8px; }
+.ask-ai-note[data-ok="false"] { color: var(--warn); }
+.ask-ai details, .ask-ai-more { margin-top: 10px; font-size: var(--fs-sm); }
+.ask-ai summary, .ask-ai-more > summary { cursor: pointer; padding: 4px 0; font-weight: 600; color: var(--primary-text); }
+.ask-ai .sh-text { width: 100%; margin-top: 6px; }
+.ask-ai-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ask-ai-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--primary-soft); font-size: var(--fs-sm); }
+.ask-ai-word b { font: 700 var(--fs-2xl) / 1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; }
+.ask-ai-checks { margin: 4px 0 0; padding-left: 20px; font-size: var(--fs-sm); color: var(--text-muted); overflow-wrap: anywhere; }
 /* Draft review: the recipient right above the send button, and the extra step
    for anyone outside the contacts (docs/41 §14.1). */
 .draft-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-sm); overflow-wrap: anywhere; }

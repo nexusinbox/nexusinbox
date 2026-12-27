@@ -95,7 +95,10 @@ test("first run: Claude Code is connected once the computer runs and the AI is a
   const connect = page.getByTestId("first-run-connect");
   await expect(connect).toContainText("接続しました（MacBook Air）");
   await expect(page.getByTestId("first-run-mcp-add")).toHaveText(
-    "claude mcp add --transport http nexusinbox https://k3x9q7.mcp.agent-inbox.ai/mcp",
+    "claude mcp add --scope user --transport http nexusinbox https://k3x9q7.mcp.agent-inbox.ai/mcp",
+  );
+  await expect(page.getByTestId("first-run-ask-add").locator("textarea")).toHaveValue(
+    /claude mcp add --scope user --transport http nexusinbox https:\/\/k3x9q7\.mcp\.agent-inbox\.ai\/mcp/,
   );
   // Not allowed yet: no way forward but connecting later.
   await expect(page.getByTestId("first-run-connect-later")).toBeVisible();

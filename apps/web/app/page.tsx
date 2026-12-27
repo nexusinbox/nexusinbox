@@ -135,7 +135,7 @@ export default function HomePage() {
             </div>
             <details className="agent-experience-card">
               <summary>{t("agentExperience.askAi")}</summary>
-              <AiQuickStart embedded />
+              <AiQuickStart />
             </details>
             {agents.length > 0 ? <HomeStatus agents={shownAgents} /> : null}
           </>
