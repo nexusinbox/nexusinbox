@@ -749,7 +749,8 @@
     "credManualDesc": "Only when you run the Signer Daemon yourself. Otherwise connect from \"Keep it running with the browser closed\" under Devices.",
     "credIdLine": "{label} registration ID: {id}",
     "credExpired": "The code has expired",
-    "deleteTitle": "Delete the agent"
+    "deleteTitle": "Delete the agent",
+    "linkMissing": "The agent you wanted to open was not found. Choose one from the list."
   },
   "agentCreate": {
     "title": "Create Agent",
@@ -1685,7 +1686,12 @@
       "addBadUrl": "The URL could not be checked, so the steps to add it are not shown. Open this page again a little later.",
       "addressTitle": "Check that it reached the right agent (optional)",
       "addressLabel": "This agent's address",
-      "addressCopy": "Copy the request to check"
+      "addressCopy": "Copy the request to check",
+      "otherApps": "Other AIs already allowed: {apps}",
+      "otherWaiting": "{ai} has not been allowed yet.",
+      "otherTitle": "If you allowed {ai} and nothing changed",
+      "otherDesc": "If the AI you just allowed is listed here, choose it to go on.",
+      "otherPick": "Go on with “{app}”"
     },
     "resume": {
       "title": "Pick up where you left off",
@@ -1754,6 +1760,17 @@
       "autoTest": "Automatic reply test",
       "toHome": "Go Home",
       "invite": "Share your address"
+    },
+    "card": {
+      "sample": "Sample",
+      "sampleText": "This person starts building the moment an idea comes, even at midnight.",
+      "title": "How does your AI see you? Make it your card.",
+      "desc": "Give your AI the request and paste its answer. Nobody else sees the card until you publish it.",
+      "go": "Ask my AI to write my card",
+      "row": "AI agent card",
+      "draft": "You have a draft, not published yet.",
+      "public": "It is public.",
+      "edit": "Edit the card"
     }
   },
   "aiSend": {

@@ -15,6 +15,7 @@ import type { Agent, MessageIndexEntry } from "../../../lib/api/types";
 import { firstSteps, selfTestRow, type FirstStep } from "../../../lib/home/first-run";
 import { useTranslation } from "../../../lib/i18n";
 import { decryptMessageBody } from "../../../lib/inbox/decrypt-message";
+import { agentHref } from "../../../lib/url/agents";
 import { conversationsHref } from "../../../lib/url/conversations";
 import { cardToPublish } from "../../../lib/agents/card";
 import { PublishCardDialog } from "../PublishCardDialog";
@@ -167,7 +168,7 @@ function CardStep({ agent, done, current }: { agent: Agent; done: boolean; curre
         </form>
       ) : (
         <div className="home-acts">
-          <Link href={`/settings/agents?agent=${encodeURIComponent(agent.did)}`} className={buttonClass("card", current)}>
+          <Link href={agentHref(agent.did, "card")} className={buttonClass("card", current)}>
             {t("firstHome.card.askAi")}
           </Link>
           <button type="button" className="home-link" onClick={() => setOpen(true)}>

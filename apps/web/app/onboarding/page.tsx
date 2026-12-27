@@ -24,6 +24,7 @@ import {
 import { AppShell } from "../_components/AppShell";
 import { AskAi } from "../_components/AskAi";
 import { useNow } from "../_components/AgentStatusCard";
+import { CardInvite, useCardState } from "../_components/CardInvite";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { cloudAccessStatus, computerStatus } from "../../lib/agents/agent-status";
 import { addRequest, addressRequest, checkedMcpUrl, mcpAddCommand, readTestRequest } from "../../lib/agents/ai-requests";
@@ -41,18 +42,21 @@ import {
   useSendMessageMutation,
   useSetCloudAccessMutation,
 } from "../../lib/api/hooks";
-import type { Agent, AgentCredential, MessageIndexEntry, OAuthGrant } from "../../lib/api/types";
+import type { Agent, AgentCredential, MessageIndexEntry } from "../../lib/api/types";
 import { hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
 import { acknowledgeDevicesAfterConnect, keepDevicesUpToDate } from "../../lib/home/device-attention";
 import { useTranslation } from "../../lib/i18n";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
+import { appGrant, isApp, usableGrants } from "../../lib/onboarding/grant";
+import { agentHref } from "../../lib/url/agents";
 import { onboardingHref, parseAi, resumeStep, stepsFor, type OnboardingAi, type Step } from "../../lib/onboarding/flow";
 
 type Screen = Step | "mobile" | "resume" | "elsewhere";
 type NewAgent = { id: string; aid: string; did: string; label: string };
 /** What the person saw when comparing the AI's answer with the code word. */
 type AiRead = "same" | "other";
-type AutoResult = "skipped" | "ok" | "not_yet";
+/** Where the automatic reply ended up: only accepted_pc means one was sent. */
+type AutoResult = "skipped" | "not_yet" | SelfTestState;
 /** The one test message being followed. Kept in memory only, its word included. */
 type Attempt = {
   messageId: string;
@@ -77,10 +81,6 @@ const AI_NAME: Record<Exclude<OnboardingAi, "web">, string> = { claude_code: "Cl
 function isPhone(): boolean {
   if (typeof window === "undefined") return false;
   return window.matchMedia("(pointer: coarse) and (max-width: 820px)").matches;
-}
-
-function allowedGrant(grants: OAuthGrant[] | undefined, aid: string): OAuthGrant | null {
-  return (grants ?? []).find((g) => g.aid === aid) ?? null;
 }
 
 /**
@@ -166,11 +166,13 @@ function OnboardingFlow() {
   const [ai, setAi] = useState<OnboardingAi | null>(parseAi(searchParams.get("ai")));
   const [agent, setAgent] = useState<NewAgent | null>(null);
   const [preset, setPreset] = useState<AutoReplyPreset>("manual");
+  // An app the person says is the one just allowed, whatever it calls itself.
+  const [pickedGrant, setPickedGrant] = useState<string | null>(null);
 
   // Picking up again after a reload or a later visit: from the server's
   // agents and permissions and this browser's keys, never a flag kept here.
   useEffect(() => {
-    if (agent || !resumeId || !agentsQuery.data || !grantsQuery.isFetched) return;
+    if (agent || !resumeId || !agentsQuery.data || !grantsQuery.isFetched || !credentialsQuery.isFetched) return;
     const found = agentsQuery.data.agents.find((a) => a.id === resumeId);
     if (!found) {
       setScreen("ai");
@@ -180,7 +182,12 @@ function OnboardingFlow() {
     void hasSigningPrivateKeyMaterial(found.did).then((keyHere) => {
       if (cancelled) return;
       setAgent({ id: found.id, aid: found.aid, did: found.did, label: found.label });
-      const at = resumeStep({ ai, keyHere, allowed: allowedGrant(grantsQuery.data?.grants, found.aid) !== null });
+      const at = resumeStep({
+        ai,
+        keyHere,
+        allowed:
+          ai !== null && ai !== "web" && appGrant(usableGrants(grantsQuery.data?.grants, credentialsQuery.data?.credentials, found.aid), AI_NAME[ai]) !== null,
+      });
       if (at === "elsewhere" || at === "ai") {
         setScreen(at);
       } else {
@@ -191,7 +198,7 @@ function OnboardingFlow() {
     return () => {
       cancelled = true;
     };
-  }, [agent, resumeId, agentsQuery.data, grantsQuery.isFetched, grantsQuery.data, ai]);
+  }, [agent, resumeId, agentsQuery.data, grantsQuery.isFetched, grantsQuery.data, credentialsQuery.isFetched, credentialsQuery.data, ai]);
 
   const flow = stepsFor(ai ?? "claude_code");
   const isStep = (s: Screen | null): s is Step => s !== null && (flow as string[]).includes(s);
@@ -201,7 +208,11 @@ function OnboardingFlow() {
     window.scrollTo({ top: 0 });
   };
 
-  const granted = agent ? allowedGrant(grantsQuery.data?.grants, agent.aid) : null;
+  const granted =
+    agent && ai && ai !== "web"
+      ? appGrant(usableGrants(grantsQuery.data?.grants, credentialsQuery.data?.credentials, agent.aid), AI_NAME[ai], pickedGrant)
+      : null;
+  const aiName = granted && ai && ai !== "web" ? (isApp(granted, AI_NAME[ai]) ? AI_NAME[ai] : granted.client_name) : null;
   const computerHere = agent
     ? computerStatus(credentialsQuery.data?.credentials ?? [], agent.aid, Date.now()).kind !== "browser"
     : false;
@@ -251,6 +262,8 @@ function OnboardingFlow() {
           <ConnectStep
             agent={agent}
             aiName={AI_NAME[ai]}
+            pickedGrant={pickedGrant}
+            onPickGrant={setPickedGrant}
             onBack={() => go("ai")}
             onNext={() => go("replies")}
           />
@@ -273,7 +286,7 @@ function OnboardingFlow() {
             test={test}
             where={computerHere ? "pc" : "browser"}
             preset={preset}
-            aiName={ai && ai !== "web" && granted ? AI_NAME[ai] : null}
+            aiName={aiName}
             onBack={() => go("replies")}
             onNext={() => go("done")}
           />
@@ -282,7 +295,7 @@ function OnboardingFlow() {
         {screen === "done" && agent ? (
           <DoneStep
             agent={agent}
-            aiName={ai && ai !== "web" && granted ? AI_NAME[ai] : null}
+            aiName={aiName}
             aiRead={test.aiRead}
             preset={preset}
             autoResult={test.autoResult}
@@ -464,11 +477,15 @@ function NameStep({ onBack, onCreated }: { onBack: () => void; onCreated: (agent
 function ConnectStep({
   agent,
   aiName,
+  pickedGrant,
+  onPickGrant,
   onBack,
   onNext,
 }: {
   agent: NewAgent;
   aiName: string;
+  pickedGrant: string | null;
+  onPickGrant: (id: string) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -488,7 +505,8 @@ function ConnectStep({
   const cloud = cloudAccessStatus(credentials, agent.aid, now);
   const url = checkedMcpUrl(cloud.kind === "ready" ? cloud.url : null);
   const addressText = addressRequest(t, agent.aid);
-  const grant = allowedGrant(grantsQuery.data?.grants, agent.aid);
+  const usable = usableGrants(grantsQuery.data?.grants, credentials, agent.aid);
+  const grant = appGrant(usable, aiName, pickedGrant);
 
   const turnOn = async (credentialId: string) => {
     setCloudFailed(false);
@@ -574,7 +592,29 @@ function ConnectStep({
               {t("firstRun.connect2.granted", { client: grant.client_name || aiName })}
             </span>
           ) : url ? (
-            <span className="item-sub">{t("firstRun.connect2.allowDesc")}</span>
+            <>
+              <span className="item-sub">{t("firstRun.connect2.allowDesc")}</span>
+              {usable.length > 0 ? (
+                <div data-testid="first-run-other-ai">
+                  <Note>
+                    {t("firstRun.connect2.otherApps", { apps: [...new Set(usable.map((g) => g.client_name))].join(", ") })}
+                    <br />
+                    {t("firstRun.connect2.otherWaiting", { ai: aiName })}
+                  </Note>
+                  <details className="ask-ai-more">
+                    <summary>{t("firstRun.connect2.otherTitle", { ai: aiName })}</summary>
+                    <span className="item-sub">{t("firstRun.connect2.otherDesc")}</span>
+                    <div className="ask-ai-row">
+                      {usable.map((g) => (
+                        <button key={g.id} className="btn" type="button" onClick={() => onPickGrant(g.id)}>
+                          {t("firstRun.connect2.otherPick", { app: g.client_name })}
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                </div>
+              ) : null}
+            </>
           ) : null}
         </StepItem>
       </ol>
@@ -737,7 +777,7 @@ function TestStep({
   const autoResult: AutoResult | null = autoSkipped
     ? "skipped"
     : settled
-      ? "ok"
+      ? state
       : timedOut && row
         ? "not_yet"
         : null;
@@ -905,6 +945,10 @@ function DoneStep({
   const agentsQuery = useAgentsQuery();
   const full = agentsQuery.data?.agents.find((a) => a.id === agent.id);
   const [inviting, setInviting] = useState(false);
+  const cardState = useCardState(full);
+  // One main button: back to who invited them, else the card without an AI, else Home.
+  const cardLeads = cardState === "none" && !aiName && !onReturn;
+  const autoAnswered = autoResult === null || autoResult === "skipped" || autoResult === "not_yet" ? null : autoResult;
   return (
     <div className="panel" data-testid="first-run-done">
       <StepHeading
@@ -936,24 +980,32 @@ function DoneStep({
           </CheckRow>
         )}
         <CheckRow state="ok" title={t("firstRun.done2.scope")} sub={t(PRESET_TEXT[preset].title)}>
-          <Link href={`/settings/agents?agent=${encodeURIComponent(agent.did)}&open=range`} style={{ color: "var(--primary)", fontWeight: 600, fontSize: "var(--fs-sm)" }}>
+          <Link href={agentHref(agent.did, "range")} style={{ color: "var(--primary)", fontWeight: 600, fontSize: "var(--fs-sm)" }}>
             {t("firstRun.done2.change")}
           </Link>
         </CheckRow>
         {preset !== "manual" ? (
           <CheckRow
-            state={autoResult === "ok" ? "ok" : "warn"}
+            state={autoAnswered ? (autoResult === "accepted_pc" ? "ok" : "none") : "warn"}
             title={t("firstRun.done2.autoTest")}
-            sub={autoResult === "ok" ? t("firstRun.test.acceptedPc") : t("firstRun.check.aiLaterDone")}
+            sub={t(autoAnswered ? TEST_LINES[autoAnswered] : "firstRun.check.aiLaterDone")}
           >
-            {autoResult !== "ok" ? (
+            {!autoAnswered ? (
               <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onCheckAgain}>
                 {t("firstRun.check.checkAgain")}
               </button>
             ) : null}
           </CheckRow>
         ) : null}
+        {cardState === "public" || cardState === "draft" ? (
+          <CheckRow state="ok" title={t("firstRun.card.row")} sub={t(`firstRun.card.${cardState}`)}>
+            <Link href={agentHref(agent.did, "card")} className="btn" style={{ marginTop: 8 }}>
+              {t("firstRun.card.edit")}
+            </Link>
+          </CheckRow>
+        ) : null}
       </ul>
+      {cardState === "none" ? <CardInvite did={agent.did} lead={cardLeads} /> : null}
       {full && inviting ? <DoneInvite agent={full} onLater={() => setInviting(false)} /> : null}
       <Actions>
         {!inviting ? (
@@ -966,7 +1018,7 @@ function DoneStep({
             {t("firstRun.done.toMessage")}
           </button>
         ) : (
-          <Link href="/" className="btn primary" data-testid="first-run-to-home">
+          <Link href="/" className={cardLeads ? "btn" : "btn primary"} data-testid="first-run-to-home">
             {t("firstRun.done2.toHome")}
           </Link>
         )}

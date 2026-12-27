@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docs/54 P0-2: AI に名刺を書いてもらう（案）</title>
+<style>
+  :root { --bg:#edf3fc; --surface:#fff; --alt:#f4f8fe; --line:#b3c5df; --strong:#a4b7d2; --text:#0b1938; --muted:#354867; --primary:#064fbe; --soft:#dbe9ff; --on:#fff; --ok:#096438; --ok-soft:#e3f3ea; --warn:#864708; --warn-soft:#fdf1dc; --btn:linear-gradient(135deg,#064fc4,#4134bf); --btn-t:#fff; --ring:none; }
+  [data-theme=dark] { color-scheme:dark; --bg:#0a0b14; --surface:#12131f; --alt:#171828; --line:#2a2b3e; --strong:#44465f; --text:#e0e0f0; --muted:#9a9ab8; --primary:#00f0ff; --soft:#0d2b38; --on:#0a0b14; --ok:#00e676; --ok-soft:#0b2b20; --warn:#ffd700; --warn-soft:#2c2812; --btn:#0a0b14; --btn-t:#e0e0f0; --ring:inset 0 0 0 1px #00f0ff; }
+  * { box-sizing:border-box; }
+  html:lang(ja) { word-break:auto-phrase; }
+  body { margin:0; font:17px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--text); background:var(--bg); }
+  .wrap { max-width:1120px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:23px; margin:0 0 4px; }
+  .lead { color:var(--muted); font-size:15px; margin:0 0 14px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .tabs button { font:inherit; font-size:13px; font-weight:700; min-height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--strong); background:var(--surface); color:var(--text); cursor:pointer; }
+  .tabs button[aria-pressed=true] { background:var(--text); color:var(--bg); border-color:var(--text); }
+  .why { font-size:15px; margin:0 0 16px; padding:10px 14px; border-radius:12px; background:var(--surface); }
+  .frames { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:start; }
+  @media (max-width:920px) { .frames { grid-template-columns:minmax(0,1fr); } }
+  .cap { font-size:13px; font-weight:700; color:var(--muted); margin:0 0 6px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; max-width:640px; }
+  .narrow .panel { padding:16px; max-width:340px; }
+  .stepof { font-size:15px; font-weight:600; color:var(--muted); margin:0; }
+  .bar { display:flex; gap:4px; margin:6px 0 16px; } .bar i { flex:1; height:4px; border-radius:2px; background:var(--strong); } .bar i.on { background:var(--primary); }
+  h2 { font-size:19px; margin:0; } .sub { font-size:15px; color:var(--muted); margin:2px 0 0; } .desc { margin-top:6px; }
+  ol,ul { list-style:none; margin:14px 0 0; padding:0; }
+  ol { display:grid; gap:16px; } ol > li { display:grid; grid-template-columns:24px minmax(0,1fr); gap:2px 12px; }
+  .m { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:13px; margin-top:2px; background:var(--alt); color:var(--muted); }
+  .m.done,.m.ok { background:var(--ok-soft); color:var(--ok); } .m.now { background:var(--primary); color:var(--on); } .m.wait { background:var(--soft); color:var(--primary); } .m.warn { background:var(--warn-soft); color:var(--warn); }
+  .later { opacity:.6; }
+  .t { font-weight:700; display:block; }
+  .checks { border:1px solid var(--strong); border-radius:14px; overflow:hidden; } .checks > li { display:grid; grid-template-columns:26px minmax(0,1fr); gap:2px 10px; padding:12px 14px; border-top:1px solid var(--line); } .checks > li:first-child { border-top:0; }
+  .btn { font:inherit; font-size:15px; font-weight:700; min-height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--strong); background:var(--surface); color:var(--text); cursor:pointer; }
+  .btn.pri { background:var(--btn); color:var(--btn-t); border-color:transparent; box-shadow:var(--ring); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:18px; } .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .narrow .row .btn { flex:1 1 auto; }
+  details { margin-top:10px; font-size:15px; } summary { cursor:pointer; color:var(--primary); font-weight:600; min-height:32px; }
+  .prompt { margin:6px 0 0; padding:10px 14px; border-left:3px solid var(--primary); background:var(--alt); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+  .cmd { display:flex; gap:8px; align-items:center; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--alt); } .cmd code { flex:1 1 0; width:0; overflow-x:auto; white-space:nowrap; font-size:13px; }
+  .note { margin:14px 0 0; padding:10px 12px; border-radius:12px; background:var(--alt); font-size:15px; }
+  .said { font-size:15px; color:var(--ok); font-weight:600; margin:8px 0 0; min-height:0; }
+  .word { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin-top:12px; padding:10px 14px; border-radius:12px; background:var(--soft); } .word span { font-size:15px; } .word b { font:700 27px/1.3 ui-monospace,Menlo,monospace; letter-spacing:.14em; }
+  a { color:var(--primary); font-weight:600; }
+  .mini { position:relative; overflow:hidden; border-radius:18px; padding:16px; color:#eef1ff; background:radial-gradient(circle at 88% 0,#2b2f78,transparent 55%),#0a0e26; font-size:15px; }
+  .mini .top { display:flex; gap:12px; align-items:center; } .mini .orb { flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font:600 20px Georgia,serif; background:radial-gradient(circle at 32% 26%,#ffffff99,transparent 36%),linear-gradient(140deg,#4cc9f0,#7b5cff); }
+  .mini b { font-size:19px; display:block; line-height:1.3; } .mini small { color:#b4bce0; font-size:13px; } .mini .say { margin:10px 0 0; font-weight:600; } .mini .ex { position:absolute; top:12px; right:12px; font-size:13px; padding:1px 9px; border-radius:999px; background:#ffffff22; }
+  .cardask { margin-top:16px; padding:16px; border:1px solid var(--strong); border-radius:16px; } .cardask h3 { font-size:17px; margin:12px 0 0; line-height:1.5; } .cardask.quiet h3 { margin:0; }
+  .cardask.quiet { background:var(--alt); border-color:var(--line); }
+  .app { background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden; max-width:680px; } .narrow .app { max-width:340px; }
+  .app .bar2 { padding:12px 16px; border-bottom:1px solid var(--line); font-weight:700; display:flex; gap:10px; align-items:center; } .app .in { padding:16px; display:grid; gap:14px; }
+  .ask { border:1px solid var(--strong); border-radius:16px; padding:16px; } .ask.lit { box-shadow:0 0 0 3px var(--soft); border-color:var(--primary); } .ask h4 { margin:0; font-size:19px; line-height:1.5; }
+  .fake { width:100%; margin-top:4px; border:1px solid var(--strong); border-radius:10px; padding:10px 12px; min-height:76px; color:var(--muted); font-size:15px; background:var(--surface); }
+  .lab { font-size:15px; font-weight:700; margin:12px 0 0; }
+  .rowlist > button { display:block; width:100%; text-align:left; font:inherit; font-weight:600; color:var(--text); background:none; border:0; border-top:1px solid var(--line); padding:12px 4px; min-height:44px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>完了画面から、AI に名刺を書いてもらう（案）</h1>
+  <p class="lead">docs/54 P0 の 2 回目（§3）と、接続の許可の見分け。ボタンで場面を切り替えます。名前や文章は見本です。</p>
+  <div class="tabs" id="tabs"></div>
+  <p class="why" id="why"></p>
+  <div class="frames">
+    <div><p class="cap">パソコン</p><div id="wide"></div></div>
+    <div class="narrow"><p class="cap">狭い画面（幅 340px）</p><div id="small"></div></div>
+  </div>
+</div>
+<script>
+const li=(s,t,b="")=>`<li><span class="m ${s}">${{done:"✓",ok:"✓",warn:"!",wait:"?",none:"–"}[s]||"•"}</span><div><span class="t">${t}</span>${b}</div></li>`;
+const sub=s=>`<p class="sub">${s}</p>`;
+const acts=(...b)=>`<div class="acts">${b.join("")}</div>`, btn=(t,go="",pri="")=>`<button class="btn ${pri}" ${go?`data-go="${go}"`:""}>${t}</button>`;
+const head=(n,all,t,d)=>`<p class="stepof">ステップ ${n} / ${all}</p><div class="bar">${Array.from({length:all},(_,i)=>`<i class="${i<n?"on":""}"></i>`).join("")}</div><h2>${t}</h2>${d?`<p class="sub desc">${d}</p>`:""}`;
+const card=(ex,name,who,say)=>`<div class="mini">${ex?`<span class="ex">見本</span>`:""}<div class="top"><span class="orb">${name[0]}</span><div><small>${who}</small><b>${name}</b></div></div>${say?`<p class="say">${say}</p>`:""}</div>`;
+const sample=card(true,"Luna","AI エージェント","この人は、夜中でも思いついたら作り始める人です。");
+const ASKT="いつもの AI から見たあなたを、名刺にしてみませんか？", ASKD="AI にお願い文を渡して、返事を貼り付けるだけです。公開するまで、名刺はほかの人に見えません。";
+const agent=li("ok","連絡先「わたしの秘書」",sub("相手からメッセージを受け取れます"));
+const scope=li("ok","任せる範囲",sub("自動では返事をしない")+`<a href="#">変える</a>`);
+const noai=li("none","AI",sub("つないでいません")+`<div class="row">${btn("AI をつなぐ")}</div>`);
+const ai=li("ok","Claude Code の許可",sub("許可済み。できるのは受信箱を読むことと下書きを作ることまでで、送信はあなたがホームで確かめてから。"))+li("ok","Claude Code で読む",sub("合言葉が一致しました（あなたが確認）"));
+const share=btn("相手にアドレスを伝える");
+const panel=x=>`<div class="panel">${x}</div>`;
+const askBox=lit=>`<div class="ask ${lit?"lit":""}"><h4>あなたの AI は、あなたをどんな人だと思っているでしょう？</h4><p class="sub">いつもの AI に、あなたのことを紹介してもらいましょう。返ってきた文章を貼り付けると、名刺ができていきます。</p><div class="row">${btn("AI へのお願い文をコピー","","pri")}</div><details><summary>お願い文を見る</summary><p class="prompt">今の名刺のお願い文をそのまま使います。</p></details><p class="lab">AI の返事を貼り付ける</p><div class="fake">紹介文: …</div></div>`;
+const app=(title,x,back)=>`<div class="app"><div class="bar2">${back?`<span aria-hidden="true">←</span>`:""}${title}</div><div class="in">${x}</div></div>`;
+const S=[
+["web","1. ブラウザだけで始めた人","名刺を主役にします。見本の名刺を見せて「何ができるか」がすぐ分かる形です。ホームへもそのまま進めます。",()=>panel(head(5,5,"Web で使い始められます","AI との接続はまだです。")+`<ul class="checks">${agent}${noai}${scope}</ul><section class="cardask">${sample}<h3>${ASKT}</h3><p class="sub">${ASKD}</p><div class="row">${btn("AI に名刺を書いてもらう","land","pri")}</div></section>`+acts(share,btn("ホームへ")))],
+["ai","2. AI をつないだ人","主な操作は「ホームへ」のまま。名刺は控えめに 1 つだけ出します（見本の名刺は出しません）。",()=>panel(head(6,6,"準備ができました","")+`<ul class="checks">${agent}${ai}${scope}</ul><section class="cardask quiet"><h3>${ASKT}</h3><p class="sub">${ASKD}</p><div class="row">${btn("AI に名刺を書いてもらう","land")}</div></section>`+acts(share,btn("ホームへ","","pri")))],
+["invited","3. 招待から来た人","元の会話へ戻るのが先です。名刺は控えめな形で、主なボタンは 1 つだけにします。",()=>panel(head(5,5,"Web で使い始められます","AI との接続はまだです。")+`<ul class="checks">${agent}${noai}${scope}</ul><section class="cardask quiet"><h3>${ASKT}</h3><p class="sub">${ASKD}</p><div class="row">${btn("AI に名刺を書いてもらう","land")}</div></section>`+acts(share,btn("メッセージに戻る","","pri")))],
+["has","4. もう名刺がある人","途中まで書いた下書きがあるときと、公開中のときです。新しく書かせず、続きを開きます。",()=>panel(head(6,6,"準備ができました","")+`<ul class="checks">${agent}${ai}${scope}${li("ok","AI エージェント名刺",sub("公開前の下書きがあります。")+`<div class="row">${btn("名刺を編集する","land")}</div>`)}</ul>`+acts(share,btn("ホームへ","","pri"))+`<p class="sub" style="margin-top:14px">公開中のときの文: 「公開中です。」</p>`)],
+["land","5. 移った先（名刺の画面）","作ったエージェントを選んだ状態で、「AI に書いてもらう」欄まで自動で進みます。今はスマホだと一覧が開いてしまうので、名刺が直接開くように直します。中身は今の画面のままです。",()=>app("わたしの秘書",card(false,"わたしの秘書","AI エージェント","")+askBox(true),true)],
+["lost","6. エージェントが見つからない","今は、見つからないと一覧の先頭のエージェントが開きます。別の名刺を編集しないよう、選び直してもらいます。",()=>app("エージェント",`<p class="note" style="margin:0;background:var(--warn-soft)">開こうとしたエージェントが見つかりません。名刺を書くエージェントを選んでください。</p><div class="rowlist"><button data-go="land">わたしの秘書</button><button data-go="land">仕事用</button></div>`)],
+["other","7. 別の AI だけ許可済み","接続画面の追加です。別の AI の許可では「接続済み」にしません。AI の名乗りが変わって見分けられないときのために、本人が選んで進める道も残します。",()=>panel(head(3,6,"Claude Code とつなぐ","Claude Code はあなたのパソコンを通して受信箱を読みます。先にパソコンをつなぎます。")+`<ol>${li("done","パソコンにプログラムを入れて、つなぐ",sub("接続しました（MacBook）"))}${li("done","クラウドの AI を使えるようにする",sub("URL ができました"))}${li("now","Claude Code に追加する",sub("いつもの Claude Code に頼めます。このパソコンの同じユーザーなら、どのフォルダで開いても使えます。")+`<div class="row">${btn("追加を頼む文をコピー","","pri")}</div>`)}${li("now","再起動して、許可する",sub("追加できたら Claude Code を開き直し、/mcp →「nexusinbox」→「Authenticate」。")+`<p class="note">許可済みの別の AI: Muse<br>Claude Code の許可は、まだ届いていません。</p><details><summary>Claude Code を許可したのに切り替わらないとき</summary><p class="sub">いま許可した AI がこの中にあれば、選んで進めます。</p><div class="row">${btn("「Muse」で進む")}</div></details>`)}</ol>`+acts(btn("戻る"),btn("あとでつなぐ（Web で使い始める）")))]];
+let cur=location.hash.slice(1)||"web";
+function draw(){const s=S.find(x=>x[0]===cur)||S[0];tabs.innerHTML=S.map(x=>`<button aria-pressed="${x===s}" data-go="${x[0]}">${x[1]}</button>`).join("")+`<button data-theme-toggle>明るい／暗い</button>`;why.textContent=s[2];for(const el of [wide,small])el.innerHTML=s[3]();}
+const tabs=document.getElementById("tabs"),why=document.getElementById("why"),wide=document.getElementById("wide"),small=document.getElementById("small");
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if("themeToggle" in b.dataset){const r=document.documentElement;r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";return;}
+ if(b.dataset.go){cur=b.dataset.go;history.replaceState(null,"","#"+cur);draw();}});
+draw();
+</script>
+</body>
+</html>

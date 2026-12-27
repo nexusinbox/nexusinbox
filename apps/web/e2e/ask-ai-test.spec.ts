@@ -3,9 +3,13 @@
 // what was found with the last one.
 import { expect, test, type Page } from "@playwright/test";
 import { seedAuthSessionCookie } from "./_helpers/auth";
-import { mockOwnAgent, OWN_AID } from "./_helpers/own-agent";
+import { createAgent, mockOwnAgent, OWN_AID } from "./_helpers/own-agent";
 
 const URL_ = "https://k3x9q7.mcp.agent-inbox.ai/mcp";
+const OTHERS = [
+  { id: "g8", aid: OWN_AID, resource: URL_, agent_label: "秘書", client_name: "Muse", scope: [], created_at: "", last_used_at: "" },
+  { id: "g9", aid: OWN_AID, resource: "https://old.mcp.agent-inbox.ai/mcp", agent_label: "秘書", client_name: "Claude Code (nexusinbox)", scope: [], created_at: "", last_used_at: "" },
+];
 const now = () => new Date().toISOString();
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png`, fullPage: true });
@@ -24,7 +28,8 @@ async function toTestStep(page: Page, grant: { id: string | null }) {
   );
   await page.route("**/api/oauth/grants*", (r) =>
     r.fulfill({
-      json: { grants: grant.id ? [{ id: grant.id, aid: OWN_AID, resource: URL_, agent_label: "秘書", client_name: "Claude Code", scope: [], created_at: now(), last_used_at: now() }] : [] },
+      // Another app here, and Claude Code on a computer no longer used, never count.
+      json: { grants: [...OTHERS, ...(grant.id ? [{ id: grant.id, aid: OWN_AID, resource: URL_, agent_label: "秘書", client_name: "Claude Code (nexusinbox)", scope: [], created_at: now(), last_used_at: now() }] : [])] },
     }),
   );
   await page.goto("/onboarding");
@@ -33,6 +38,8 @@ async function toTestStep(page: Page, grant: { id: string | null }) {
   await page.getByTestId("first-run-name").fill("秘書");
   await page.getByTestId("first-run-create").click();
   await expect(page.getByTestId("first-run-ask-add")).toBeVisible();
+  await expect(page.getByTestId("first-run-granted")).toHaveCount(0);
+  await expect(page.getByTestId("first-run-other-ai")).toContainText("許可済みの別の AI: Muse");
   await shot(page, "ask_add");
   await page.getByTestId("first-run-connect-later").click();
   await page.getByTestId("first-run-next").click();
@@ -78,6 +85,10 @@ test("the AI reads the one test, and a new test starts over", async ({ page, con
   await expect(done).toContainText("合言葉が一致しました（あなたが確認）");
   await expect(done.getByTestId("first-run-send-new")).toHaveCount(0);
   await expect(done.locator("textarea, blockquote")).toHaveCount(0);
+  // With an AI connected, Home stays the main thing to do.
+  await expect(page.getByTestId("card-invite")).toBeVisible();
+  await expect(page.getByTestId("card-sample")).toHaveCount(0);
+  await expect(page.getByTestId("first-run-to-home")).toHaveClass("btn primary");
   await shot(page, "ask_done");
 
   // The word is in the message itself, which only its keys open.
@@ -148,4 +159,43 @@ test("on a narrow screen, a refused copy opens the text, and a failed new test k
   await expect(page.getByTestId("first-run-word")).toHaveCount(0);
   await page.getByTestId("first-run-next").click();
   await expect(page.getByTestId("first-run-done")).toContainText("まだ確かめていません");
+});
+
+for (const [name, row, line] of [
+  ["left to the person", { auto_reply_decision: "queue_for_human", auto_reply_reason: "not_a_contact" }, "自分自身はコンタクトではないので、返事はあなたが決める状態になりました"],
+  ["to be answered here", { auto_reply_decision: "auto_accept" }, "「ホーム」か「会話」を開くと、このブラウザが返事を送ります"],
+] as const) {
+  test(`the end says what became of the automatic reply: ${name}`, async ({ page, context, baseURL }) => {
+    const state = await mockOwnAgent(page);
+    await seedAuthSessionCookie(context, baseURL);
+    await createAgent(page);
+    await page.getByTestId("preset-contacts").click();
+    await page.getByTestId("first-run-next").click();
+    await page.getByTestId("first-run-send-test").click();
+    await expect.poll(() => state.rows.length).toBe(1);
+    Object.assign(state.rows[0], row);
+    await expect(page.getByText(line)).toBeVisible();
+    await page.getByTestId("first-run-next").click();
+    const done = page.getByTestId("first-run-done");
+    await expect(done).toContainText(line);
+    await expect(done).not.toContainText("パソコンが承諾の返事を送りました");
+  });
+}
+
+test("an app under another name counts only once the person says so", async ({ page, context, baseURL }) => {
+  await mockOwnAgent(page);
+  await seedAuthSessionCookie(context, baseURL);
+  await toTestStep(page, { id: null });
+  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "戻る" }).click();
+  const other = page.getByTestId("first-run-other-ai");
+  await other.locator("summary").click();
+  await shot(page, "card_other_ai");
+  await expect(other.getByRole("button")).toHaveCount(1);
+  await other.getByRole("button", { name: "「Muse」で進む" }).click();
+  await expect(page.getByTestId("first-run-granted")).toContainText("Muse");
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-next").click();
+  await page.getByTestId("first-run-send-test").click();
+  await expect(page.getByText("Muse で読む")).toBeVisible();
 });

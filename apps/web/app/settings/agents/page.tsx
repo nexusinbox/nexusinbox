@@ -607,7 +607,10 @@ export default function AgentsSettingsPage() {
   // /settings/agents?agent=<DID> opens that agent (from the new-device notice).
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("agent");
-    if (wanted) setActiveDid(wanted);
+    if (!wanted) return;
+    setActiveDid(wanted);
+    // On a phone, the agent rather than the list.
+    setMobileView("detail");
   }, []);
   const [credLabel, setCredLabel] = useState<string>("");
   const [createdCredential, setCreatedCredential] = useState<CreatedCredentialNotice | null>(null);
@@ -630,10 +633,12 @@ export default function AgentsSettingsPage() {
   const activeAgent = useMemo(() => {
     if (agents.length === 0) return null;
     if (activeDid) {
-      return agents.find((agent) => agent.did === activeDid) ?? agents[0];
+      // Never another agent in its place: its card would be edited instead.
+      return agents.find((agent) => agent.did === activeDid) ?? null;
     }
     return agents[0];
   }, [agents, activeDid]);
+  const linkMissing = activeDid !== "" && agents.length > 0 && !activeAgent && !agentsQuery.isFetching;
 
   // Reset per-agent transient state whenever the selection changes so
   // nothing visibly bleeds across agents:
@@ -721,7 +726,12 @@ export default function AgentsSettingsPage() {
           {t("agents.newAgent")}
         </Link>
       </section>
-      <section className={`mail-layout mobile-${mobileView}`}>
+      {linkMissing ? (
+        <p className="agent-missing" role="status">
+          {t("agents.linkMissing")}
+        </p>
+      ) : null}
+      <section className={`mail-layout mobile-${linkMissing ? "list" : mobileView}`}>
         <aside className="thread-list">
           {agents.length === 0 ? (
             <div className="empty-state" style={{ padding: 16 }}>
@@ -731,7 +741,7 @@ export default function AgentsSettingsPage() {
             agents.map((agent, index) => {
               const isActive = activeAgent
                 ? activeAgent.did === agent.did
-                : index === 0;
+                : activeDid === "" && index === 0;
               return (
                 <button
                   type="button"
@@ -1368,7 +1378,7 @@ export default function AgentsSettingsPage() {
                 </div>
               </div>
             </>
-          ) : (
+          ) : agents.length > 0 ? null : (
             <div className="empty-state">
               {t("agents.emptyReader")}
             </div>

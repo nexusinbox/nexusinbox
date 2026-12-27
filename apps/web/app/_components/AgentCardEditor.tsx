@@ -4,7 +4,7 @@
 // writing it, the fields to check, and sharing. Names and one-line text are
 // saved to the account; everything else is stored only once it is public.
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   CARD_THEMES,
   EMPTY_CARD,
@@ -45,6 +45,13 @@ export function AgentCardEditor({ agent }: { agent: Agent }) {
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   // Closing the card moves it back here, so look again when that changes.
   useEffect(() => setDraft(loadCardDraft(agent.id)), [agent.id, shared]);
+  // Asked for by a link (?open=card): to the AI's part, or on with a card that has one.
+  const [asked, setAsked] = useState(false);
+  const askRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("open") === "card" && params.get("agent") === agent.did) setAsked(true);
+  }, [agent.did]);
 
   const saved = shared ? (agent.card ?? null) : draft;
   const start = (): Edit => ({
@@ -53,6 +60,15 @@ export function AgentCardEditor({ agent }: { agent: Agent }) {
     owner_name: agent.owner_name ?? "",
     bio: agent.bio ?? "",
   });
+  const begun = Boolean((shared ? agent.card : draft)?.intro);
+  const arrived = useRef(false);
+  useEffect(() => {
+    // Once, on arriving: saving later must not open the form again.
+    if (!asked || arrived.current) return;
+    arrived.current = true;
+    if (begun) setEdit(start());
+    else askRef.current?.scrollIntoView({ block: "center" });
+  }, [asked, begun]);
   const textsOf = (now: Edit) => ({ label: now.label.trim(), owner_name: now.owner_name.trim(), bio: now.bio.trim() });
   const card = edit ? fromForm(edit) : saved;
   const over = edit ? tooLong(fromForm(edit)) : [];
@@ -131,7 +147,11 @@ export function AgentCardEditor({ agent }: { agent: Agent }) {
       />
       {!edit && !shared && draft ? <p className="ap-hint">{t("idCard.draftNote")}</p> : null}
 
-      {edit || !saved?.intro ? <AskYourAi onAnswer={takeAnswer} /> : null}
+      {edit || !saved?.intro ? (
+        <div ref={askRef} className={asked && !edit ? "ic-asked" : undefined}>
+          <AskYourAi onAnswer={takeAnswer} />
+        </div>
+      ) : null}
       <p className={"sh-note" + (note?.tone === "error" ? " error" : "")} role="status" aria-live="polite">
         {note?.text ?? (pasted && edit ? t("idCard.filled") : "")}
       </p>
