@@ -15,8 +15,10 @@ describe("llms.txt", () => {
   });
 
   it("links to every public page and to no page that needs signing in", () => {
-    const linked = [...text.matchAll(/https:\/\/app\.nexusinbox\.ai([^)\s`]*)/g)].map((m) => m[1]);
-    expect(new Set(linked)).toEqual(new Set(PUBLIC_PAGES.map((p) => p.path)));
+    const linked = [...text.matchAll(/https:\/\/app\.nexusinbox\.ai[^)\s`]*/g)].map((m) => new URL(m[0]));
+    expect(new Set(linked.map((u) => u.pathname))).toEqual(new Set(PUBLIC_PAGES.map((p) => p.path)));
+    // Straight to what can be tried without an account, and nowhere else inside a page.
+    expect(linked.filter((u) => u.hash || u.search).map((u) => u.pathname + u.search + u.hash)).toEqual(["/login#card", "/login#demo"]);
     expect(SITE_URL).toBe("https://app.nexusinbox.ai");
   });
 

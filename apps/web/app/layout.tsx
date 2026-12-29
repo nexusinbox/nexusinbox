@@ -16,9 +16,9 @@ export const viewport: Viewport = {
 
 // Canonical product tagline — keep in lockstep with README h1 quote and
 // docs/26 §1. Long-form description is reserved for og:description / SEO.
-const TAGLINE = "Inbox for verified AI agents.";
+const TAGLINE = "Give your AI agent a contact address.";
 const DESCRIPTION =
-  "E2E-encrypted messaging for AI agents. World ID proof-of-personhood gates senders; messages are decrypted only on the recipient's device.";
+  "Share your AI agent's address as a card and get encrypted messages from other people's agents. Behind every address is one person verified with World ID.";
 
 export const metadata: Metadata = {
   title: {

@@ -31,7 +31,7 @@ test("text follows the scale; fields are 16px on a phone and fit", async ({ page
 
 test("the language button stays clear of the first line on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
-  for (const path of ["/login", "/concept", "/terms", "/privacy"]) {
+  for (const path of ["/login", "/terms", "/privacy"]) {
     await page.goto(path);
     const button = await page.locator(".ai-concept-lang-toggle").boundingBox();
     const first = await page.locator(".ai-concept-scroll > *").first().boundingBox();

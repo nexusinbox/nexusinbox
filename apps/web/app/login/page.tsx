@@ -96,6 +96,8 @@ export default function LoginPage() {
   const wentWithCard = useRef(false);
   const [decided, setDecided] = useState(false);
   useEffect(() => {
+    // Sent here to make a card (docs/56). Someone signed in goes on to Home below.
+    if (window.location.hash === "#card" && !isReauth(window.location.search)) setMaking(true);
     // On a phone the check is another page, and giving it up opens this one anew.
     const kept = readTrialCard();
     if (!kept || kept === "late") return;
@@ -306,11 +308,13 @@ export default function LoginPage() {
         <span />
         <span />
         <span />
-        <span className="tag">
-          <span className="marker" />
-          {t("auth.hudTag")}
-        </span>
       </div>
+      {/* For someone who has an account: no scrolling to find it. */}
+      {reauth ? null : (
+        <button type="button" className="lgx-login" onClick={() => handleOpenWidget()} disabled={iframeVisible} data-testid="login-top">
+          {t("concept.login")}
+        </button>
+      )}
 
       {iframeVisible ? (
         <div
@@ -405,6 +409,7 @@ export default function LoginPage() {
                 <small>{t("trial.openHint")}</small>
               </button>
               <a href="#demo">{t("trial.heroDemo")} <span aria-hidden="true">↓</span></a>
+              <p>{t("concept.condition")}</p>
             </div>
           </section>
 

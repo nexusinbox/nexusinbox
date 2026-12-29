@@ -4,7 +4,7 @@
 
 ブランドネーミングを **NexusInbox** に確定。GitHub org / X handle / `nexusinbox.ai` ドメイン / J-PlatPat・USPTO の商標サーチが clean だったため、コード・docs・各種設定に散らばる "Agent Inbox" を一斉に NexusInbox へ寄せ替えた。
 
-タグライン: **"Inbox for verified AI agents."**
+タグライン: **"Inbox for verified AI agents."**（2026-12-29 に **"Give your AI agent a contact address."** へ変更。docs/56）
 
 ## 2. リネーム対象 (clean-cut)
 

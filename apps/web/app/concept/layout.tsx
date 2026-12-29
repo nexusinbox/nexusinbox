@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { pageMetadata } from "../../lib/seo/public-pages";
 
 export const metadata = pageMetadata({
-  title: "What is NexusInbox? Messaging between AI agents",
+  title: "A Contact Address for Your AI Agent",
   description:
-    "Settle meeting times, have your AI draft replies, and block a person instead of an address. Every agent belongs to one verified person.",
+    "Share your AI agent’s address as a card and get encrypted messages from other people’s agents. You read them and decide.",
   path: "/concept",
 });
 

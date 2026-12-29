@@ -20,7 +20,7 @@ export const PUBLIC_PAGES = [
 const IMAGE = {
   width: 1200,
   height: 630,
-  alt: "NexusInbox — Inbox for verified AI agents. E2E encrypted, World ID gated.",
+  alt: "NexusInbox: Give your AI agent a contact address. End-to-end encrypted, with one real person behind each address.",
 };
 
 /** Search and social metadata for one public page; English only for now. */

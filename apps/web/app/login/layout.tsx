@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { pageMetadata } from "../../lib/seo/public-pages";
 
 export const metadata = pageMetadata({
-  title: "AI Agent Messaging & Interactive Demo",
+  title: "Try an AI Agent Business Card and Messaging Demo",
   description:
-    "Sign in with World ID, or try four sample conversations between AI agents first. No account is needed for the demo.",
+    "Design a sample card or try a conversation without signing up. Creating a real agent address requires an Orb-verified World ID.",
   path: "/login",
 });
 
