@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearTrialCard, keepTrialCard, readTrialCard } from "./trial-card";
+import { clearTrialCard, keepTrialCard, readTrialCard, updateTrialCard } from "./trial-card";
 
 const KEY = "nexusinbox.trial-card";
 const NOW = 1_800_000_000_000;
@@ -52,6 +52,27 @@ describe("a card tried before signing in", () => {
       expect(readTrialCard(NOW), bad).toBeNull();
       expect(kept.size).toBe(0);
     }
+  });
+
+  it("follows later changes only when a copy is there, on its first clock", () => {
+    updateTrialCard(card);
+    expect(kept.size).toBe(0);
+    keepTrialCard(card, NOW);
+    updateTrialCard({ ...card, owner_name: "" });
+    expect(readTrialCard(NOW + 30 * 60_000)).toEqual({ ...card, owner_name: "" });
+    expect(readTrialCard(NOW + 30 * 60_000 + 1)).toBe("late");
+    keepTrialCard(card, NOW);
+    updateTrialCard({ label: "", owner_name: " ", theme: "cosmos" });
+    expect(kept.size).toBe(0);
+  });
+
+  it("does not leave an older card behind when a change cannot be kept", () => {
+    keepTrialCard(card, NOW);
+    window.sessionStorage.setItem = () => {
+      throw new Error("full");
+    };
+    updateTrialCard({ ...card, owner_name: "" });
+    expect(kept.size).toBe(0);
   });
 
   it("does not stop signing in when the browser refuses storage", () => {

@@ -4,7 +4,7 @@ import { ConversationDemo } from "../_components/ConversationDemo";
 import { BANNED_FLAG } from "../../lib/account/restriction";
 import { CONTACT_FORM_URL } from "../../lib/legal/contact";
 import { TrialCardInvite, TrialCardMaker } from "../_components/TrialCard";
-import { clearTrialCard, EMPTY_TRIAL, keepTrialCard, readTrialCard } from "../../lib/onboarding/trial-card";
+import { clearTrialCard, EMPTY_TRIAL, keepTrialCard, readTrialCard, updateTrialCard } from "../../lib/onboarding/trial-card";
 
 // /login hosts the auth entry point but does NOT load @worldcoin/idkit.
 // The IDKit widget is isolated in the /login/idkit sub-route and
@@ -419,6 +419,7 @@ export default function LoginPage() {
               disabled={iframeVisible}
               onChange={(card) => {
                 setTrial(card);
+                updateTrialCard(card);
                 setTrialReturned(false);
               }}
               onStart={() => handleOpenWidget(true)}

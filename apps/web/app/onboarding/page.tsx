@@ -50,7 +50,7 @@ import { hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
 import { acknowledgeDevicesAfterConnect, keepDevicesUpToDate } from "../../lib/home/device-attention";
 import { EMPTY_CARD, loadCardDraft, saveCardDraft } from "../../lib/agents/card";
 import { useTranslation } from "../../lib/i18n";
-import { clearTrialCard, useTrialCard, type TrialCard } from "../../lib/onboarding/trial-card";
+import { clearTrialCard, updateTrialCard, useTrialCard, type TrialCard } from "../../lib/onboarding/trial-card";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { appGrant, isApp, usableGrants } from "../../lib/onboarding/grant";
 import { agentComputers, guideComputer } from "../../lib/onboarding/guide-computer";
@@ -185,6 +185,7 @@ function OnboardingFlow() {
   const [fromCard, setFromCard] = useState<TrialCard | "late" | null>(null);
   const [aiSkipped, setAiSkipped] = useState(false);
   const [ownerFailed, setOwnerFailed] = useState(false);
+  const [designFailed, setDesignFailed] = useState(false);
   useEffect(() => {
     if (resumeId || screen !== null || trial === undefined) return;
     if (trial !== null && !agentsQuery.isFetched) return;
@@ -265,6 +266,11 @@ function OnboardingFlow() {
             {t("trial.ownerFailed")}
           </p>
         ) : null}
+        {designFailed ? (
+          <p className="agent-missing" role="alert" style={{ marginBottom: 14 }}>
+            {t("trial.designFailed")}
+          </p>
+        ) : null}
 
         {screen === "ai" ? (
           <AiStep
@@ -294,6 +300,10 @@ function OnboardingFlow() {
           <NameStep
             key={fromCard ? "card" : "plain"}
             trial={fromCard}
+            onCardChange={(card) => {
+              setFromCard(card);
+              updateTrialCard(card);
+            }}
             onBack={aiSkipped ? undefined : () => go("ai")}
             onDecline={() => {
               clearTrialCard();
@@ -309,9 +319,10 @@ function OnboardingFlow() {
                   }
                 : undefined
             }
-            onCreated={(created, ownerSaved) => {
+            onCreated={(created, saved) => {
               clearTrialCard();
-              setOwnerFailed(!ownerSaved);
+              setOwnerFailed(!saved.owner);
+              setDesignFailed(!saved.design);
               setAgent(created);
               router.replace(onboardingHref({ agent: created.id, ai, with: keepWith }));
               go(next("name"));
@@ -366,6 +377,7 @@ function OnboardingFlow() {
             aiRead={test.aiRead}
             preset={preset}
             autoResult={test.autoResult}
+            designFailed={designFailed}
             onConnectAi={() => {
               setAi("claude_code");
               go("connect");
@@ -488,6 +500,7 @@ function MobileStep({
 
 function NameStep({
   trial,
+  onCardChange,
   onBack,
   onDecline,
   onConnectFirst,
@@ -495,15 +508,17 @@ function NameStep({
 }: {
   /** The card tried before signing in; "late" when it is gone. */
   trial: TrialCard | "late" | null;
+  /** Kept by the page: this step can be left and come back to. */
+  onCardChange: (card: TrialCard) => void;
   onBack?: () => void;
   onDecline: () => void;
   onConnectFirst?: () => void;
-  onCreated: (agent: NewAgent, ownerSaved: boolean) => void;
+  onCreated: (agent: NewAgent, saved: { owner: boolean; design: boolean }) => void;
 }) {
   const { t } = useTranslation();
   const createAgent = useCreateAgentMutation();
   const updateAgent = useUpdateAgentMutation();
-  const [card, setCard] = useState(trial === "late" ? null : trial);
+  const card = trial === "late" ? null : trial;
   const [plainLabel, setLabel] = useState("");
   const label = card ? card.label : plainLabel;
   const [error, setError] = useState<string | null>(null);
@@ -521,18 +536,18 @@ function NameStep({
     try {
       const created = await createAgentWithLocalKeys(trimmed, createAgent.mutateAsync);
       // The address exists from here on: what follows cannot undo it.
-      let ownerSaved = true;
+      const saved = { owner: true, design: true };
       if (card) {
-        saveCardDraft(created.id, { ...EMPTY_CARD, theme: card.theme });
+        saved.design = saveCardDraft(created.id, { ...EMPTY_CARD, theme: card.theme });
         const owner_name = card.owner_name.trim();
         if (owner_name) {
-          ownerSaved = await updateAgent.mutateAsync({ id: created.id, body: { owner_name } }).then(
+          saved.owner = await updateAgent.mutateAsync({ id: created.id, body: { owner_name } }).then(
             () => true,
             () => false,
           );
         }
       }
-      onCreated({ id: created.id, aid: created.aid, did: created.did, label: trimmed }, ownerSaved);
+      onCreated({ id: created.id, aid: created.aid, did: created.did, label: trimmed }, saved);
     } catch {
       setError(t("firstRun.name.failed"));
       setBusy(false);
@@ -544,7 +559,7 @@ function NameStep({
       <form className="panel" onSubmit={(e) => void submit(e)} data-testid="first-run-card">
         <StepHeading title={t("trial.createTitle")} desc={t("trial.createDesc")} />
         <div style={{ marginTop: 14 }}>
-          <TrialCardFields card={card} onChange={setCard} />
+          <TrialCardFields card={card} onChange={onCardChange} />
         </div>
         <Note>{t("trial.createNote")}</Note>
         {error ? <ErrorLine>{error}</ErrorLine> : null}
@@ -1090,6 +1105,7 @@ function DoneStep({
   aiRead,
   preset,
   autoResult,
+  designFailed,
   onConnectAi,
   onCheckAgain,
   onSendNew,
@@ -1100,6 +1116,8 @@ function DoneStep({
   aiRead: AiRead | null;
   preset: AutoReplyPreset;
   autoResult: AutoResult | null;
+  /** This browser would not keep the card's design. */
+  designFailed: boolean;
   onConnectAi: () => void;
   /** Look at the same test again. */
   onCheckAgain: () => void;
@@ -1136,7 +1154,11 @@ function DoneStep({
       <div className="panel" data-testid="first-run-done">
         <StepHeading title={t("trial.doneTitle")} desc="" />
         <ul style={CHECKS}>
-          <CheckRow state="ok" title={t("trial.doneDesign")} sub={t("trial.doneDesignSub")} />
+          <CheckRow
+            state={designFailed ? "warn" : "ok"}
+            title={t("trial.doneDesign")}
+            sub={t(designFailed ? "trial.doneDesignFailed" : "trial.doneDesignSub")}
+          />
           <CheckRow state="ok" title={t("trial.doneAddress")} sub={t("firstRun.done2.agentOk")} />
           <CheckRow state="none" title={t("trial.doneShare")} sub={t("trial.doneShareSub")} />
           {autoTest}

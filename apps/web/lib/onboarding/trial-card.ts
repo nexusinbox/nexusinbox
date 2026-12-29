@@ -19,8 +19,22 @@ export function keepTrialCard(card: TrialCard, now = Date.now()): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify({ v: 1, at: now, ...card }));
   } catch {
-    // Signing in goes on without the card.
+    // Signing in goes on without the card, and without an older one.
+    clearTrialCard();
   }
+}
+
+/** Keeps a copy that is already there the same as the card on screen, on its first clock. An emptied card is removed. */
+export function updateTrialCard(card: TrialCard): void {
+  let at: unknown;
+  try {
+    at = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null")?.at;
+  } catch {
+    at = undefined;
+  }
+  if (typeof at !== "number") return;
+  if (card.label.trim() || card.owner_name.trim()) keepTrialCard(card, at);
+  else clearTrialCard();
 }
 
 export function clearTrialCard(): void {

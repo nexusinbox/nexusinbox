@@ -100,8 +100,26 @@ test("giving up World ID keeps the card; starting without it does not", async ({
   await page.reload();
   await expect(page.getByTestId("trial-label")).toHaveValue("Luna");
   await expect(page.getByText("名刺はそのまま残っています。")).toBeVisible();
+  // What is kept follows the card on screen, so an old name does not come back.
+  await page.getByTestId("trial-owner").fill("@hana");
+  await page.getByTestId("trial-label").fill("Sol");
+  await page.getByTestId("trial-owner").fill("");
+  await page.reload();
+  await expect(page.getByTestId("trial-label")).toHaveValue("Sol");
+  await expect(page.getByTestId("trial-owner")).toHaveValue("");
   await page.getByTestId("login-cta").click();
   expect(await kept(page)).toBeNull();
+});
+
+test("a cleared card stays cleared after giving up World ID", async ({ page }) => {
+  await keep(page);
+  await page.goto("/login");
+  await expect(page.getByTestId("trial-label")).toHaveValue("Luna");
+  await page.getByTestId("trial-clear").click();
+  expect(await kept(page)).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId("trial-open")).toBeVisible();
+  await expect(page.getByTestId("trial-card")).toHaveCount(0);
 });
 
 test("the first agent takes the card over, and the AI's words come next", async ({ page, context, baseURL }) => {
@@ -141,10 +159,19 @@ test("the card can be left, or an AI connected first with it", async ({ page, co
   await seedAuthSessionCookie(context, baseURL);
   await keep(page);
   await page.goto("/onboarding");
+  await page.getByTestId("trial-label").fill("Sol");
+  await page.getByTestId("trial-owner").fill("@sol");
+  await page.locator(".ic-swatch.minimal").click();
   await page.getByTestId("first-run-connect-first").click();
   await expect(page.getByTestId("first-run-ai-claude-code")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("first-run-next").click();
-  await expect(page.getByTestId("trial-label")).toHaveValue("Luna");
+  // As edited here, not as it was before signing in; also after a reload.
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    await expect(page.getByTestId("trial-label")).toHaveValue("Sol");
+    await expect(page.getByTestId("trial-owner")).toHaveValue("@sol");
+    await expect(page.getByTestId("contact-card")).toHaveAttribute("data-theme", "minimal");
+  }
   await page.getByTestId("first-run-card-decline").click();
   await expect(page.getByTestId("first-run-next")).toBeDisabled();
   expect(await kept(page)).toBeNull();
@@ -164,6 +191,34 @@ test("a name that is not saved does not undo the address", async ({ page, contex
   await expect(page.getByText("名乗る名前を保存できませんでした")).toBeVisible();
   await expect(page.getByText("どこまで任せますか？")).toBeVisible();
 });
+
+for (const lang of ["ja", "en"] as const)
+  test(`a design this browser would not keep is not called saved (${lang})`, async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await mockOwnAgent(page);
+    await seedAuthSessionCookie(context, baseURL);
+    await page.addInitScript((l) => {
+      localStorage.setItem("nexusinbox-locale", l);
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key.startsWith("nexusinbox.card-draft")) throw new DOMException("full", "QuotaExceededError");
+        set.call(this, key, value);
+      };
+    }, lang);
+    await keep(page);
+    await page.goto("/onboarding");
+    await page.getByTestId("first-run-create").click();
+    const failed = lang === "ja" ? "名刺のデザインをこのブラウザに保存できませんでした" : "this browser could not keep the card’s design";
+    await expect(page.getByText(failed)).toBeVisible();
+    await page.getByTestId("first-run-next").click();
+    await page.getByTestId("first-run-next").click();
+    const done = page.getByTestId("first-run-done");
+    await expect(done.locator("li").first()).toHaveAttribute("data-check", "warn");
+    await expect(done).not.toContainText(lang === "ja" ? "下書きがあります" : "A draft is kept");
+    await expect(page.getByText(failed)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await shot(page, `trial_design_failed_${lang}`);
+  });
 
 test("after 30 minutes the card is gone and the setup goes on", async ({ page, context, baseURL }) => {
   await mockOwnAgent(page);
