@@ -12,6 +12,7 @@ import { LIST_FOLDERS_COMMAND, MCP_CHECK_COMMAND, MCP_REMOVE_COMMAND } from "../
 import { CommandLine } from "../_components/AgentSetup";
 import { useTranslation } from "../../lib/i18n";
 import { AccordionChevron, PublicHelpShell, RichText } from "./HelpParts";
+import { guideLink } from "../guides/links";
 import { CONTACT_FORM_URL, SECURITY_POLICY_URL } from "../../lib/legal/contact";
 
 const SECTIONS = ["what", "before", "start", "daily", "ai", "safe", "trouble", "words"] as const;
@@ -195,6 +196,23 @@ export default function HelpPage() {
         />
         <Question k="guide.start.where" id="help-modes" />
       </Section>
+
+      <section className="help-card" data-testid="help-guides">
+        <h2 className="help-card-title">{t("guides.helpTitle")}</h2>
+        <p className="help-card-desc" style={{ margin: "6px 0" }}>
+          {t("guides.helpBody")}
+        </p>
+        <p style={{ display: "flex", flexWrap: "wrap", gap: "0 18px", margin: 0 }}>
+          {(["address", "card"] as const).map((guide) => {
+            const { href, title } = guideLink(t, guide);
+            return (
+              <Link key={guide} href={href} className="help-step-link" style={{ minHeight: 44 }}>
+                {title} →
+              </Link>
+            );
+          })}
+        </p>
+      </section>
 
       <Section id="daily">
         <Terms prefix="daily" keys={["inbox", "review", "sent", "compose", "replies", "block"]} />

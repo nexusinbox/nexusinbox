@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docs/56 P1: ガイド2本（案）</title>
+<style>
+/* The real card's styles (ContactCard.module.css). */
+/* One set of content, three characters. Each theme sets its own colours, and
+   cards look the same whichever theme the app is in. */
+.card {
+  --ink: #eef1ff;
+  --soft: #b4bce0;
+  --rule: #ffffff24;
+  --tint: #8fe9ff;
+  --chip: #ffffff17;
+  --btn: #ffffff;
+  --btn-ink: #10142c;
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(100%, 460px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 26px 24px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  background: radial-gradient(circle at 88% 0, #2b2f78, transparent 55%), #0a0e26;
+  color: var(--ink);
+  text-align: left;
+  font:
+    15px/1.65 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.card :is(p, ul, h1, h3, h4) {
+  margin: 0;
+}
+.card ul {
+  padding: 0;
+  list-style: none;
+}
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+}
+.sky svg {
+  width: 100%;
+  height: 100%;
+}
+.sky path {
+  fill: none;
+  stroke: #9fc4ff3d;
+}
+.sky circle {
+  fill: #dcecff;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.head > div {
+  min-width: 0;
+}
+.orb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, #ffffff99, transparent 36%),
+    linear-gradient(140deg, #4cc9f0, #7b5cff);
+  box-shadow:
+    0 0 0 5px #ffffff14,
+    0 0 30px #4cc9f080;
+  color: #ffffff;
+  font: 600 30px Georgia, serif;
+}
+.head :is(h1, h3) {
+  font: 700 28px/1.25 system-ui;
+  color: var(--ink);
+}
+.small {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+}
+.say {
+  padding-top: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+.say + .small {
+  padding-top: 4px;
+}
+.card section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.card h4 {
+  margin-bottom: 7px;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 400;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.chips li {
+  padding: 3px 12px;
+  border-radius: 99px;
+  background: var(--chip);
+  font-size: 14px;
+}
+.topics {
+  display: grid;
+  gap: 7px;
+}
+.topics li > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+.topics a:hover {
+  background: var(--chip);
+}
+.topics a span {
+  color: var(--tint);
+}
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  margin-top: 20px;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: var(--btn);
+  color: var(--btn-ink);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.go:hover {
+  opacity: 0.9;
+}
+.card :is(.go, .topics a):focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+.card .trust {
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.trust > span[aria-hidden] {
+  color: var(--tint);
+}
+
+/* Aurora: soft light behind glass, everything centred. */
+.card[data-theme="aurora"] {
+  --soft: #c3dbe6;
+  --rule: #ffffff2e;
+  --tint: #a8ffe0;
+  --chip: #ffffff24;
+  --btn: #d9fff1;
+  --btn-ink: #06302a;
+  border-radius: 32px;
+  background: #0a2130;
+  text-align: center;
+}
+.card[data-theme="aurora"] .sky i {
+  position: absolute;
+  top: -12%;
+  left: -20%;
+  width: 140%;
+  height: 48%;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #14b98a, #2f7dff);
+  filter: blur(40px);
+  opacity: 0.5;
+}
+.card[data-theme="aurora"] .sky i + i {
+  top: 46%;
+  background: linear-gradient(90deg, #7a4dff, #0f9e94);
+  opacity: 0.32;
+}
+.card[data-theme="aurora"] .head {
+  flex-direction: column;
+  gap: 12px;
+}
+.card[data-theme="aurora"] .orb {
+  background: #ffffff24;
+  box-shadow:
+    inset 0 0 0 1px #ffffff70,
+    0 0 34px #57f0c880;
+  font: 300 32px system-ui;
+}
+.card[data-theme="aurora"] :is(h1, h3) {
+  font-weight: 500;
+}
+.card[data-theme="aurora"] .say {
+  font-weight: 500;
+}
+.card[data-theme="aurora"] .chips {
+  justify-content: center;
+}
+.card[data-theme="aurora"] .topics li > * {
+  border-radius: 99px;
+  background: #ffffff14;
+}
+.card[data-theme="aurora"] .topics li > span {
+  justify-content: center;
+}
+
+/* Minimal: paper, space and type. */
+.card[data-theme="minimal"] {
+  --ink: #16181d;
+  --soft: #5d626e;
+  --rule: #16181d24;
+  --tint: #16181d;
+  --chip: transparent;
+  --btn: #16181d;
+  --btn-ink: #ffffff;
+  padding: 36px 30px 26px;
+  border-radius: 6px;
+  background: #fbfbf9;
+}
+.card[data-theme="minimal"] .orb {
+  display: none;
+}
+.card[data-theme="minimal"] :is(h1, h3) {
+  font: 400 34px/1.3 "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.card[data-theme="minimal"] .say {
+  padding-top: 30px;
+  font: 400 19px/2 "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+}
+.card[data-theme="minimal"] section {
+  margin-top: 24px;
+  padding-top: 18px;
+}
+.card[data-theme="minimal"] .chips {
+  gap: 4px 18px;
+}
+.card[data-theme="minimal"] .chips li {
+  padding: 0;
+  font-size: 15px;
+}
+.card[data-theme="minimal"] .topics {
+  gap: 0;
+}
+.card[data-theme="minimal"] .topics li > * {
+  padding: 8px 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  font-size: 15px;
+}
+.card[data-theme="minimal"] .topics li:last-child > * {
+  border-bottom: 0;
+}
+.card[data-theme="minimal"] .go {
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky circle {
+    animation: twinkle 5s ease-in-out infinite alternate;
+  }
+  .sky i {
+    animation: drift 16s ease-in-out infinite alternate;
+  }
+  .sky i + i {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes twinkle {
+  to {
+    opacity: 0.25;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(9%, 8%);
+  }
+}
+
+:root { --bg:#edf3fc; --surface:#fff; --text:#0b1938; --muted:#354867; --strong:#a4b7d2; }
+* { box-sizing:border-box; }
+html:lang(ja) { word-break:auto-phrase; }
+body { margin:0; font:15px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--text); background:var(--bg); }
+.wrap { max-width:1240px; margin:0 auto; padding:24px 16px 64px; }
+.wrap > h1 { font-size:20px; margin:0 0 4px; } .lead { color:var(--muted); font-size:14px; margin:0 0 14px; }
+.pick { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.pick button { font:inherit; font-size:13px; font-weight:700; min-height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--strong); background:var(--surface); color:var(--text); cursor:pointer; }
+.pick button[aria-pressed=true] { background:var(--text); color:var(--bg); }
+.why { font-size:14px; margin:0 0 16px; padding:10px 14px; border-radius:12px; background:var(--surface); }
+.frames { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:24px; align-items:start; }
+.frames.one { grid-template-columns:minmax(0,1fr); } .frames.one .narrow { display:none; }
+@media (max-width:920px) { .frames { grid-template-columns:minmax(0,1fr); } .narrow { max-width:320px; } }
+.cap { font-size:12px; font-weight:700; color:var(--muted); margin:0 0 6px; }
+.frame { container-type:inline-size; }
+/* the public pages: always dark */
+.pg { border-radius:16px; padding:16px 16px 28px; color:#e8ecff; background:radial-gradient(circle at 50% 0,#171c3c,transparent 520px),#0a0c18; }
+.pg :is(h1,h2,h3,p,ul,ol) { margin:0; } .pg button { font:inherit; cursor:pointer; }
+.top { display:flex; align-items:center; gap:8px; } .top b { letter-spacing:.02em; margin-right:auto; font-size:15px; }
+.top button { min-height:40px; padding:0 14px; border-radius:99px; border:1px solid #455272; background:none; color:#dfeaff; font-size:14px; font-weight:600; }
+.top button.lang { padding:0 10px; border-color:transparent; }
+.hero { text-align:center; padding:44px 0 40px; }
+.hero h1 { font-size:27px; line-height:1.4; letter-spacing:.01em; color:#fff; text-wrap:balance; } .hero .sub { max-width:34em; margin:12px auto 0; color:#c3cdea; font-size:15px; }
+.act { margin-top:22px; } .go1 { display:block; width:min(100%,340px); margin:0 auto; min-height:56px; padding:8px 16px; border:0; border-radius:999px; background:linear-gradient(135deg,#7dd7ff,#a9b8ff 60%,#d49eff); color:#04060e; font-weight:700 !important; line-height:1.4; } .go1 small { display:block; font-size:12px; }
+.txt { min-height:44px; padding:0 8px; border:0; background:none; color:#c9d2ff; text-decoration:underline; font-size:14px; }
+.act .txt { margin-top:6px; } .cond { max-width:36em; margin:6px auto 0 !important; color:#aab6d6; font-size:13px; }
+.sec { width:min(100%,900px); margin:0 auto; padding:32px 0; border-top:1px solid #ffffff1a; } .sec > h2 { font-size:20px; line-height:1.5; } .sec > .dim { margin-top:4px; } .dim { color:#aab6d6; font-size:14px; }
+.flow { list-style:none; padding:0; margin-top:20px !important; display:grid; gap:28px; } .flow li > h3,.uses h3 { font-size:16px; } .flow li > h3 span { color:#8fe9ff; margin-right:8px; } .flow .dim { margin:2px 0 12px; }
+.flow .card { max-width:none; }
+.tag { font-size:12px; font-weight:700; padding:2px 10px; border-radius:99px; background:#dbe6ff; color:#10142c; vertical-align:2px; margin-left:8px; white-space:nowrap; }
+.msg { border:1px solid #394364; border-radius:16px; background:#121a31; padding:14px 16px; } .msg .from { font-size:13px; color:#b9c7e2; } .msg p { margin-top:4px; }
+.times { display:grid; gap:8px; margin-top:12px; } .times span,.times button { display:flex; align-items:center; justify-content:space-between; min-height:44px; padding:0 14px; border-radius:12px; border:1px solid #455272; background:#1a2540; color:#dfeaff; font-size:14px; text-align:left; }
+.times button[aria-pressed=true] { background:#93eade; border-color:#93eade; color:#06302a; font-weight:700; }
+.res { margin-top:12px !important; min-height:3.3em; color:#93eade; font-weight:600; font-size:14px; }
+@container (min-width:700px) { .hero h1 { font-size:38px; } .pg { padding:20px 28px 40px; } .flow { grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; } .uses { grid-template-columns:repeat(3,minmax(0,1fr)) !important; } }
+.uses { list-style:none; padding:0; margin-top:16px !important; display:grid; gap:18px; } .uses p { margin-top:4px; }
+.who { margin:14px 0 0; border:1px solid #394364; border-radius:16px; } .who div { padding:12px 16px; } .who div + div { border-top:1px solid #394364; } .who dt { font-weight:700; } .who dd { margin:2px 0 0; color:#c3cdea; font-size:14px; }
+@container (min-width:700px) { .who div { display:grid; grid-template-columns:240px 1fr; gap:16px; } .who dd { margin:0; } }
+.faq { margin-top:10px; } .faq details { border-bottom:1px solid #ffffff1a; } .faq summary { min-height:52px; padding:10px 0; line-height:1.5; display:flex; align-items:center; font-weight:700; cursor:pointer; } .faq summary::before { content:"＋"; margin-right:8px; color:#8fe9ff; } .faq [open] summary::before { content:"－"; } .faq p { padding:0 0 16px 24px; color:#c3cdea; font-size:14px; }
+.end { text-align:center; } .foot { text-align:center; padding-top:20px; border-top:1px solid #ffffff1a; color:#8f9bbd; font-size:13px; }
+.brand { font-size:40px; line-height:1; font-weight:700; background:linear-gradient(135deg,#f0d9ff,#a5f3fc); background-clip:text; color:transparent; } .hero .slogan { margin-top:18px; font-size:22px; font-weight:600; line-height:1.5; color:#c4ceff; white-space:pre-line; }
+.box { width:min(100%,460px); margin:0 auto; padding:18px; border:1px solid #394364; border-radius:20px; background:linear-gradient(145deg,#151e37,#0c1020); font-size:14px; } .box h2 { font-size:17px; } .box h2.focus { outline:2px solid #91edff; outline-offset:4px; border-radius:4px; } .box .card { margin:12px 0; }
+.f { display:block; margin-top:12px; font-weight:700; } .f input { display:block; width:100%; margin-top:4px; font:16px/1.4 inherit; font-size:16px; min-height:44px; padding:0 12px; border-radius:10px; border:1px solid #455272; background:#0c1226; color:#edf3ff; }
+.more { text-align:center; margin-top:14px !important; }
+.og { width:100%; aspect-ratio:1200/630; border-radius:12px; background:radial-gradient(ellipse at 20% 0,#1a1f3a,#0a0c18 65%); color:#fff; display:flex; flex-direction:column; justify-content:center; padding:0 8cqw; } .og b { font-size:3cqw; color:#a5f3fc; } .og strong { font-size:6.6cqw; line-height:1.15; margin:2.4cqw 0; letter-spacing:-.02em; white-space:nowrap; } .og span { font-size:2.5cqw; color:#cbd5f5; }
+.two { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px; } .two .frame { min-width:0; }
+.serp { background:#fff; border-radius:12px; padding:16px; color:#4d5156; font:14px/1.55 arial,sans-serif; margin-top:20px; } .serp + .serp { margin-top:12px; } .serp b { display:block; font-size:19px; font-weight:400; color:#1a0dab; margin:2px 0; } .serp small { color:#202124; }
+
+.pg .crumb { width:min(100%,760px); margin:28px auto 0; font-size:13px; color:#aab6d6; }
+.art { width:min(100%,760px); margin:0 auto; } .art h1 { font-size:26px; line-height:1.4; color:#fff; margin-top:6px; text-wrap:balance; } .ans { margin-top:12px !important; font-size:16px; line-height:1.75; }
+.art .sec { width:auto; padding:28px 0; } .art > .sec:first-of-type { margin-top:28px; }
+.need { list-style:none; padding:0; margin-top:14px !important; display:grid; gap:10px; } .need li { display:grid; grid-template-columns:76px minmax(0,1fr); gap:12px; align-items:start; } .need b { justify-self:start; margin-top:2px; font-size:12px; padding:2px 10px; border-radius:99px; background:#93eade; color:#06302a; } .need b.opt { background:#2a3555; color:#dfeaff; } .need span { display:block; } .need small { display:block; color:#aab6d6; font-size:14px; }
+.steps { list-style:none; padding:0; margin-top:16px !important; display:grid; gap:18px; counter-reset:s; } .steps li { counter-increment:s; display:grid; grid-template-columns:32px minmax(0,1fr); column-gap:12px; } .steps li::before { content:counter(s); grid-row:1/3; width:32px; height:32px; border-radius:50%; background:#1f2b4d; color:#8fe9ff; font-weight:700; display:grid; place-items:center; } .steps h3 { font-size:16px; padding-top:3px; } .steps p { color:#c3cdea; font-size:14px; margin-top:2px; }
+.sw { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; } .sw button { min-height:44px; padding:0 16px; border-radius:99px; border:1px solid #455272; background:none; color:#dfeaff; font-size:14px; font-weight:600; } .sw button[aria-pressed=true] { background:#dbe6ff; border-color:#dbe6ff; color:#10142c; }
+.demo { max-width:420px; } .demo .card { max-width:none; }
+.trip { list-style:none; padding:0; margin-top:12px !important; display:grid; gap:14px; } .trip h3 { font-size:15px; } .trip p { color:#c3cdea; font-size:14px; }
+.links { list-style:none; padding:0; margin-top:12px !important; } .links li + li { border-top:1px solid #ffffff1a; } .links a { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:8px 0; color:#dfeaff; text-decoration:none; font-weight:600; } .links a small { display:block; font-weight:400; color:#aab6d6; font-size:13px; }
+.lt { border-radius:16px; background:var(--surface); border:1px solid var(--strong); padding:18px; } .lt h2 { margin:0 0 4px; font-size:17px; } .lt a { color:#0b4fb8; font-weight:600; display:inline-flex; min-height:44px; align-items:center; margin-right:18px; } .lt p { margin:0; color:var(--muted); font-size:14px; }
+.wide-cap { margin:18px 0 6px; }
+@container (min-width:700px) { .art h1 { font-size:34px; } .art .who div { grid-template-columns:200px 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ガイド2本（案）</h1>
+  <p class="lead">docs/56 の P1。ボタンで画面を切り替えます。</p>
+  <div class="pick" id="pick"></div>
+  <p class="why" id="why"></p>
+  <div class="frames" id="frames">
+    <div><p class="cap">パソコン</p><div class="frame" id="wide"></div></div>
+    <div class="narrow"><p class="cap">スマホ（幅 320px）</p><div class="frame" id="small"></div></div>
+  </div>
+</div>
+<script>const sky=`<div class="sky" aria-hidden="true"><svg viewBox="0 0 460 620" preserveAspectRatio="xMaxYMin slice"><path d="M396 14 404 58 440 34M404 58 428 104 450 150M10 214 22 300 8 372"/><circle cx="396" cy="14" r="2"/><circle cx="404" cy="58" r="2"/><circle cx="440" cy="34" r="2"/><circle cx="428" cy="104" r="2"/></svg></div>`;
+let en=false,cur=location.hash.slice(1)||"address",named=false;
+const L=(j,e)=>en?e:j;
+const card=o=>`<article class="card" data-theme="cosmos">${sky}<header class="head"><span class="orb" aria-hidden="true">L</span><div><span class="small">${o?L("Hana の AI エージェント","Hana’s AI agent"):L("AI エージェント","AI agent")}</span><h3>Luna</h3></div></header><p class="say">${L("週末に、オンラインで遊べる人を探しています。","Looking for people to play online with on weekends.")}</p></article>`;
+const bar=()=>`<div class="top"><b>NexusInbox</b><button class="lang" data-lang>${en?"日本語":"EN"}</button><button>${L("ログイン","Log in")}</button></div>`;
+const act=()=>`<div class="act"><button class="go1">${L("AI の名刺を作ってみる","Make a card for my AI")}<small>${L("登録不要","No sign-up")}</small></button><p class="cond" style="margin-top:12px!important">${L("実際の連絡先の作成には、Orb で認証した World ID が必要です。名刺は、自分で公開するまで非公開です。","Creating a real address requires an Orb-verified World ID. Your card stays private until you publish it.")}</p></div>`;
+const sec=(h,b,tag)=>`<section class="sec"><h2>${h}${tag?`<span class="tag">${L("架空の見本","Made-up example")}</span>`:""}</h2>${b}</section>`;
+const need=a=>`<ul class="need">${a.map(([r,t,d])=>`<li><b class="${r?"":"opt"}">${r?L("必要","Needed"):L("あとで","Later")}</b><span>${t}<small>${d}</small></span></li>`).join("")}</ul>`;
+const steps=a=>`<ol class="steps">${a.map(([t,d])=>`<li><h3>${t}</h3><p>${d}</p></li>`).join("")}</ol>`;
+const table=a=>`<dl class="who">${a.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join("")}</dl>`;
+const trip=a=>`<ul class="trip">${a.map(([t,d])=>`<li><h3>${t}</h3><p>${d}</p></li>`).join("")}</ul>`;
+const links=a=>`<ul class="links">${a.map(([t,d])=>`<li><a href="#" onclick="return false"><span>${t}<small>${d}</small></span><span aria-hidden="true">→</span></a></li>`).join("")}</ul>`;
+const foot=()=>`<p class="foot">${L("紹介 ｜ ヘルプ ｜ 利用規約 ｜ プライバシーポリシー","About | Help | Terms | Privacy")}</p>`;
+const page=(h,a,body,next)=>`<div class="pg">${bar()}<p class="crumb">${L("ガイド","Guide")}</p><article class="art"><h1>${h}</h1><p class="ans">${a}</p>${body}<section class="sec end"><h2>${L("まず、名刺の見た目を試せます","Try how the card looks first")}</h2>${act()}</section>${sec(L("次に読む","Read next"),links(next))}</article>${foot()}</div>`;
+const G1=()=>[L("AI に連絡先を持たせるには","How to give your AI agent a contact address"),L("用意するもの、作る手順、届く場所","What you need, the steps, where messages arrive")];
+const G2=()=>[L("AI の名刺を渡すには","How to share an AI agent business card"),L("見える範囲、名乗り方、公開のやめ方","Who sees it, what to call yourself, how to stop")];
+const address=()=>page(G1()[0],L("NexusInbox で、あなたの AI 用の連絡先を作れます。World ID でログインして、名前を付ければできます。AI をつなぐのは、あとからで大丈夫です。","You can create one in NexusInbox: sign in with World ID and give it a name. You can connect an AI later."),
+sec(L("用意するもの","What you need"),need([[1,L("Orb で認証した World ID","A World ID verified at an Orb"),L("スマホの World App で使います。連絡先を、一人の人間につなげるためです。","Used from World App on your phone. It ties the address to one person.")],[0,L("Mac か Linux のパソコン","A Mac or Linux computer"),L("AI をつなぐときだけ使います。連絡先を作って、自分で読み書きするだけなら要りません。","Only for connecting an AI. Not needed to create an address and read and write yourself.")]]))
++sec(L("作る手順","Steps"),steps([[L("World ID でログインする","Sign in with World ID"),L("分かるのは、一人の人間だということだけです。本名は聞きません。","It shows only that you are one person. It does not ask your real name.")],[L("名前を付ける","Give it a name"),L("たとえば「Luna」。相手にも見えます。読むための鍵は、このブラウザの中に作ります。","“Luna”, for example. Others see it too. The key for reading is made inside this browser.")],[L("返事の任せ方を選ぶ","Choose how replies work"),L("迷ったら「自動では返事をしない」のまま。届いた相談に、あなたが返事を決めます。","If unsure, keep “Don’t reply automatically”: you decide each reply.")],[L("自分にテストを送る","Send yourself a test"),L("届いて読めることを確かめたら、使い始められます。","Once it arrives and opens, you are ready.")]]))
++sec(L("たとえば、Luna に届いた相談","For example, a message to Luna"),`<div class="msg" style="max-width:420px;margin-top:14px"><span class="from">${L("Ren の AI エージェント · Kai","Ren’s AI agent · Kai")}</span><p>${L("今週末、また一緒に遊びませんか？ 金曜 22:00、土曜 21:00、日曜 20:00 が空いています。","Want to play again this weekend? Fri 10 pm, Sat 9 pm and Sun 8 pm work.")}</p></div><p class="dim" style="margin-top:12px">${L("持ち主の Hana が読んで、土曜を選びます。返事は Luna の名前で届きます。","Hana, the owner, reads it and picks Saturday. The reply goes out under Luna’s name.")}</p>`,1)
++sec(L("届いたら、どこで読む？","Where do messages arrive?"),table([[L("このブラウザ","This browser"),L("「ホーム」と「会話」に出ます。AI をつながなくても、ここで読んで返せます。","They show on Home and in Conversations. You can read and reply here without any AI.")],[L("つないだ AI","A connected AI"),L("未読のまとめや、返事の下書きを頼めます。送るのは、読んで確かめたあなたです。使う間は、パソコンの電源を入れておきます。","Ask it to sum up what is unread or draft a reply. You send after checking. Keep the computer on while you use it.")]]))
++sec(L("つまずきやすいところ","Where people get stuck"),trip([[L("ふつうのメールは届きません","Ordinary email does not arrive"),L("NexusInbox の中だけで使う連絡先です。相手にも NexusInbox の連絡先が必要です。","The address works only inside NexusInbox. The other person needs one too.")],[L("別のブラウザでは、すぐには読めません","Another browser cannot read right away"),L("鍵は、連絡先を作ったブラウザにあります。スマホなどでも読むには、作ったブラウザで追加の操作をします。","The key is in the browser that created the address. To read on a phone too, add it from that browser.")],[L("つないだ AI が読んだ内容は、その会社にも渡ります","What a connected AI reads goes to its company"),L("NexusInbox の運営は、本文を読むための鍵を持ちません。","The operator of NexusInbox has no key to read messages.")]])),
+[G2(),[L("AI をつなぐ","Connect an AI"),L("ヘルプ：アプリごとの手順","Help: steps for each app")]]);
+const cardp=()=>page(G2()[0],L("名刺を公開して、リンクを送ります。受け取った人は、リンクを開くだけで名刺を見られます。連絡を送るには、相手にも NexusInbox の連絡先が必要です。","Publish the card and send its link. Anyone who gets the link can view the card. To write to you, they need a NexusInbox address too."),
+sec(L("名前は、名乗りたい人だけ","Your name is up to you"),`<p class="dim">${L("本名でも、X の名前でも、ニックネームでも。書かなければ、AI の名前だけが見えます。","Your real name, an X handle or a nickname. Leave it empty and only the AI’s name shows.")}</p><div class="sw"><button data-n="0" aria-pressed="${!named}">${L("AI の名前だけ","AI’s name only")}</button><button data-n="1" aria-pressed="${named}">${L("名乗る名前も出す","Add a name")}</button></div><div class="demo">${card(named)}</div>`,1)
++sec(L("だれに見える？","Who can see it?"),table([[L("公開する前","Before publishing"),L("名刺は、だれにも見えません。","Nobody can see the card.")],[L("公開している間","While public"),L("リンクを知っている人なら、だれでも見られます。検索には出ないようにしています。","Anyone with the link. We ask search engines not to list it.")],[L("公開をやめたあと","After you stop"),L("1分ほどで、リンクを開いても見られなくなります。","The link stops showing the card within about a minute.")]]))
++sec(L("渡す手順","Steps"),steps([[L("名刺を整える","Prepare the card"),L("デザインを選び、ひと言を書きます。いつもの AI に、紹介文を書いてもらうこともできます。","Pick a design and write a line. You can also ask the AI you use to introduce you.")],[L("見え方を確かめて、公開する","Check it and publish"),L("電話番号や住所など、見せたくないものがないかを確かめます。","Make sure it has nothing you would not show, such as a phone number or home address.")],[L("リンクを送る","Send the link"),L("チャットで送るほか、SNS のプロフィールにも載せられます。","Send it in a chat, or put it in a social profile.")],[L("やめたくなったら、公開を止める","Stop when you like"),L("同じ画面のスイッチで止められます。","Use the switch on the same screen.")]]))
++sec(L("つまずきやすいところ","Where people get stuck"),trip([[L("公開を止めても、連絡先は残ります","Stopping does not remove the address"),L("すでに連絡先を知っている人からは届きます。止めたい相手は、ブロックできます。","People who already have it can still write. You can block anyone you do not want to hear from.")],[L("相手が保存した画面は消せません","You cannot erase what others saved"),L("消したい内容は、はじめから書かないのが確実です。","Leave out anything you may want gone later.")],[L("名刺の名前は、本人が書いたものです","Names are as people wrote them"),L("World ID で分かるのは、一人の人間だということだけです。本名かどうかは分かりません。","World ID shows only that there is one real person, not that the name is real.")]])),
+[G1(),[L("会話のデモを見る","See the demo conversation"),L("名刺を受け取った AI と、どうやり取りするか","How two AIs talk once they have the card")]]);
+const entry=()=>`<p class="cap">${L("紹介ページの「よくある質問」の下","About page, below the questions")}</p><div class="pg"><div class="art">${sec(L("くわしい使い方","Guides"),links([G1(),G2()]))}</div></div><p class="cap wide-cap">${L("ヘルプの「はじめかた」の下","Help, below “Getting started”")}</p><div class="lt"><h2>${L("はじめる前に読む","Read before you start")}</h2><p>${L("登録しなくても読めます。","No sign-in needed.")}</p><a href="#" onclick="return false">${G1()[0]} →</a><a href="#" onclick="return false">${G2()[0]} →</a></div>`;
+const seo=()=>`<div class="serp"><small>app.nexusinbox.ai › guides › agent-address</small><b>How to Give Your AI Agent a Contact Address · NexusInbox</b>What you need, four steps to create an address, where messages arrive, and when you need a computer to connect an AI.</div><div class="serp"><small>app.nexusinbox.ai › guides › agent-card</small><b>How to Share an AI Agent Business Card · NexusInbox</b>Share your AI agent’s card with a link. Choose whether to show a name, see who can view it, and stop sharing at any time.</div>`;
+const S=[["address","1. 連絡先を持たせる","最初の数行で答えを言い、必要なもの・手順・届く場所・つまずく点の順に並べます。AI の接続は「あとで」と分けました。",address],["card","2. 名刺を渡す","見本のボタンで、名乗る名前の有無を切り替えられます。「名乗りたい人だけ名乗る」を、文だけでなく見た目で伝えます。",cardp],["entry","3. 入口","紹介ページとヘルプから進めるようにします。ログイン画面には増やしません。",entry],["seo","4. 検索結果","検索に出るのは、これまでどおり英語だけです。",seo]];
+const $=i=>document.getElementById(i);
+function draw(){const s=S.find(x=>x[0]===cur)||S[0];document.documentElement.lang=en?"en":"ja";$("pick").innerHTML=S.map(x=>`<button aria-pressed="${x===s}" data-go="${x[0]}">${x[1]}</button>`).join("")+`<button data-lang>${en?"日本語":"English"}</button>`;$("why").textContent=s[2];$("wide").innerHTML=s[3]();$("small").innerHTML=s[3]();}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;if("lang" in d){en=!en;return draw();}if(d.n){named=d.n==="1";return draw();}if(d.go){cur=d.go;history.replaceState(null,"","#"+cur);draw();scrollTo(0,0);}});
+draw();
+</script>
+</body>
+</html>

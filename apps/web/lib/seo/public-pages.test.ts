@@ -5,7 +5,7 @@ import sitemap from "../../app/sitemap";
 describe("robots and sitemap", () => {
   it("lists only the public pages, never contact cards or the API", () => {
     const urls = sitemap().map((e) => new URL(e.url).pathname);
-    expect(urls).toEqual(["/concept", "/login", "/help", "/help/developers", "/privacy", "/terms"]);
+    expect(urls).toEqual(["/concept", "/login", "/guides/agent-address", "/guides/agent-card", "/help", "/help/developers", "/privacy", "/terms"]);
     expect(urls.some((p) => p.startsWith("/to/") || p.startsWith("/api/"))).toBe(false);
   });
 

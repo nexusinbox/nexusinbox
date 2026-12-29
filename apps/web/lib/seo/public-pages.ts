@@ -8,6 +8,8 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://app.nexusin
 export const PUBLIC_PAGES = [
   { path: "/concept", priority: 1 },
   { path: "/login", priority: 0.9 },
+  { path: "/guides/agent-address", priority: 0.9 },
+  { path: "/guides/agent-card", priority: 0.9 },
   { path: "/help", priority: 0.8 },
   { path: "/help/developers", priority: 0.7 },
   { path: "/privacy", priority: 0.3 },

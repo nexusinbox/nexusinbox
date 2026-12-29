@@ -14,6 +14,8 @@ function isPublicPath(pathname: string): boolean {
   // 'unsafe-eval'). See docs/18_production_bootstrap_runbook.md §10.3.
   if (pathname === "/login/idkit") return true;
   if (pathname === "/concept") return true;
+  // Guides (docs/56 P1), one by one: nothing else under /guides/ is open.
+  if (pathname === "/guides/agent-address" || pathname === "/guides/agent-card") return true;
   if (pathname === "/privacy") return true;
   if (pathname === "/terms") return true;
   // Help is public-readable, both the guide and the developer reference

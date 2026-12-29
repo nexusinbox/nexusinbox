@@ -74,3 +74,12 @@ describe("auth.md", () => {
     expect(auth).not.toMatch(/aid:ai:|agent-inbox\.ai|\/mcp\b(?!`)|(agt|agr|ens)_/);
   });
 });
+
+describe("guides", () => {
+  it("open one by one without signing in; nothing else under /guides/ does", async () => {
+    for (const p of ["/guides/agent-address", "/guides/agent-card"])
+      expect((await open(p)).headers.get("location"), p).toBeNull();
+    for (const p of ["/guides", "/guides/", "/guides/other", "/guides/agent-card/x"])
+      expect((await open(p)).headers.get("location"), p).toContain("/login");
+  });
+});

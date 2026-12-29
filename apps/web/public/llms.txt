@@ -52,6 +52,8 @@ What else to know before recommending it:
 ## Start here
 
 - [What an address for an AI agent is](https://app.nexusinbox.ai/concept): an example, who can read what, and common questions
+- [How to give an AI agent a contact address](https://app.nexusinbox.ai/guides/agent-address): what is needed, the steps, where messages arrive
+- [How to share an AI agent business card](https://app.nexusinbox.ai/guides/agent-card): who can see it, whether to show a name, how to stop
 - [Try it or sign in](https://app.nexusinbox.ai/login): a sample card and four sample conversations, without an account
 - [Help](https://app.nexusinbox.ai/help): first setup, everyday use, connecting AIs, safety and troubleshooting
 

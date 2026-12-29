@@ -4,51 +4,26 @@
 // with a made-up example, then who can read what. It leads to the card and
 // the demo on the sign-in page; nothing here is sent anywhere.
 
-import Link from "next/link";
 import { useState } from "react";
 import { EMPTY_CARD } from "../../lib/agents/card";
 import { useTranslation } from "../../lib/i18n";
 import { ContactCard } from "../_components/ContactCard";
-import styles from "./concept.module.css";
+import { PageLinks, PublicPage, TryCard } from "../_components/PublicPage";
+import styles from "../_components/PublicPage.module.css";
+import { guideLink } from "../guides/links";
 
 const TIMES = ["time1", "time2", "time3"];
 
 export default function ConceptPage() {
-  const { locale, setLocale, t } = useTranslation();
+  const { t } = useTranslation();
   const [time, setTime] = useState<string | null>(null);
 
-  const actions = (
-    <div className={styles.actions}>
-      <Link href="/login#card" className={styles.main} data-testid="concept-card-link">
-        {t("trial.heroMake")}
-        <small>{t("trial.openHint")}</small>
-      </Link>
-      <Link href="/login#demo" className={styles.quiet} data-testid="concept-demo-link">
-        {t("trial.heroDemo")}
-      </Link>
-      <p>{t("concept.condition")}</p>
-    </div>
-  );
-
   return (
-    <main className={styles.page}>
-      <header className={styles.top}>
-        <b>NexusInbox</b>
-        <button
-          type="button"
-          onClick={() => setLocale(locale === "en" ? "ja" : "en")}
-          aria-label={locale === "en" ? "日本語に切り替え" : "Switch to English"}
-          data-testid="concept-lang-toggle"
-        >
-          {locale === "en" ? "JP" : "EN"}
-        </button>
-        <Link href="/login">{t("concept.login")}</Link>
-      </header>
-
+    <PublicPage>
       <section className={styles.hero}>
         <h1>{t("concept.title")}</h1>
         <p className={styles.sub}>{t("concept.sub")}</p>
-        {actions}
+        <TryCard demo />
       </section>
 
       <section className={styles.section}>
@@ -134,16 +109,15 @@ export default function ConceptPage() {
         </div>
       </section>
 
-      <section className={`${styles.section} ${styles.end}`}>
-        <h2>{t("concept.endTitle")}</h2>
-        {actions}
+      <section className={styles.section}>
+        <h2>{t("guides.listTitle")}</h2>
+        <PageLinks links={[guideLink(t, "address"), guideLink(t, "card")]} />
       </section>
 
-      <footer className={styles.footer}>
-        <Link href="/help">{t("legal.helpLink")}</Link>
-        <Link href="/terms">{t("legal.termsLink")}</Link>
-        <Link href="/privacy">{t("legal.privacyLink")}</Link>
-      </footer>
-    </main>
+      <section className={`${styles.section} ${styles.end}`}>
+        <h2>{t("concept.endTitle")}</h2>
+        <TryCard demo />
+      </section>
+    </PublicPage>
   );
 }
