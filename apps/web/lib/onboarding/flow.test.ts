@@ -5,6 +5,7 @@ describe("first-run order", () => {
   it("skips connecting for the web", () => {
     expect(stepsFor("web")).toEqual(["ai", "name", "replies", "test", "done"]);
     expect(stepsFor("claude_code")).toContain("connect");
+    expect(stepsFor("web", true)).toEqual(["name", "replies", "test", "done"]);
   });
 
   it("only takes the AI tools that can be chosen", () => {

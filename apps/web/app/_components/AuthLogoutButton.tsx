@@ -1,6 +1,7 @@
 "use client";
 
 import { clearCardDrafts } from "../../lib/agents/card";
+import { clearTrialCard } from "../../lib/onboarding/trial-card";
 import { useAuthLogoutMutation } from "../../lib/api/hooks";
 
 export function AuthLogoutButton() {
@@ -11,6 +12,7 @@ export function AuthLogoutButton() {
       await logout.mutateAsync();
     } finally {
       clearCardDrafts();
+      clearTrialCard();
       // A full navigation: a client replace followed by refresh() re-read the
       // page being left without its session, and the middleware sent it to
       // /login?next=… instead. This also drops everything held in memory.

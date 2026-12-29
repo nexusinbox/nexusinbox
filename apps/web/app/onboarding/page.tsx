@@ -24,6 +24,8 @@ import {
 import { AppShell } from "../_components/AppShell";
 import { AskAi } from "../_components/AskAi";
 import { useNow } from "../_components/AgentStatusCard";
+import { ContactCard } from "../_components/ContactCard";
+import { TrialCardFields } from "../_components/TrialCard";
 import { CardInvite, useCardState } from "../_components/CardInvite";
 import { InviteCard, useInviteName } from "../_components/InviteCard";
 import { cloudAccessStatus, computerStatus, parseServerTime } from "../../lib/agents/agent-status";
@@ -41,11 +43,14 @@ import {
   useOAuthGrantsQuery,
   useSendMessageMutation,
   useSetCloudAccessMutation,
+  useUpdateAgentMutation,
 } from "../../lib/api/hooks";
 import type { Agent, AgentCredential, MessageIndexEntry } from "../../lib/api/types";
 import { hasSigningPrivateKeyMaterial } from "../../lib/crypto/signing-keyring";
 import { acknowledgeDevicesAfterConnect, keepDevicesUpToDate } from "../../lib/home/device-attention";
+import { EMPTY_CARD, loadCardDraft, saveCardDraft } from "../../lib/agents/card";
 import { useTranslation } from "../../lib/i18n";
+import { clearTrialCard, useTrialCard, type TrialCard } from "../../lib/onboarding/trial-card";
 import { decryptMessageBody } from "../../lib/inbox/decrypt-message";
 import { appGrant, isApp, usableGrants } from "../../lib/onboarding/grant";
 import { agentComputers, guideComputer } from "../../lib/onboarding/guide-computer";
@@ -162,7 +167,7 @@ function OnboardingFlow() {
   const keepWith = withParam.startsWith("aid:ai:") ? withParam : "";
   const returnTo = keepWith ? `/compose?with=${encodeURIComponent(keepWith)}` : null;
 
-  const [screen, setScreen] = useState<Screen | null>(resumeId ? null : "ai");
+  const [screen, setScreen] = useState<Screen | null>(null);
   const [resumeAt, setResumeAt] = useState<Step>("replies");
   const [ai, setAi] = useState<OnboardingAi | null>(parseAi(searchParams.get("ai")));
   const [agent, setAgent] = useState<NewAgent | null>(null);
@@ -173,6 +178,23 @@ function OnboardingFlow() {
   const [keptPc, setKeptPc] = useState<string | null>(searchParams.get("pc"));
   // Back from the World ID check asked for while connecting.
   const [checked, setChecked] = useState(searchParams.get("checked") === "1");
+
+  // A card tried before signing in (docs/55) starts at the first agent's
+  // name, on the web. Someone who has an agent already makes no use of it here.
+  const trial = useTrialCard();
+  const [fromCard, setFromCard] = useState<TrialCard | "late" | null>(null);
+  const [aiSkipped, setAiSkipped] = useState(false);
+  const [ownerFailed, setOwnerFailed] = useState(false);
+  useEffect(() => {
+    if (resumeId || screen !== null || trial === undefined) return;
+    if (trial !== null && !agentsQuery.isFetched) return;
+    if (trial === null || agentsQuery.data?.agents.length !== 0) return setScreen("ai");
+    setFromCard(trial);
+    if (ai) return setScreen("ai");
+    setAi("web");
+    setAiSkipped(true);
+    setScreen("name");
+  }, [resumeId, screen, trial, agentsQuery.isFetched, agentsQuery.data, ai]);
 
   // Picking up again after a reload or a later visit: from the server's
   // agents and permissions and this browser's keys, never a flag kept here.
@@ -211,10 +233,11 @@ function OnboardingFlow() {
     };
   }, [agent, resumeId, agentsQuery.data, grantsQuery.isFetched, grantsQuery.data, credentialsQuery.isFetched, credentialsQuery.data, ai, keptPc, checked, router, keepWith]);
 
-  const flow = stepsFor(ai ?? "claude_code");
+  const flow = stepsFor(ai ?? "claude_code", aiSkipped);
   const isStep = (s: Screen | null): s is Step => s !== null && (flow as string[]).includes(s);
   const next = (from: Step): Step => flow[Math.min(flow.indexOf(from) + 1, flow.length - 1)];
   const go = (s: Screen) => {
+    if (s === "ai") setAiSkipped(false);
     setScreen(s);
     window.scrollTo({ top: 0 });
   };
@@ -236,6 +259,12 @@ function OnboardingFlow() {
     <AppShell title={t("firstRun.title")} activePath="/onboarding">
       <section style={{ padding: 24, maxWidth: 640 }} data-testid="first-run">
         {isStep(screen) ? <StepBar position={flow.indexOf(screen) + 1} total={flow.length} /> : null}
+
+        {ownerFailed ? (
+          <p className="agent-missing" role="alert" style={{ marginBottom: 14 }}>
+            {t("trial.ownerFailed")}
+          </p>
+        ) : null}
 
         {screen === "ai" ? (
           <AiStep
@@ -263,8 +292,26 @@ function OnboardingFlow() {
 
         {screen === "name" ? (
           <NameStep
-            onBack={() => go("ai")}
-            onCreated={(created) => {
+            key={fromCard ? "card" : "plain"}
+            trial={fromCard}
+            onBack={aiSkipped ? undefined : () => go("ai")}
+            onDecline={() => {
+              clearTrialCard();
+              setFromCard(null);
+              setAi(null);
+              go("ai");
+            }}
+            onConnectFirst={
+              aiSkipped
+                ? () => {
+                    setAi("claude_code");
+                    go("ai");
+                  }
+                : undefined
+            }
+            onCreated={(created, ownerSaved) => {
+              clearTrialCard();
+              setOwnerFailed(!ownerSaved);
               setAgent(created);
               router.replace(onboardingHref({ agent: created.id, ai, with: keepWith }));
               go(next("name"));
@@ -439,10 +486,26 @@ function MobileStep({
   );
 }
 
-function NameStep({ onBack, onCreated }: { onBack: () => void; onCreated: (agent: NewAgent) => void }) {
+function NameStep({
+  trial,
+  onBack,
+  onDecline,
+  onConnectFirst,
+  onCreated,
+}: {
+  /** The card tried before signing in; "late" when it is gone. */
+  trial: TrialCard | "late" | null;
+  onBack?: () => void;
+  onDecline: () => void;
+  onConnectFirst?: () => void;
+  onCreated: (agent: NewAgent, ownerSaved: boolean) => void;
+}) {
   const { t } = useTranslation();
   const createAgent = useCreateAgentMutation();
-  const [label, setLabel] = useState("");
+  const updateAgent = useUpdateAgentMutation();
+  const [card, setCard] = useState(trial === "late" ? null : trial);
+  const [plainLabel, setLabel] = useState("");
+  const label = card ? card.label : plainLabel;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -457,16 +520,55 @@ function NameStep({ onBack, onCreated }: { onBack: () => void; onCreated: (agent
     setError(null);
     try {
       const created = await createAgentWithLocalKeys(trimmed, createAgent.mutateAsync);
-      onCreated({ id: created.id, aid: created.aid, did: created.did, label: trimmed });
+      // The address exists from here on: what follows cannot undo it.
+      let ownerSaved = true;
+      if (card) {
+        saveCardDraft(created.id, { ...EMPTY_CARD, theme: card.theme });
+        const owner_name = card.owner_name.trim();
+        if (owner_name) {
+          ownerSaved = await updateAgent.mutateAsync({ id: created.id, body: { owner_name } }).then(
+            () => true,
+            () => false,
+          );
+        }
+      }
+      onCreated({ id: created.id, aid: created.aid, did: created.did, label: trimmed }, ownerSaved);
     } catch {
       setError(t("firstRun.name.failed"));
       setBusy(false);
     }
   };
 
+  if (card) {
+    return (
+      <form className="panel" onSubmit={(e) => void submit(e)} data-testid="first-run-card">
+        <StepHeading title={t("trial.createTitle")} desc={t("trial.createDesc")} />
+        <div style={{ marginTop: 14 }}>
+          <TrialCardFields card={card} onChange={setCard} />
+        </div>
+        <Note>{t("trial.createNote")}</Note>
+        {error ? <ErrorLine>{error}</ErrorLine> : null}
+        <Actions>
+          <button className="btn" type="button" onClick={onDecline} disabled={busy} data-testid="first-run-card-decline">
+            {t("trial.decline")}
+          </button>
+          <button className="btn primary" type="submit" disabled={busy} data-testid="first-run-create">
+            {busy ? t("firstRun.name.creating") : t("trial.create")}
+          </button>
+        </Actions>
+        {onConnectFirst ? (
+          <button className="first-run-link" type="button" onClick={onConnectFirst} disabled={busy} data-testid="first-run-connect-first">
+            {t("trial.connectFirst")}
+          </button>
+        ) : null}
+      </form>
+    );
+  }
+
   return (
     <form className="panel" onSubmit={(e) => void submit(e)}>
       <StepHeading title={t("firstRun.name.title")} desc={t("firstRun.name.desc")} />
+      {trial === "late" ? <Note>{t("trial.late")}</Note> : null}
       <label style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 14 }}>
         <span style={STRONG}>{t("firstRun.name.label")}</span>
         <input
@@ -483,9 +585,11 @@ function NameStep({ onBack, onCreated }: { onBack: () => void; onCreated: (agent
       <Note>{t("firstRun.name.keyNote")}</Note>
       {error ? <ErrorLine>{error}</ErrorLine> : null}
       <Actions>
-        <button className="btn" type="button" onClick={onBack} disabled={busy}>
-          {t("firstRun.back")}
-        </button>
+        {onBack ? (
+          <button className="btn" type="button" onClick={onBack} disabled={busy}>
+            {t("firstRun.back")}
+          </button>
+        ) : null}
         <button className="btn primary" type="submit" disabled={busy} data-testid="first-run-create">
           {busy ? t("firstRun.name.creating") : t("firstRun.name.create")}
         </button>
@@ -1011,6 +1115,57 @@ function DoneStep({
   // One main button: back to who invited them, else the card without an AI, else Home.
   const cardLeads = cardState === "none" && !aiName && !onReturn;
   const autoAnswered = autoResult === null || autoResult === "skipped" || autoResult === "not_yet" ? null : autoResult;
+  const autoTest =
+    preset !== "manual" ? (
+      <CheckRow
+        state={autoAnswered ? (autoResult === "accepted_pc" ? "ok" : "none") : "warn"}
+        title={t("firstRun.done2.autoTest")}
+        sub={t(autoAnswered ? TEST_LINES[autoAnswered] : "firstRun.check.aiLaterDone")}
+      >
+        {!autoAnswered ? (
+          <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onCheckAgain}>
+            {t("firstRun.check.checkAgain")}
+          </button>
+        ) : null}
+      </CheckRow>
+    ) : null;
+
+  // Came with a card's design (docs/55): what is ready, then the AI's words for it.
+  if (full && cardState === "design" && !aiName && !onReturn) {
+    return (
+      <div className="panel" data-testid="first-run-done">
+        <StepHeading title={t("trial.doneTitle")} desc="" />
+        <ul style={CHECKS}>
+          <CheckRow state="ok" title={t("trial.doneDesign")} sub={t("trial.doneDesignSub")} />
+          <CheckRow state="ok" title={t("trial.doneAddress")} sub={t("firstRun.done2.agentOk")} />
+          <CheckRow state="none" title={t("trial.doneShare")} sub={t("trial.doneShareSub")} />
+          {autoTest}
+        </ul>
+        <section className="card-invite" data-testid="card-invite">
+          <ContactCard preview awaitingIntro label={full.label} bio={full.bio} person={full.owner_name} card={loadCardDraft(full.id)} />
+          <h3>{t("trial.askTitle")}</h3>
+          <p>{t("trial.askDesc")}</p>
+          <Link href={agentHref(agent.did, "card")} className="btn primary" data-testid="card-invite-go">
+            {t("firstRun.card.go")}
+          </Link>
+        </section>
+        <Note>
+          <b>{t("trial.noAi")}</b>
+          <br />
+          {t("trial.noAiSub")}
+          <button className="first-run-link" type="button" onClick={onConnectAi} data-testid="first-run-connect-ai">
+            {t("firstRun.done2.connectAi")}
+          </button>
+        </Note>
+        <Actions>
+          <Link href="/" className="btn" data-testid="first-run-to-home">
+            {t("firstRun.done2.toHome")}
+          </Link>
+        </Actions>
+      </div>
+    );
+  }
+
   return (
     <div className="panel" data-testid="first-run-done">
       <StepHeading
@@ -1046,19 +1201,7 @@ function DoneStep({
             {t("firstRun.done2.change")}
           </Link>
         </CheckRow>
-        {preset !== "manual" ? (
-          <CheckRow
-            state={autoAnswered ? (autoResult === "accepted_pc" ? "ok" : "none") : "warn"}
-            title={t("firstRun.done2.autoTest")}
-            sub={t(autoAnswered ? TEST_LINES[autoAnswered] : "firstRun.check.aiLaterDone")}
-          >
-            {!autoAnswered ? (
-              <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onCheckAgain}>
-                {t("firstRun.check.checkAgain")}
-              </button>
-            ) : null}
-          </CheckRow>
-        ) : null}
+        {autoTest}
         {cardState === "public" || cardState === "draft" ? (
           <CheckRow state="ok" title={t("firstRun.card.row")} sub={t(`firstRun.card.${cardState}`)}>
             <Link href={agentHref(agent.did, "card")} className="btn" style={{ marginTop: 8 }}>
@@ -1067,7 +1210,7 @@ function DoneStep({
           </CheckRow>
         ) : null}
       </ul>
-      {cardState === "none" ? <CardInvite did={agent.did} lead={cardLeads} /> : null}
+      {cardState === "none" || cardState === "design" ? <CardInvite did={agent.did} lead={cardLeads} /> : null}
       {full && inviting ? <DoneInvite agent={full} onLater={() => setInviting(false)} /> : null}
       <Actions>
         {!inviting ? (

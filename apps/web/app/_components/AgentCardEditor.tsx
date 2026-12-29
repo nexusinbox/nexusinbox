@@ -6,7 +6,6 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  CARD_THEMES,
   EMPTY_CARD,
   INTRO_MAX,
   fromForm,
@@ -25,6 +24,7 @@ import { useUpdateAgentMutation } from "../../lib/api/hooks";
 import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 import { AgentSharePanel } from "./AgentSharePanel";
+import { CardThemePicker } from "./CardThemePicker";
 import { ContactCard } from "./ContactCard";
 import { PublishCardDialog } from "./PublishCardDialog";
 
@@ -180,24 +180,7 @@ export function AgentCardEditor({ agent }: { agent: Agent }) {
             <b dir="auto">{conversationName(t, edit.label.trim() || agent.label, edit.owner_name)}</b>
           </p>
 
-          <fieldset className="ic-themes">
-            <legend>{t("idCard.design")}</legend>
-            {CARD_THEMES.map((theme) => (
-              <label key={theme}>
-                <input
-                  type="radio"
-                  name="card-theme"
-                  checked={edit.theme === theme}
-                  onChange={() => set({ theme })}
-                />
-                <span className={`ic-swatch ${theme}`} aria-hidden="true" />
-                <span>
-                  {t(`idCard.theme.${theme}`)}
-                  <small>{t(`idCard.themeDesc.${theme}`)}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
+          <CardThemePicker value={edit.theme} onChange={(theme) => set({ theme })} />
 
           <h4 className="ic-group">{t("idCard.groupYou")}</h4>
           <Field label={t("idCard.intro")} over={over.includes("intro")} count={`${Array.from(edit.intro.trim()).length}/${INTRO_MAX}`}>

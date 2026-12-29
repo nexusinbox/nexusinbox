@@ -7,8 +7,10 @@ export type OnboardingAi = "claude_code" | "web";
 
 export type Step = "ai" | "name" | "connect" | "replies" | "test" | "done";
 
-export function stepsFor(ai: OnboardingAi): Step[] {
-  return ai === "web" ? ["ai", "name", "replies", "test", "done"] : ["ai", "name", "connect", "replies", "test", "done"];
+/** `aiSkipped`: with a card made before signing in, the AI is not asked first (docs/55). */
+export function stepsFor(ai: OnboardingAi, aiSkipped = false): Step[] {
+  const steps: Step[] = ai === "web" ? ["ai", "name", "replies", "test", "done"] : ["ai", "name", "connect", "replies", "test", "done"];
+  return aiSkipped ? steps.slice(1) : steps;
 }
 
 export function parseAi(value: string | null): OnboardingAi | null {

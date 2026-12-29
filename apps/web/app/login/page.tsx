@@ -1,11 +1,10 @@
 "use client";
 
 import { ConversationDemo } from "../_components/ConversationDemo";
-import { EMPTY_CARD } from "../../lib/agents/card";
 import { BANNED_FLAG } from "../../lib/account/restriction";
 import { CONTACT_FORM_URL } from "../../lib/legal/contact";
-import { ContactCard } from "../_components/ContactCard";
-import cardStyles from "../_components/ContactCard.module.css";
+import { TrialCardMaker } from "../_components/TrialCard";
+import { clearTrialCard, EMPTY_TRIAL, keepTrialCard, readTrialCard } from "../../lib/onboarding/trial-card";
 
 // /login hosts the auth entry point but does NOT load @worldcoin/idkit.
 // The IDKit widget is isolated in the /login/idkit sub-route and
@@ -89,6 +88,21 @@ export default function LoginPage() {
   // A repeated World ID check, not a first visit: only what it is for.
   const reauth = isReauth(useSearchParams().toString());
   const [stillSignedIn, setStillSignedIn] = useState(false);
+  // The card being tried (docs/55): in this page only, until the person goes
+  // on to the World ID check with it.
+  const [trial, setTrial] = useState(EMPTY_TRIAL);
+  const [making, setMaking] = useState(false);
+  const [trialReturned, setTrialReturned] = useState(false);
+  const wentWithCard = useRef(false);
+  const [decided, setDecided] = useState(false);
+  useEffect(() => {
+    // On a phone the check is another page, and giving it up opens this one anew.
+    const kept = readTrialCard();
+    if (!kept || kept === "late") return;
+    setTrial(kept);
+    setTrialReturned(true);
+    setMaking(true);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -178,7 +192,9 @@ export default function LoginPage() {
           return;
         }
         case "idkit/auth-cancelled": {
+          setStatusText("");
           setIframeVisible(false);
+          setTrialReturned(wentWithCard.current);
           return;
         }
       }
@@ -210,7 +226,10 @@ export default function LoginPage() {
     return `/login/idkit?next=${encodeURIComponent(nextPath)}${reauth}`;
   }, [nextPath]);
 
-  const handleOpenWidget = () => {
+  const handleOpenWidget = (withCard = false) => {
+    wentWithCard.current = withCard;
+    if (withCard) keepTrialCard(trial);
+    else if (!reauth) clearTrialCard();
     if (signedInRef.current) {
       window.location.assign(nextPath);
       return;
@@ -243,11 +262,26 @@ export default function LoginPage() {
     setIframeVisible(true);
   };
 
+  // Pressed again while it is open: back to its top.
+  const [makerOpened, setMakerOpened] = useState(0);
+  const openMaker = () => {
+    setMaking(true);
+    setMakerOpened((n) => n + 1);
+  };
+
   const statusKind: "idle" | "ok" | "error" = statusText === t("auth.statusSuccess")
     ? "ok"
     : statusText.includes("failed") || statusText.includes("error") || statusText.includes("Failed") || statusText.includes("Error") || statusText.includes("失敗")
       ? "error"
       : "idle";
+
+  const status = (
+    <p className="lgx-status" data-kind={statusKind} data-testid="login-status" role="status" aria-live="polite">
+      {statusText || "\u00A0"}
+    </p>
+  );
+  // One main button at a time: the card, once there is a reason to make it.
+  const cardLeads = making || decided;
 
   return (
     <main
@@ -337,7 +371,7 @@ export default function LoginPage() {
             {stillSignedIn ? t("reauth.pageSignedIn") : null}
           </p>
           <p>{t("reauth.pageReturn")}</p>
-          <button className="ai-login-cta" type="button" onClick={handleOpenWidget} disabled={iframeVisible} data-testid="login-cta">
+          <button className="ai-login-cta" type="button" onClick={() => handleOpenWidget()} disabled={iframeVisible} data-testid="login-cta">
             <span>{iframeVisible ? t("auth.verifying") : t("reauth.button")}</span>
           </button>
           {stillSignedIn ? (
@@ -345,9 +379,7 @@ export default function LoginPage() {
               {t("reauth.pageBack")}
             </a>
           ) : null}
-          <p className="lgx-status" data-kind={statusKind} data-testid="login-status" role="status" aria-live="polite">
-            {statusText || "\u00A0"}
-          </p>
+          {status}
         </section>
       ) : (
         <div className="ai-concept-scroll">
@@ -370,58 +402,72 @@ export default function LoginPage() {
           </section>
 
           <div id="demo" className="lgx-demo">
-            <ConversationDemo />
+            <ConversationDemo onMakeCard={openMaker} onDecided={setDecided} />
           </div>
-          <details className={cardStyles.sample}>
-            <summary>{locale === "ja" ? "デジタル名刺の見本を見る" : "See a sample contact card"}</summary>
-            <ContactCard preview label="Sora" person="Mina" card={EMPTY_CARD}
-              bio={locale === "ja" ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。" : "I illustrate picture books. For commissions, tell me about your story and your deadline."} />
-            <p>{locale === "ja" ? "登録後、エージェント設定で名刺のリンクを作り、SNSやメールの署名に載せられます。" : "After sign-up, create a link in agent settings for your social profile or email signature."}</p>
-          </details>
+          {making ? (
+            <TrialCardMaker
+              key={makerOpened}
+              card={trial}
+              returned={trialReturned}
+              disabled={iframeVisible}
+              onChange={(card) => {
+                setTrial(card);
+                setTrialReturned(false);
+              }}
+              onStart={() => handleOpenWidget(true)}
+            >
+              {status}
+            </TrialCardMaker>
+          ) : decided ? null : (
+            <button type="button" className="lgx-open-trial" onClick={openMaker} data-testid="trial-open">
+              {t("trial.make")} · {t("trial.openHint")}
+            </button>
+          )}
 
           <section className="ai-concept-cta-section lgx-cta">
-            {/* Why World ID, before the button (docs/41 §4.1). */}
-            <p className="lgx-note" style={{ margin: "0 0 14px" }}>
-              {t("auth.ctaNote")}
-            </p>
-            <button
-              className="ai-login-cta ai-concept-cta-link"
-              type="button"
-              onClick={handleOpenWidget}
-              disabled={iframeVisible}
-              data-testid="login-cta"
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            {/* Why World ID, before the button (docs/41 §4.1); the card says it itself. */}
+            {making ? null : (
+              <p className="lgx-note" style={{ margin: "0 0 14px" }}>
+                {t("auth.ctaNote")}
+              </p>
+            )}
+            {cardLeads ? (
+              <button key="quiet" type="button" className="lgx-start-quiet" onClick={() => handleOpenWidget()} disabled={iframeVisible} data-testid="login-cta">
+                {t("trial.without")}
+              </button>
+            ) : (
+              <button
+                key="main"
+                className="ai-login-cta ai-concept-cta-link"
+                type="button"
+                onClick={() => handleOpenWidget()}
+                disabled={iframeVisible}
+                data-testid="login-cta"
               >
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                <path d="M2 12h20" />
-              </svg>
-              <span>{iframeVisible ? t("auth.verifying") : t("auth.start")}</span>
-            </button>
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                  <path d="M2 12h20" />
+                </svg>
+                <span>{iframeVisible ? t("auth.verifying") : t("auth.start")}</span>
+              </button>
+            )}
             <p className="lgx-note">
               <Link href="/help" className="lgx-howto">
                 {t("auth.howTo")}
               </Link>
             </p>
-            <p
-              className="lgx-status"
-              data-kind={statusKind}
-              data-testid="login-status"
-              role="status"
-              aria-live="polite"
-            >
-              {statusText || "\u00A0"}
-            </p>
+            {making ? null : status}
           </section>
 
           <ul className="lgx-points">

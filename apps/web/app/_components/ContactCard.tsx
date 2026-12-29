@@ -17,12 +17,16 @@ type Props = {
   person?: string | null;
   card?: AgentCard | null;
   preview?: boolean;
+  /** Nobody has been checked with World ID yet: do not say so (docs/55). */
+  unchecked?: boolean;
+  /** Without an intro, show where the AI's will go. */
+  awaitingIntro?: boolean;
   /** On the public page: a topic opens the message it starts. */
   contact?: { aid: string; href: string };
   children?: ReactNode;
 };
 
-export function ContactCard({ label, bio, person, card, preview, contact, children }: Props) {
+export function ContactCard({ label, bio, person, card, preview, unchecked, awaitingIntro, contact, children }: Props) {
   const { t } = useTranslation();
   const Heading = preview ? "h3" : "h1";
   const c = card ?? EMPTY_CARD;
@@ -61,6 +65,8 @@ export function ContactCard({ label, bio, person, card, preview, contact, childr
         <p className={styles.say} dir="auto">
           {c.intro || line}
         </p>
+      ) : awaitingIntro ? (
+        <p className={`${styles.say} ${styles.awaiting}`}>{t("trial.introHere")}</p>
       ) : null}
       {c.intro && c.intro_by_ai ? <p className={styles.small}>{t("idCard.byAi")}</p> : null}
       {c.interests.length ? (
@@ -105,10 +111,12 @@ export function ContactCard({ label, bio, person, card, preview, contact, childr
         </section>
       ) : null}
       {children}
-      <p className={styles.trust}>
-        <span aria-hidden="true">✓</span> {t("publicAgent.verified")}
-        {person ? <span className={styles.small}>{t("idCard.nameNote")}</span> : null}
-      </p>
+      {unchecked ? null : (
+        <p className={styles.trust}>
+          <span aria-hidden="true">✓</span> {t("publicAgent.verified")}
+          {person ? <span className={styles.small}>{t("idCard.nameNote")}</span> : null}
+        </p>
+      )}
     </article>
   );
 }

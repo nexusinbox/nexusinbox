@@ -16,6 +16,7 @@ import { DeviceUpkeep } from "./_components/home/DeviceUpkeep";
 import { HomeActivity } from "./_components/home/HomeActivity";
 import { HomeAttention } from "./_components/home/HomeAttention";
 import { FirstRunDrawing, FirstRunHead, FirstRunSteps } from "./_components/home/FirstRunHome";
+import { TrialCardNotice } from "./_components/home/TrialCardNotice";
 import { HomeStatus } from "./_components/home/HomeStatus";
 import { useAgentsQuery, useContactsQuery, useMessagesQuery } from "../lib/api/hooks";
 import type { Agent } from "../lib/api/types";
@@ -104,6 +105,7 @@ export default function HomePage() {
           </section>
         ) : (
           <>
+            <TrialCardNotice agents={agents} />
             {first ? <FirstRunHead agent={first} /> : null}
             <div className={"circle-dashboard" + (first ? " first" : "")}>
               <div className="circle-judgment">

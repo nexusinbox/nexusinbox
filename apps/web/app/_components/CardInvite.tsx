@@ -6,16 +6,23 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { loadCardDraft } from "../../lib/agents/card";
+import { isBlank, loadCardDraft } from "../../lib/agents/card";
 import type { Agent } from "../../lib/api/types";
 import { useTranslation } from "../../lib/i18n";
 import { agentHref } from "../../lib/url/agents";
 
-/** Whether the agent has a card: public, begun in this browser, or none. Null until looked up. */
-export function useCardState(agent: Agent | undefined): "public" | "draft" | "none" | null {
-  const [state, setState] = useState<"public" | "draft" | "none" | null>(null);
+type CardState = "public" | "draft" | "design" | "none";
+
+/**
+ * Whether the agent has a card: public, begun in this browser, only its
+ * design chosen (docs/55), or none. Null until looked up.
+ */
+export function useCardState(agent: Agent | undefined): CardState | null {
+  const [state, setState] = useState<CardState | null>(null);
   useEffect(() => {
-    if (agent) setState(agent.share_enabled ? "public" : loadCardDraft(agent.id) ? "draft" : "none");
+    if (!agent) return;
+    const draft = loadCardDraft(agent.id);
+    setState(agent.share_enabled ? "public" : !draft ? "none" : isBlank(draft) ? "design" : "draft");
   }, [agent]);
   return state;
 }

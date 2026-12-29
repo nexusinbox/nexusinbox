@@ -15,12 +15,15 @@ test("visitor can try each decision without signing in or sending", async ({ pag
     for (const index of [0, 1]) {
       await demo.locator("button:not([aria-pressed])").nth(index).click();
       await expect(demo.locator("p")).toBeVisible();
-      await demo.locator("button:not([aria-pressed])").click();
+      await expect(page.getByTestId("demo-make-card")).toBeVisible();
+      await page.getByTestId("demo-again").click();
     }
   }
   await page.getByTestId("login-lang-toggle").click();
+  // The card can be tried without the demo.
+  await page.getByTestId("trial-open").click();
   await page.locator("summary").first().click();
-  await expect(page.getByTestId("public-agent-name")).toContainText("Sora");
+  await expect(page.getByTestId("public-agent-name").last()).toContainText("Sora");
   await expect(page.getByTestId("login-cta")).toBeEnabled();
   expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(writes).toEqual([]);

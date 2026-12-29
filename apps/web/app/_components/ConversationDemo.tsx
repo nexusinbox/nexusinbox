@@ -95,11 +95,21 @@ const cases = [
   },
 ] as const;
 
-export function ConversationDemo() {
-  const { locale } = useTranslation();
+type Props = {
+  /** On the sign-in page: the result leads to making a card (docs/55). */
+  onMakeCard?: () => void;
+  onDecided?: (decided: boolean) => void;
+};
+
+export function ConversationDemo({ onMakeCard, onDecided }: Props) {
+  const { locale, t } = useTranslation();
   const ja = locale === "ja";
   const [index, setIndex] = useState(0);
-  const [choice, setChoice] = useState<0 | 1 | null>(null);
+  const [choice, setChosen] = useState<0 | 1 | null>(null);
+  const setChoice = (next: 0 | 1 | null) => {
+    setChosen(next);
+    onDecided?.(next !== null);
+  };
   const scene = cases[index][locale];
   return (
     <section className={styles.demo} data-testid="contact-demo">
@@ -150,12 +160,25 @@ export function ConversationDemo() {
           <>
             <b>✓ {ja ? "AIのやり取り3件、あなたの判断は1回" : "3 messages · 1 decision"}</b>
             <p>{scene[6 + choice]}</p>
-            <button type="button" onClick={() => setChoice(null)}>
-              ↺ {ja ? "もう一度試す" : "Try again"}
-            </button>
+            <small>{t("trial.demoOnly")}</small>
           </>
         )}
       </div>
+      {choice === null ? null : (
+        <div className={styles.after}>
+          {onMakeCard ? (
+            <>
+              <b>{t("trial.lead")}</b>
+              <button type="button" className={styles.start} onClick={onMakeCard} data-testid="demo-make-card">
+                {t("trial.make")}
+              </button>
+            </>
+          ) : null}
+          <button type="button" className={styles.quiet} onClick={() => setChoice(null)} data-testid="demo-again">
+            ↺ {ja ? "もう一度試す" : "Try again"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
