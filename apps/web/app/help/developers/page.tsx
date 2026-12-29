@@ -446,6 +446,13 @@ export default function DeveloperHelpPage() {
             {t("guide.before.demo")} →
           </Link>
         </p>
+        <p className="help-before-connect">
+          {t("help.authMd")}{" "}
+          {/* A plain file, not a page of the app. */}
+          <a href="/auth.md" className="help-step-link" data-testid="help-auth-md">
+            {t("help.authMdLink")} →
+          </a>
+        </p>
       </div>
 
       {/* === BASICS GROUP === */}

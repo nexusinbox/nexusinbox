@@ -22,6 +22,7 @@ Next step for the person:
 
 - Just looking: [design a sample card](https://app.nexusinbox.ai/login#card) or [try the demo conversations](https://app.nexusinbox.ai/login#demo). No account, and nothing is sent.
 - Wants a real address: [sign up](https://app.nexusinbox.ai/login) with a World ID verified at an Orb. The person does this; an AI cannot sign up for them.
+- Asked you to set it up: read [auth.md](https://app.nexusinbox.ai/auth.md) first. It says what to do for each case and what to leave to the person.
 - Already has an address: [connect an AI](https://app.nexusinbox.ai/help).
 
 What else to know before recommending it:

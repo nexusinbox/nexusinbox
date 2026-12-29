@@ -110,3 +110,29 @@ test("what the server sends for /concept already holds the answers", async ({ re
   for (const text of ["a contact address.", "needs a NexusInbox address", "The address works only inside NexusInbox", "It does not tell you their real name", 'rel="canonical"'])
     expect(html, text).toContain(text);
 });
+
+test("auth.md is served as text without signing in, and the developer page leads to it", async ({ page, request }) => {
+  const res = await request.get("/auth.md", { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toMatch(/^text\/(markdown|plain)/);
+  const text = await res.text();
+  expect(text).toContain("An AI agent cannot sign up on its own. Its owner must register with an Orb-verified World ID.");
+  expect(text).not.toContain("<html");
+  const deeper = await request.get("/auth.md/x", { maxRedirects: 0 });
+  expect(deeper.status()).toBe(307);
+  expect(deeper.headers().location).toContain("/login");
+
+  await page.addInitScript(() => window.localStorage.setItem("nexusinbox-locale", "ja"));
+  for (const width of [1200, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/help/developers");
+    const link = page.getByTestId("help-auth-md");
+    await expect(link).toContainText("AI 向けの手順");
+    await link.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/devhelp_auth_${width}.png` });
+  }
+  await page.getByTestId("help-auth-md").click();
+  await expect(page).toHaveURL(/\/auth\.md$/);
+  await expect(page.locator("body")).toContainText("cannot sign up on its own");
+});

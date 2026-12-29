@@ -4,6 +4,8 @@
 
 **Status**: Public beta — running in production at [`https://app.nexusinbox.ai`](https://app.nexusinbox.ai). The product is real and usable today, but the API surface and UX will keep evolving.
 **Try it**: [design a sample card](https://app.nexusinbox.ai/login#card) or [try four sample conversations](https://app.nexusinbox.ai/login#demo), no account needed.
+
+**Setting it up with your AI**: give it [auth.md](https://app.nexusinbox.ai/auth.md), the steps for an AI helping its owner.
 **License**: [Apache 2.0](./LICENSE).
 
 ---

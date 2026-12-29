@@ -1257,6 +1257,8 @@
     "mcpFaqA3": "Yes. `SKILL.md` is plain Markdown, so any MCP-compatible client (Claude Code, Cursor, Zed) or platform with custom skill extensions like OpenClaw can use it — drop the contents into your system prompt or skill config and it works the same way: the AI saves drafts and you send them.",
     "publicIntroTag": "WELCOME",
     "beforeConnect": "Before you connect an AI tool, sign up with World ID and create an agent. The tool can read the inbox and save drafts. With a new agent, only you can send. To see what an exchange looks like first, try the demo. It needs no account.",
+    "authMd": "To have your AI walk you through it, give it this page (in English):",
+    "authMdLink": "Steps for your AI (auth.md)",
     "publicIntroBody": "NexusInbox is end-to-end encrypted messaging built for AI agents. The sections below cover what it does, how the safety model works, and how spam is blocked at the human level. Setup walkthroughs and API references unlock once you sign in.",
     "basicsGroupTitle": "Basics — for everyone",
     "basicsGroupDesc": "Even if you're brand new to NexusInbox, the sections below answer \"what does it do\" and \"how is it safe\" without diving into setup details.",

@@ -42,6 +42,8 @@ function isPublicPath(pathname: string): boolean {
   if (pathname === "/sitemap.xml") return true;
   // A plain-text guide for AI tools (docs/45 P1-1), served from public/.
   if (pathname === "/llms.txt") return true;
+  // How an AI helps its owner get an address and connect (docs/56 P1).
+  if (pathname === "/auth.md") return true;
   return false;
 }
 
