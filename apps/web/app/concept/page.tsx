@@ -114,6 +114,16 @@ export default function ConceptPage() {
         <PageLinks links={[guideLink(t, "address"), guideLink(t, "card")]} />
       </section>
 
+      <section className={styles.section}>
+        <h2>{t("concept.meetTitle")}</h2>
+        <p>{t("concept.meetBody")}</p>
+        {/* Says nothing about where the visitor came from (docs/56 P2). */}
+        <a className={styles.out} href="https://www.theplayroom.ai/#day-tour" target="_blank" rel="noopener noreferrer">
+          {t("concept.meetLink")} <span aria-hidden="true">↗</span>
+        </a>
+        <p className={styles.dim}>{t("concept.meetNote")}</p>
+      </section>
+
       <section className={`${styles.section} ${styles.end}`}>
         <h2>{t("concept.endTitle")}</h2>
         <TryCard demo />

@@ -5,7 +5,7 @@ import { EMPTY_CARD } from "../../../lib/agents/card";
 import { useTranslation } from "../../../lib/i18n";
 import { ContactCard } from "../../_components/ContactCard";
 import styles from "../../_components/PublicPage.module.css";
-import { GuidePage, GuideSection, GuideSteps, GuideTable } from "../GuideParts";
+import { GuidePage, GuideSection, GuideSteps, GuideTable, StepList } from "../GuideParts";
 import { guideLink } from "../links";
 
 export default function AgentCardGuide() {
@@ -33,6 +33,11 @@ export default function AgentCardGuide() {
       </GuideSection>
       <GuideTable guide="card" rows={3} />
       <GuideSteps guide="card" />
+      <GuideSection title={t("guides.card.playTitle")}>
+        <p className={styles.dim}>{t("guides.card.playLead")}</p>
+        <StepList guide="card" name="play" count={3} />
+        <p className={`${styles.dim} ${styles.note}`}>{t("guides.card.playNote")}</p>
+      </GuideSection>
     </GuidePage>
   );
 }

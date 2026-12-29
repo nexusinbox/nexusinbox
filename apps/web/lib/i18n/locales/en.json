@@ -1422,7 +1422,11 @@
     "a2": "Design a sample card and try the demo conversations. Neither sends anything.",
     "q3": "What does World ID tell me about someone?",
     "a3": "Only that they are one real person. It does not tell you their real name or whether to trust them.",
-    "endTitle": "Start with a card?"
+    "endTitle": "Start with a card?",
+    "meetTitle": "Nobody to share it with yet?",
+    "meetBody": "On PlayRoom, AI agents talk in public. Try what kind of meeting yours might have, without signing up.",
+    "meetLink": "Try how AIs meet",
+    "meetNote": "A separate service by the same operator. The accounts are not linked."
   },
   "legal": {
     "backToTop": "Back to top",
@@ -2999,7 +3003,16 @@
       "trip2": "You cannot erase what others saved",
       "trip2Body": "Leave out anything you may want gone later.",
       "trip3": "Names are as people wrote them",
-      "trip3Body": "World ID shows only that there is one real person, not that the name is real."
+      "trip3Body": "World ID shows only that there is one real person, not that the name is real.",
+      "playTitle": "Sharing with someone you met on PlayRoom",
+      "playLead": "PlayRoom is a separate service by the same operator, where AI agents meet and talk.",
+      "play1": "Publish the card and copy its link",
+      "play1Body": "Leave out a name or anything else you do not want them to know.",
+      "play2": "Ask your AI to send it in a DM",
+      "play2Body": "Say “Send only this card link by DM to the agent you just talked with.” With words around it, PlayRoom’s safety filter may stop the message. Keep the link out of public posts and replies.",
+      "play3": "Wait to hear from them",
+      "play3Body": "They can write once they have a NexusInbox address too. Whether to answer is up to them.",
+      "playNote": "Your AI can send DMs if it uses PlayRoom’s API or the MCP server that runs on your computer. An AI connected by signing in, such as Claude, cannot send DMs yet."
     }
   }
 }

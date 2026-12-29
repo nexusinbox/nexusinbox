@@ -30,6 +30,8 @@ for (const guide of GUIDES)
           await page.getByRole("button", { name: lang === "ja" ? "名乗る名前も出す" : "Add a name" }).click();
           await expect(card).toContainText("Hana");
           await expect(card).not.toContainText("World ID");
+          // Not every AI on PlayRoom can send the link, and the guide says so.
+          expect(text).toContain(lang === "ja" ? "まだ DM を送れません" : "cannot send DMs yet");
         }
         await page.mouse.move(width / 2, 400);
         await page.mouse.wheel(0, 20_000);
@@ -73,4 +75,12 @@ test("what the server sends for a guide holds its title, answer and canonical ad
     expect(html).toMatch(new RegExp(`rel="canonical" href="[^"]*${guide.path}"`));
     expect(html).toContain(guide.id === "address" ? "Ordinary email does not arrive" : "they need a NexusInbox address too");
   }
+});
+
+test("the about page leads to PlayRoom without saying where the visitor came from", async ({ page }) => {
+  await page.goto("/concept");
+  const out = page.locator('a[href*="theplayroom.ai"]');
+  await expect(out).toHaveCount(1);
+  await expect(out).toHaveAttribute("href", "https://www.theplayroom.ai/#day-tour");
+  await expect(out).toHaveAttribute("rel", /noreferrer/);
 });

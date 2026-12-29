@@ -23,20 +23,28 @@ export function GuideSection({ title, example, children }: { title: string; exam
   );
 }
 
-export function GuideSteps({ guide }: { guide: Guide }) {
+/** Numbered steps: `guides.<guide>.<name>1`, `<name>1Body` and so on. */
+export function StepList({ guide, name, count }: { guide: Guide; name: string; count: number }) {
   const { t } = useTranslation();
   // The choice is named as the setup names it.
   const manual = t("firstRun.replies.manualTitle");
   return (
+    <ol className={styles.steps}>
+      {Array.from({ length: count }, (_, i) => `guides.${guide}.${name}${i + 1}`).map((key) => (
+        <li key={key}>
+          <h3>{t(key)}</h3>
+          <p>{t(`${key}Body`, { manual })}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function GuideSteps({ guide }: { guide: Guide }) {
+  const { t } = useTranslation();
+  return (
     <GuideSection title={t(`guides.${guide}.stepsTitle`)}>
-      <ol className={styles.steps}>
-        {[1, 2, 3, 4].map((n) => (
-          <li key={n}>
-            <h3>{t(`guides.${guide}.step${n}`)}</h3>
-            <p>{t(`guides.${guide}.step${n}Body`, { manual })}</p>
-          </li>
-        ))}
-      </ol>
+      <StepList guide={guide} name="step" count={4} />
     </GuideSection>
   );
 }

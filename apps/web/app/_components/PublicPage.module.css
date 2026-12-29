@@ -325,6 +325,23 @@
   font-weight: 400;
 }
 
+.out {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: #8fe9ff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.section h2 + p {
+  margin-top: 6px;
+}
+.page .note {
+  margin-top: 16px;
+}
+
 /* A guide: one narrower column. */
 .guide {
   max-width: 760px;
