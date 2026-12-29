@@ -61,6 +61,28 @@ for (const lang of ["ja", "en"] as const)
     await expect(page.getByTestId("trial-owner")).toHaveValue("");
   });
 
+for (const lang of ["ja", "en"] as const)
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [1200, 800],
+  ])
+    test(`the card is offered on the first screen (${lang}, ${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((l) => localStorage.setItem("nexusinbox-locale", l), lang);
+      await page.goto("/login");
+      const make = page.getByTestId("hero-make-card");
+      await expect(make).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await shot(page, `invite_${lang}_${width}`);
+      await page.locator('a[href="#demo"]').click();
+      await expect(page.getByTestId("contact-demo")).toBeInViewport({ ratio: 0.5 });
+      await make.click();
+      await expect(page.locator("#trial-title")).toBeFocused();
+      await expect(page.locator("#trial-title")).toBeInViewport();
+      await expect(page.getByTestId("trial-invite")).toHaveCount(0);
+    });
+
 test("giving up World ID keeps the card; starting without it does not", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("nexusinbox-locale", "ja"));
   // The check itself, cancelled from its own frame.

@@ -21,9 +21,9 @@ test("visitor can try each decision without signing in or sending", async ({ pag
   }
   await page.getByTestId("login-lang-toggle").click();
   // The card can be tried without the demo.
+  await expect(page.getByTestId("trial-invite")).toContainText("Sora");
   await page.getByTestId("trial-open").click();
-  await page.locator("summary").first().click();
-  await expect(page.getByTestId("public-agent-name").last()).toContainText("Sora");
+  await expect(page.getByTestId("trial-label")).toBeVisible();
   await expect(page.getByTestId("login-cta")).toBeEnabled();
   expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(writes).toEqual([]);

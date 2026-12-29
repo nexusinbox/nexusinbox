@@ -3,7 +3,7 @@
 import { ConversationDemo } from "../_components/ConversationDemo";
 import { BANNED_FLAG } from "../../lib/account/restriction";
 import { CONTACT_FORM_URL } from "../../lib/legal/contact";
-import { TrialCardMaker } from "../_components/TrialCard";
+import { TrialCardInvite, TrialCardMaker } from "../_components/TrialCard";
 import { clearTrialCard, EMPTY_TRIAL, keepTrialCard, readTrialCard } from "../../lib/onboarding/trial-card";
 
 // /login hosts the auth entry point but does NOT load @worldcoin/idkit.
@@ -399,6 +399,13 @@ export default function LoginPage() {
             </h1>
             <p className="ai-concept-hero-slogan lgx-slogan">{t("auth.hero")}</p>
             <p className="ai-concept-hero-sub">{t("auth.sub")}</p>
+            <div className="lgx-hero-card">
+              <button type="button" onClick={openMaker} data-testid="hero-make-card">
+                {t("trial.heroMake")}
+                <small>{t("trial.openHint")}</small>
+              </button>
+              <a href="#demo">{t("trial.heroDemo")} <span aria-hidden="true">↓</span></a>
+            </div>
           </section>
 
           <div id="demo" className="lgx-demo">
@@ -419,9 +426,7 @@ export default function LoginPage() {
               {status}
             </TrialCardMaker>
           ) : decided ? null : (
-            <button type="button" className="lgx-open-trial" onClick={openMaker} data-testid="trial-open">
-              {t("trial.make")} · {t("trial.openHint")}
-            </button>
+            <TrialCardInvite onOpen={openMaker} />
           )}
 
           <section className="ai-concept-cta-section lgx-cta">

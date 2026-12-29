@@ -513,12 +513,6 @@
   margin: 0;
   padding-left: 18px;
 }
-.trial summary {
-  padding: 10px 0;
-  color: #c6ddff;
-  font-weight: 600;
-  cursor: pointer;
-}
 .after {
   margin-top: 14px;
   padding-top: 14px;
@@ -530,6 +524,7 @@
   font-size: 15px;
 }
 .trial .start,
+.invite .start,
 .demo .start {
   display: block;
   width: 100%;
@@ -559,7 +554,64 @@
   text-decoration: underline;
   cursor: pointer;
 }
-:is(.trial, .demo) button:focus-visible {
+.invite .start {
+  min-height: 54px;
+  font-size: 16px;
+  box-shadow: 0 6px 28px #8fb6ff55;
+}
+:is(.trial, .invite, .demo) button:focus-visible {
   outline: 2px solid #91edff;
   outline-offset: 2px;
+}
+.invite {
+  box-sizing: border-box;
+  width: min(100%, 460px);
+  min-width: 0;
+  margin: 20px auto;
+  padding: clamp(14px, 5vw, 20px);
+  border: 1.5px solid #7f9cff;
+  border-radius: 22px;
+  background: radial-gradient(120% 90% at 50% 0, #28366e, #121a36 70%);
+  box-shadow: 0 0 44px #6f8cff3d;
+  color: #edf3ff;
+  text-align: center;
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+}
+.inviteBadge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 99px;
+  background: #8dffd0;
+  color: #04241a;
+  font-size: 13px;
+  font-weight: 700;
+}
+.invite h2 {
+  margin: 12px 0 6px;
+  font-size: 22px;
+  line-height: 1.4;
+  word-break: auto-phrase;
+}
+.invite > p {
+  margin: 0 0 24px;
+  color: #c3cfea;
+}
+.inviteSample {
+  position: relative;
+  margin-bottom: 16px;
+  text-align: left;
+}
+.inviteSample > span {
+  position: absolute;
+  z-index: 3;
+  top: -12px;
+  right: 16px;
+  padding: 2px 12px;
+  border-radius: 99px;
+  background: #dfe7ff;
+  color: #121a36;
+  font-size: 12px;
+  font-weight: 700;
 }

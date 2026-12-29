@@ -4239,7 +4239,12 @@ details[open] .help-accordion-chevron {
 }
 /* /login#demo: stop below the faded top edge. */
 .lgx-demo { scroll-margin-top: 72px; }
-.lgx-open-trial { display: block; width: min(100%, 460px); min-height: 48px; margin: 12px auto; padding: 8px 16px; border: 1px solid #394364; border-radius: 14px; background: #101629; color: #c6ddff; font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+/* The card to try first (docs/55), on the first screen. */
+.lgx-hero-card { width: min(100%, 340px); margin: 22px auto 0; text-align: center; }
+.lgx-hero-card button { display: block; width: 100%; min-height: 54px; padding: 10px 16px; border: 0; border-radius: 99px; background: linear-gradient(135deg, #7dd7ff, #a9b8ff 60%, #d49eff); box-shadow: 0 6px 28px #8fb6ff55; color: #04060e; font: inherit; font-size: var(--fs-md); font-weight: 700; line-height: 1.4; cursor: pointer; }
+.lgx-hero-card small { display: block; font-size: var(--fs-xs); font-weight: 600; }
+.lgx-hero-card a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 4px; padding: 0 12px; color: #c9d2ff; font-size: var(--fs-sm); text-decoration: underline; }
+.lgx-hero-card :is(button, a):focus-visible { outline: 2px solid #91edff; outline-offset: 2px; }
 .lgx-start-quiet { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #c9d2ff; font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
 
 /* Footer */
@@ -5360,11 +5365,18 @@ details[open] .help-accordion-chevron {
 .lgx-cta {
   margin: 28px 0 32px;
 }
+/* The card leads on this page; starting without one stays within reach. */
 .lgx-cta .ai-login-cta {
+  border: 1px solid #6a78a6;
+  background: transparent;
+  box-shadow: none;
+  color: #dfe7ff;
   letter-spacing: 0.04em;
   text-transform: none;
   font-size: var(--fs-md);
 }
+.lgx-cta .ai-login-cta::before { display: none; }
+.lgx-cta .ai-login-cta:hover:not(:disabled) { box-shadow: 0 0 0 1px #a9b8ff inset; }
 .lgx-note {
   margin: 12px 0 0;
   color: #9aa7d9;

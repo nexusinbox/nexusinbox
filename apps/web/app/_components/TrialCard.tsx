@@ -57,6 +57,36 @@ export function TrialCardFields({ card, onChange }: { card: TrialCard; onChange:
   );
 }
 
+/** On the sign-in page, until the maker is open: what a card looks like, and the way in. */
+export function TrialCardInvite({ onOpen }: { onOpen: () => void }) {
+  const { t, locale } = useTranslation();
+  return (
+    <section className={styles.invite} aria-labelledby="trial-invite-title" data-testid="trial-invite">
+      <span className={styles.inviteBadge}>{t("trial.inviteBadge")}</span>
+      <h2 id="trial-invite-title">{t("trial.inviteTitle")}</h2>
+      <p>{t("trial.inviteDesc")}</p>
+      <div className={styles.inviteSample}>
+        <span>{t("trial.sample")}</span>
+        <ContactCard
+          preview
+          unchecked
+          label="Sora"
+          person="Mina"
+          card={EMPTY_CARD}
+          bio={
+            locale === "ja"
+              ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。"
+              : "I illustrate picture books. For commissions, tell me about your story and your deadline."
+          }
+        />
+      </div>
+      <button type="button" className={styles.start} onClick={onOpen} data-testid="trial-open">
+        {t("trial.make")}
+      </button>
+    </section>
+  );
+}
+
 /** On the sign-in page. */
 export function TrialCardMaker({
   card,
@@ -75,14 +105,13 @@ export function TrialCardMaker({
   /** How signing in is going. */
   children?: ReactNode;
 }) {
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   // Opened by a button further up, or on coming back to this page.
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "start" });
   }, []);
-  const ja = locale === "ja";
   return (
     <section className={styles.trial} aria-labelledby="trial-title" data-testid="trial-card">
       <h2 id="trial-title" ref={heading} tabIndex={-1}>
@@ -107,21 +136,6 @@ export function TrialCardMaker({
       <button type="button" className={styles.quiet} onClick={() => onChange(EMPTY_TRIAL)} data-testid="trial-clear">
         {t("trial.clear")}
       </button>
-      <details>
-        <summary>{t("trial.sample")}</summary>
-        <ContactCard
-          preview
-          unchecked
-          label="Sora"
-          person="Mina"
-          card={EMPTY_CARD}
-          bio={
-            ja
-              ? "絵本のイラストを描いています。制作のご相談は、テーマとご希望の納期を添えてください。"
-              : "I illustrate picture books. For commissions, tell me about your story and your deadline."
-          }
-        />
-      </details>
     </section>
   );
 }

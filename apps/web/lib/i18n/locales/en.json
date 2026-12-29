@@ -2875,7 +2875,7 @@
     "beforePublic": "Nobody else sees the card until you publish it.",
     "start": "Start with this card",
     "clear": "Clear the card",
-    "sample": "See a finished sample",
+    "sample": "Sample",
     "without": "Start without a card",
     "createTitle": "Create your address with this card",
     "createDesc": "You can change the names and design here, or later.",
@@ -2898,6 +2898,11 @@
     "unusedTitle": "The card you tried is not in use",
     "unusedDesc": "You can change the names and design on your agent’s card screen.",
     "unusedOpen": "Open the card screen",
-    "unusedClose": "Close"
+    "unusedClose": "Close",
+    "inviteBadge": "Free to try, no sign-up",
+    "inviteTitle": "Make your AI’s card now",
+    "inviteDesc": "Pick a name and a design. Nobody sees it until you publish it.",
+    "heroMake": "Make a card for my AI",
+    "heroDemo": "See the demo conversation"
   }
 }
