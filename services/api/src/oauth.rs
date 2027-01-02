@@ -13,6 +13,7 @@ use super::*;
 use axum::extract::Query;
 use axum::http::header;
 use axum::Form;
+use sqlx::PgConnection;
 use std::net::IpAddr;
 
 /// Everything an AI app can be allowed to do. Sending is not among them.
@@ -22,6 +23,14 @@ const OAUTH_ACCESS_TTL_SECS: i64 = 3600;
 const OAUTH_REFRESH_TTL_DAYS: i64 = 30;
 /// A grant unused this long stops working (docs/33 §10, 承認: 30 日).
 const OAUTH_IDLE_DAYS: i64 = 30;
+/// A refresh token that was just used may come back once more: the app may
+/// not have received the answer (docs/57 P0-1).
+const OAUTH_REFRESH_RETRY_SECS: i64 = 60;
+/// Whether grant `g` still points at a computer that is in use.
+const GRANT_COMPUTER_IN_USE: &str = "EXISTS ( \
+    SELECT 1 FROM mcp_resources r LEFT JOIN agent_credentials k ON k.id = r.credential_id \
+    WHERE r.resource = g.resource AND r.user_id = g.user_id AND r.aid = g.aid \
+      AND (k.id IS NULL OR k.status NOT IN ('revoked', 'compromised')))";
 const OAUTH_CLIENT_NAME_MAX: usize = 64;
 const OAUTH_REDIRECT_URIS_MAX: usize = 5;
 const OAUTH_REDIRECT_URI_MAX_LEN: usize = 512;
@@ -881,17 +890,9 @@ pub(crate) async fn set_cloud_access(
     .ok_or_else(|| not_found_error("no active computer with that id"))?;
     let mut disconnected = 0;
     if !payload.enabled {
-        disconnected = sqlx::query(
-            "UPDATE oauth_grants SET revoked_at = NOW() \
-             WHERE user_id = $1 AND revoked_at IS NULL \
-               AND resource IN (SELECT resource FROM mcp_resources WHERE credential_id = $2)",
-        )
-        .bind(user_uuid)
-        .bind(id)
-        .execute(&pool)
-        .await
-        .map_err(|error| internal_error("failed to disconnect AI apps", error))?
-        .rows_affected();
+        disconnected = revoke_grants(&pool, &aid, Some(id))
+            .await
+            .map_err(|error| internal_error("failed to disconnect AI apps", error))?;
     }
     record_audit_event(
         pool,
@@ -978,6 +979,7 @@ async fn check_authorize(
         JOIN agents a ON a.id = i.agent_id
         LEFT JOIN agent_credentials c ON c.id = r.credential_id
         WHERE r.resource = $1 AND r.user_id = $2
+          AND (c.id IS NULL OR c.status NOT IN ('revoked', 'compromised'))
         "#,
     )
     .bind(&resource)
@@ -1088,10 +1090,21 @@ pub(crate) async fn authorize_decide(
         .begin()
         .await
         .map_err(|error| internal_error("failed to start", error))?;
-    // One live grant per app and computer: a new consent replaces the old.
+    lock_connection(
+        &mut tx,
+        user_uuid,
+        &checked.client.client_id,
+        &checked.resource,
+    )
+    .await
+    .map_err(|error| internal_error("failed to lock the connection", error))?;
+    // A connection in use keeps working until the app redeems the new code
+    // (docs/57 P0-1). Only an earlier consent still waiting for that is
+    // replaced: a grant without tokens.
     sqlx::query(
-        "UPDATE oauth_grants SET revoked_at = NOW() \
-         WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL",
+        "UPDATE oauth_grants g SET revoked_at = NOW() \
+         WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id)",
     )
     .bind(user_uuid)
     .bind(&checked.client.client_id)
@@ -1162,10 +1175,30 @@ pub(crate) struct TokenRequest {
     resource: Option<String>,
 }
 
-async fn issue_tokens(pool: &PgPool, grant_id: Uuid, scope: &str) -> Response {
+/// Changes to one app's connection to one computer take turns. Statements
+/// after this see what the one before committed.
+async fn lock_connection(
+    tx: &mut PgConnection,
+    user_id: Uuid,
+    client_id: &str,
+    resource: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("oauth:{user_id}:{client_id}:{resource}"))
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// Save a new pair of tokens; the caller commits before answering with it.
+async fn issue_tokens(
+    tx: &mut PgConnection,
+    grant_id: Uuid,
+    scope: &str,
+) -> Result<serde_json::Value, sqlx::Error> {
     let access = random_secret("nxa_");
     let refresh = random_secret("nxr_");
-    let inserted = sqlx::query(
+    sqlx::query(
         "INSERT INTO oauth_tokens \
            (grant_id, access_hash, refresh_hash, access_expires_at, refresh_expires_at) \
          VALUES ($1, $2, $3, NOW() + ($4::bigint * INTERVAL '1 second'), \
@@ -1176,29 +1209,236 @@ async fn issue_tokens(pool: &PgPool, grant_id: Uuid, scope: &str) -> Response {
     .bind(hash_secret(&refresh))
     .bind(OAUTH_ACCESS_TTL_SECS)
     .bind(OAUTH_REFRESH_TTL_DAYS)
-    .execute(pool)
-    .await;
-    if let Err(error) = inserted {
-        return internal_error("failed to issue tokens", error).into_response();
-    }
-    let _ = sqlx::query("UPDATE oauth_grants SET last_used_at = NOW() WHERE id = $1")
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE oauth_grants SET last_used_at = NOW() WHERE id = $1")
         .bind(grant_id)
-        .execute(pool)
-        .await;
-    (
-        [
-            (header::CACHE_CONTROL, "no-store"),
-            (header::PRAGMA, "no-cache"),
-        ],
-        Json(serde_json::json!({
-            "access_token": access,
-            "token_type": "Bearer",
-            "expires_in": OAUTH_ACCESS_TTL_SECS,
-            "refresh_token": refresh,
-            "scope": scope,
-        })),
+        .execute(&mut *tx)
+        .await?;
+    Ok(serde_json::json!({
+        "access_token": access,
+        "token_type": "Bearer",
+        "expires_in": OAUTH_ACCESS_TTL_SECS,
+        "refresh_token": refresh,
+        "scope": scope,
+    }))
+}
+
+fn bad_grant(msg: &str) -> Response {
+    oauth_error(StatusCode::BAD_REQUEST, "invalid_grant", msg)
+}
+
+fn wrong_target() -> Response {
+    oauth_error(
+        StatusCode::BAD_REQUEST,
+        "invalid_target",
+        "resource does not match the grant",
     )
-        .into_response()
+}
+
+/// What a token request came to. Both are committed: a refused code stays
+/// spent. A database error rolls everything back, so the app can try again.
+type Redeemed = Result<serde_json::Value, Response>;
+
+/// Exchange a code. The connection the app had until now ends here, in the
+/// same transaction that gives it the new tokens.
+async fn redeem_code(
+    pool: &PgPool,
+    req: &TokenRequest,
+    code: &str,
+    redirect_uri: &str,
+    verifier: &str,
+) -> Result<Redeemed, sqlx::Error> {
+    let code_hash = hash_secret(code);
+    let mut tx = pool.begin().await?;
+    let Some(key) = sqlx::query(
+        "SELECT g.id, g.user_id, g.client_id, g.resource, g.scope \
+         FROM oauth_codes c JOIN oauth_grants g ON g.id = c.grant_id WHERE c.code_hash = $1",
+    )
+    .bind(&code_hash)
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Err(bad_grant("the code is unknown or was already used")));
+    };
+    let grant_id: Uuid = key.get("id");
+    let user_id: Uuid = key.get("user_id");
+    let client_id: String = key.get("client_id");
+    let resource: String = key.get("resource");
+    lock_connection(&mut tx, user_id, &client_id, &resource).await?;
+
+    // Mark the code used first, so it works once.
+    let row = sqlx::query(
+        "UPDATE oauth_codes SET used_at = NOW() WHERE code_hash = $1 AND used_at IS NULL \
+         RETURNING redirect_uri, code_challenge, expires_at > NOW() AS live",
+    )
+    .bind(&code_hash)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let refused = match row {
+        None => {
+            // A second use of a code means it leaked: stop its grant.
+            sqlx::query(
+                "UPDATE oauth_grants SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+            )
+            .bind(grant_id)
+            .execute(&mut *tx)
+            .await?;
+            Some(bad_grant("the code is unknown or was already used"))
+        }
+        Some(row) if !row.get::<bool, _>("live") => Some(bad_grant("the code has expired")),
+        Some(row) if row.get::<String, _>("redirect_uri") != redirect_uri => {
+            Some(bad_grant("redirect_uri does not match"))
+        }
+        Some(row)
+            if !valid_pkce_value(verifier)
+                || pkce_s256(verifier) != row.get::<String, _>("code_challenge") =>
+        {
+            Some(bad_grant("code_verifier does not match"))
+        }
+        Some(_) if req.client_id.as_deref() != Some(client_id.as_str()) => {
+            Some(bad_grant("the code was issued to another client"))
+        }
+        Some(_) if req.resource.as_deref().is_some_and(|r| r != resource) => Some(wrong_target()),
+        Some(_) => None,
+    };
+    if let Some(refused) = refused {
+        tx.commit().await?;
+        return Ok(Err(refused));
+    }
+
+    // In the same order as revoke_grants, so the two never wait for each other.
+    let live: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM oauth_grants \
+         WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(user_id)
+    .bind(&client_id)
+    .bind(&resource)
+    .fetch_all(&mut *tx)
+    .await?;
+    let in_use: bool = sqlx::query_scalar(&format!(
+        "SELECT {GRANT_COMPUTER_IN_USE} FROM oauth_grants g WHERE g.id = $1"
+    ))
+    .bind(grant_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .unwrap_or(false);
+    if !live.contains(&grant_id) || !in_use {
+        tx.commit().await?;
+        return Ok(Err(bad_grant("the grant was revoked")));
+    }
+    // One live grant per app and computer: the new one replaces the old.
+    sqlx::query("UPDATE oauth_grants SET revoked_at = NOW() WHERE id = ANY($1) AND id <> $2")
+        .bind(&live)
+        .bind(grant_id)
+        .execute(&mut *tx)
+        .await?;
+    let tokens = issue_tokens(&mut tx, grant_id, &key.get::<String, _>("scope")).await?;
+    tx.commit().await?;
+    Ok(Ok(tokens))
+}
+
+/// Exchange a refresh token. It works once, and coming back later means
+/// someone else has a copy. Within OAUTH_REFRESH_RETRY_SECS it may be the app
+/// asking again because the answer was lost: it gets a new pair, and the pair
+/// it did not receive is spent, so a copy of either still shows up later.
+async fn redeem_refresh(
+    pool: &PgPool,
+    req: &TokenRequest,
+    refresh: &str,
+) -> Result<Redeemed, sqlx::Error> {
+    let refresh_hash = hash_secret(refresh);
+    let mut tx = pool.begin().await?;
+    let Some(grant) = sqlx::query(
+        r#"
+        SELECT id, client_id, resource, scope,
+               (revoked_at IS NULL
+                AND last_used_at > NOW() - ($2::bigint * INTERVAL '1 day')) AS active
+        FROM oauth_grants
+        WHERE id = (SELECT grant_id FROM oauth_tokens WHERE refresh_hash = $1)
+        FOR UPDATE
+        "#,
+    )
+    .bind(&refresh_hash)
+    .bind(OAUTH_IDLE_DAYS)
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(Err(bad_grant("unknown refresh_token")));
+    };
+    let grant_id: Uuid = grant.get("id");
+    // Read after the lock: another refresh may just have spent it.
+    let token = sqlx::query(
+        "SELECT refresh_expires_at > NOW() AS live, \
+                COALESCE(rotated_at < NOW() - ($2::bigint * INTERVAL '1 second'), FALSE) AS replayed \
+         FROM oauth_tokens WHERE refresh_hash = $1",
+    )
+    .bind(&refresh_hash)
+    .bind(OAUTH_REFRESH_RETRY_SECS)
+    .fetch_one(&mut *tx)
+    .await?;
+    if token.get::<bool, _>("replayed") {
+        sqlx::query(
+            "UPDATE oauth_grants SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+        )
+        .bind(grant_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(Err(bad_grant(
+            "refresh_token was already used; the connection was stopped",
+        )));
+    }
+    if req.client_id.as_deref() != Some(grant.get::<String, _>("client_id").as_str()) {
+        return Ok(Err(bad_grant("refresh_token was issued to another client")));
+    }
+    if req
+        .resource
+        .as_deref()
+        .is_some_and(|r| r != grant.get::<String, _>("resource"))
+    {
+        return Ok(Err(wrong_target()));
+    }
+    if !token.get::<bool, _>("live") || !grant.get::<bool, _>("active") {
+        return Ok(Err(bad_grant("the connection has ended; connect again")));
+    }
+    sqlx::query(
+        "UPDATE oauth_tokens SET rotated_at = NOW() WHERE grant_id = $1 AND rotated_at IS NULL",
+    )
+    .bind(grant_id)
+    .execute(&mut *tx)
+    .await?;
+    let tokens = issue_tokens(&mut tx, grant_id, &grant.get::<String, _>("scope")).await?;
+    tx.commit().await?;
+    Ok(Ok(tokens))
+}
+
+/// Disconnect every AI app let in to an agent, or only those let in through
+/// one of its computers. Consents not finished yet end too.
+pub(crate) async fn revoke_grants(
+    pool: &PgPool,
+    aid: &str,
+    credential_id: Option<Uuid>,
+) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        r#"
+        WITH ended AS (
+            SELECT id FROM oauth_grants
+            WHERE aid = $1 AND revoked_at IS NULL
+              AND ($2::uuid IS NULL
+                   OR resource IN (SELECT resource FROM mcp_resources WHERE credential_id = $2))
+            ORDER BY id FOR UPDATE
+        )
+        UPDATE oauth_grants g SET revoked_at = NOW() FROM ended WHERE g.id = ended.id
+        "#,
+    )
+    .bind(aid)
+    .bind(credential_id)
+    .execute(pool)
+    .await?
+    .rows_affected())
 }
 
 async fn revoke_grant(pool: &PgPool, grant_id: Uuid) {
@@ -1228,10 +1468,7 @@ pub(crate) async fn token(
         Ok(p) => p,
         Err(e) => return e.into_response(),
     };
-    let client_id = req.client_id.clone().unwrap_or_default();
-    let bad_grant = |msg: &str| oauth_error(StatusCode::BAD_REQUEST, "invalid_grant", msg);
-
-    match req.grant_type.as_deref() {
+    let redeemed = match req.grant_type.as_deref() {
         Some("authorization_code") => {
             let (Some(code), Some(redirect_uri), Some(verifier)) =
                 (&req.code, &req.redirect_uri, &req.code_verifier)
@@ -1242,79 +1479,7 @@ pub(crate) async fn token(
                     "code, redirect_uri and code_verifier are required",
                 );
             };
-            // Mark the code used first, so it works once.
-            let row = match sqlx::query(
-                r#"
-                UPDATE oauth_codes SET used_at = NOW()
-                WHERE code_hash = $1 AND used_at IS NULL
-                RETURNING grant_id, redirect_uri, code_challenge, expires_at > NOW() AS live
-                "#,
-            )
-            .bind(hash_secret(code))
-            .fetch_optional(&pool)
-            .await
-            {
-                Ok(r) => r,
-                Err(error) => {
-                    return internal_error("failed to redeem the code", error).into_response()
-                }
-            };
-            let Some(row) = row else {
-                // A second use of a code means it leaked: stop its grant.
-                if let Ok(Some(grant_id)) = sqlx::query_scalar::<_, Uuid>(
-                    "SELECT grant_id FROM oauth_codes WHERE code_hash = $1",
-                )
-                .bind(hash_secret(code))
-                .fetch_optional(&pool)
-                .await
-                {
-                    revoke_grant(&pool, grant_id).await;
-                }
-                return bad_grant("the code is unknown or was already used");
-            };
-            let grant_id: Uuid = row.get("grant_id");
-            let live: bool = row.get("live");
-            let stored_redirect: String = row.get("redirect_uri");
-            let challenge: String = row.get("code_challenge");
-            if !live {
-                return bad_grant("the code has expired");
-            }
-            if &stored_redirect != redirect_uri {
-                return bad_grant("redirect_uri does not match");
-            }
-            if !valid_pkce_value(verifier) || pkce_s256(verifier) != challenge {
-                return bad_grant("code_verifier does not match");
-            }
-            let grant = match sqlx::query(
-                "SELECT client_id, resource, scope, revoked_at IS NULL AS active \
-                 FROM oauth_grants WHERE id = $1",
-            )
-            .bind(grant_id)
-            .fetch_one(&pool)
-            .await
-            {
-                Ok(g) => g,
-                Err(error) => {
-                    return internal_error("failed to load the grant", error).into_response()
-                }
-            };
-            let grant_client: String = grant.get("client_id");
-            let resource: String = grant.get("resource");
-            if grant_client != client_id {
-                return bad_grant("the code was issued to another client");
-            }
-            if req.resource.as_deref().is_some_and(|r| r != resource) {
-                return oauth_error(
-                    StatusCode::BAD_REQUEST,
-                    "invalid_target",
-                    "resource does not match the grant",
-                );
-            }
-            if !grant.get::<bool, _>("active") {
-                return bad_grant("the grant was revoked");
-            }
-            let scope: String = grant.get("scope");
-            issue_tokens(&pool, grant_id, &scope).await
+            redeem_code(&pool, &req, code, redirect_uri, verifier).await
         }
         Some("refresh_token") => {
             let Some(refresh) = &req.refresh_token else {
@@ -1324,74 +1489,27 @@ pub(crate) async fn token(
                     "refresh_token is required",
                 );
             };
-            let row = match sqlx::query(
-                r#"
-                SELECT t.id, t.grant_id, t.rotated_at IS NOT NULL AS rotated,
-                       t.refresh_expires_at > NOW() AS live,
-                       g.client_id, g.resource, g.scope,
-                       (g.revoked_at IS NULL
-                        AND g.last_used_at > NOW() - ($2::bigint * INTERVAL '1 day')) AS active
-                FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id
-                WHERE t.refresh_hash = $1
-                "#,
-            )
-            .bind(hash_secret(refresh))
-            .bind(OAUTH_IDLE_DAYS)
-            .fetch_optional(&pool)
-            .await
-            {
-                Ok(r) => r,
-                Err(error) => {
-                    return internal_error("failed to look up the token", error).into_response()
-                }
-            };
-            let Some(row) = row else {
-                return bad_grant("unknown refresh_token");
-            };
-            let grant_id: Uuid = row.get("grant_id");
-            if row.get::<bool, _>("rotated") {
-                // An old refresh token came back: someone else has a copy.
-                revoke_grant(&pool, grant_id).await;
-                return bad_grant("refresh_token was already used; the connection was stopped");
-            }
-            if row.get::<String, _>("client_id") != client_id {
-                return bad_grant("refresh_token was issued to another client");
-            }
-            if req
-                .resource
-                .as_deref()
-                .is_some_and(|r| r != row.get::<String, _>("resource"))
-            {
-                return oauth_error(
-                    StatusCode::BAD_REQUEST,
-                    "invalid_target",
-                    "resource does not match the grant",
-                );
-            }
-            if !row.get::<bool, _>("live") || !row.get::<bool, _>("active") {
-                return bad_grant("the connection has ended; connect again");
-            }
-            let token_id: Uuid = row.get("id");
-            let rotated = sqlx::query(
-                "UPDATE oauth_tokens SET rotated_at = NOW() WHERE id = $1 AND rotated_at IS NULL",
-            )
-            .bind(token_id)
-            .execute(&pool)
-            .await
-            .map(|r| r.rows_affected())
-            .unwrap_or(0);
-            if rotated == 0 {
-                revoke_grant(&pool, grant_id).await;
-                return bad_grant("refresh_token was already used; the connection was stopped");
-            }
-            let scope: String = row.get("scope");
-            issue_tokens(&pool, grant_id, &scope).await
+            redeem_refresh(&pool, &req, refresh).await
         }
-        _ => oauth_error(
-            StatusCode::BAD_REQUEST,
-            "unsupported_grant_type",
-            "grant_type must be authorization_code or refresh_token",
-        ),
+        _ => {
+            return oauth_error(
+                StatusCode::BAD_REQUEST,
+                "unsupported_grant_type",
+                "grant_type must be authorization_code or refresh_token",
+            )
+        }
+    };
+    match redeemed {
+        Ok(Ok(tokens)) => (
+            [
+                (header::CACHE_CONTROL, "no-store"),
+                (header::PRAGMA, "no-cache"),
+            ],
+            Json(tokens),
+        )
+            .into_response(),
+        Ok(Err(refused)) => refused,
+        Err(error) => internal_error("failed to issue tokens", error).into_response(),
     }
 }
 
@@ -1501,7 +1619,9 @@ pub(crate) async fn list_grants(
     let user_id = authenticated_user_id(&state, &headers).await?;
     let user_uuid = parse_user_uuid(&user_id)?;
     let pool = oauth_pool(&state).await?;
-    let rows = sqlx::query(
+    // A consent the app has not finished is not a connection yet, and one to
+    // a computer that was removed no longer is.
+    let rows = sqlx::query(&format!(
         r#"
         SELECT g.id, g.aid, g.resource, g.scope, g.created_at::text AS created_at,
                g.last_used_at::text AS last_used_at, c.client_name, a.label AS agent_label
@@ -1511,9 +1631,11 @@ pub(crate) async fn list_grants(
         JOIN agents a ON a.id = i.agent_id
         WHERE g.user_id = $1 AND g.revoked_at IS NULL
           AND g.last_used_at > NOW() - ($2::bigint * INTERVAL '1 day')
+          AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id)
+          AND {GRANT_COMPUTER_IN_USE}
         ORDER BY g.last_used_at DESC
         "#,
-    )
+    ))
     .bind(user_uuid)
     .bind(OAUTH_IDLE_DAYS)
     .fetch_all(&pool)
@@ -1546,18 +1668,45 @@ pub(crate) async fn delete_grant(
     let user_id = authenticated_user_id(&state, &headers).await?;
     let user_uuid = parse_user_uuid(&user_id)?;
     let pool = oauth_pool(&state).await?;
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|error| internal_error("failed to start", error))?;
     let row = sqlx::query(
-        "UPDATE oauth_grants g SET revoked_at = NOW() FROM oauth_clients c \
-         WHERE g.id = $1 AND g.user_id = $2 AND g.revoked_at IS NULL \
-           AND c.client_id = g.client_id \
-         RETURNING g.aid, c.client_name",
+        "SELECT g.aid, g.client_id, g.resource, c.client_name \
+         FROM oauth_grants g JOIN oauth_clients c ON c.client_id = g.client_id \
+         WHERE g.id = $1 AND g.user_id = $2",
     )
     .bind(id)
     .bind(user_uuid)
-    .fetch_optional(&pool)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| internal_error("failed to look up the connection", error))?
+    .ok_or_else(|| not_found_error("connection not found"))?;
+    let client_id: String = row.get("client_id");
+    let resource: String = row.get("resource");
+    lock_connection(&mut tx, user_uuid, &client_id, &resource)
+        .await
+        .map_err(|error| internal_error("failed to lock the connection", error))?;
+    // Ends this app's connection to this computer as a whole: a consent still
+    // waiting, or one that replaced the listed grant a moment ago, goes too.
+    let ended = sqlx::query(
+        "UPDATE oauth_grants SET revoked_at = NOW() \
+         WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL",
+    )
+    .bind(user_uuid)
+    .bind(&client_id)
+    .bind(&resource)
+    .execute(&mut *tx)
     .await
     .map_err(|error| internal_error("failed to disconnect", error))?
-    .ok_or_else(|| not_found_error("connection not found"))?;
+    .rows_affected();
+    if ended == 0 {
+        return Err(not_found_error("connection not found"));
+    }
+    tx.commit()
+        .await
+        .map_err(|error| internal_error("failed to save", error))?;
     record_audit_event(
         pool,
         user_uuid,

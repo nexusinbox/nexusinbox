@@ -161,8 +161,8 @@
 - API (`services/api/src/oauth.rs`、migration 0027):
   - `GET /.well-known/oauth-authorization-server`、`POST /oauth/register` (動的な登録。公開クライアントだけ、IP ごとに 1 時間 10 回)
   - クライアント情報の URL (`client_id` が https の URL): 取りに行く前に、ホスト名を引いて公開のアドレスだけかを確かめ、そのアドレスに固定して取る (リダイレクトしない、5 秒、16 KB まで)。運営の内側のネットワークに届かせないため。1 日覚える
-  - `GET /oauth/authorize/info` と `POST /oauth/authorize` (人のセッション)。戻り先は登録と完全一致 (ループバックだけはポート違いを許す)、PKCE は S256 だけ、`state` は 512 文字まで。同じアプリと同じパソコンへの許可は、新しい許可で置き換える
-  - `POST /oauth/token`: 認可コード (10 分、一度だけ。二度目が来たらその許可を止める) と、リフレッシュ (使うたびに入れ替え、古いものが戻ってきたら許可を止める)。アクセストークンは 1 時間
+  - `GET /oauth/authorize/info` と `POST /oauth/authorize` (人のセッション)。戻り先は登録と完全一致 (ループバックだけはポート違いを許す)、PKCE は S256 だけ、`state` は 512 文字まで。同じアプリと同じパソコンへの許可は、新しい許可で置き換える。置き換わるのはアプリがコードを交換したとき (それまでは前の接続が使える。2027-01-02、docs/57 P0-1)
+  - `POST /oauth/token`: 認可コード (10 分、一度だけ。二度目が来たらその許可を止める) と、リフレッシュ (使うたびに入れ替え、古いものが戻ってきたら許可を止める。答えが届かなかったときのため、60 秒以内なら一度使ったものでも取り直せる)。アクセストークンは 1 時間
   - `POST /oauth/introspect` (パソコンのエージェントトークン): 自分のエージェント宛てのトークンだけを有効と答える。30 日使われていない許可は無効
   - `POST /oauth/revoke`、`GET/DELETE /oauth/grants`、`POST /mcp-resources` (パソコンの MCP の URL。API が `https://<id>.mcp.nexusinbox.ai/mcp` を割り当てる。手元の確かめだけ、`AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true` でループバックの URL を名乗れる)
   - 保持ジョブ: 期限切れのコードとトークン、終わった許可 (切って 30 日、使わず 60 日)、誰もつながなかった登録 (30 日) を消す

@@ -547,40 +547,391 @@ async fn consent_tokens_and_introspection() {
     );
 }
 
+async fn refresh_with(s: &Setup, refresh: &str) -> (StatusCode, Value) {
+    form(
+        &s.app,
+        "/oauth/token",
+        &[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+            ("client_id", &s.client_id),
+        ],
+    )
+    .await
+}
+
+fn text(v: &Value, key: &str) -> String {
+    v[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key}: {v}"))
+        .to_string()
+}
+
+async fn connect(s: &Setup) -> Value {
+    let code = consent(s).await;
+    let (status, tokens) = exchange(s, &code, VERIFIER).await;
+    assert_eq!(status, StatusCode::OK, "{tokens}");
+    tokens
+}
+
+async fn is_live(s: &Setup, tokens: &Value) -> bool {
+    introspect(s, &text(tokens, "access_token")).await["active"] == true
+}
+
+async fn listed(s: &Setup) -> Vec<Value> {
+    let (status, out) = call(&s.app, "GET", "/oauth/grants", &s.me.auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    out["grants"].as_array().unwrap().clone()
+}
+
+/// Make every refresh token spent so far look spent two minutes ago.
+async fn pass_the_retry_window(s: &Setup) {
+    sqlx::query("UPDATE oauth_tokens SET rotated_at = rotated_at - interval '2 minutes'")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 #[serial]
 async fn refresh_rotates_and_a_replayed_refresh_stops_the_grant() {
     let pool = db!();
     let s = setup(pool, "0xoauth-3", 0x63).await;
-    let code = consent(&s).await;
-    let (_, first) = exchange(&s, &code, VERIFIER).await;
-    let refresh = first["refresh_token"].as_str().unwrap().to_string();
-    let (status, second) = form(
-        &s.app,
-        "/oauth/token",
-        &[
-            ("grant_type", "refresh_token"),
-            ("refresh_token", &refresh),
-            ("client_id", &s.client_id),
-        ],
-    )
-    .await;
+    let first = connect(&s).await;
+    let (status, second) = refresh_with(&s, &text(&first, "refresh_token")).await;
     assert_eq!(status, StatusCode::OK, "{second}");
-    let new_access = second["access_token"].as_str().unwrap().to_string();
-    assert_eq!(introspect(&s, &new_access).await["active"], true);
+    assert!(is_live(&s, &second).await);
 
+    pass_the_retry_window(&s).await;
+    let (status, _) = refresh_with(&s, &text(&first, "refresh_token")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(!is_live(&s, &second).await);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_refresh_whose_answer_was_lost_can_be_asked_again() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-retry", 0x74).await;
+    let first = connect(&s).await;
+    let (_, lost) = refresh_with(&s, &text(&first, "refresh_token")).await;
+    let (status, again) = refresh_with(&s, &text(&first, "refresh_token")).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert!(is_live(&s, &again).await);
+    let (status, next) = refresh_with(&s, &text(&again, "refresh_token")).await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+
+    // The pair that went missing is spent: whoever has it gives itself away.
+    pass_the_retry_window(&s).await;
+    let (status, _) = refresh_with(&s, &text(&lost, "refresh_token")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(!is_live(&s, &next).await);
+}
+
+#[tokio::test]
+#[serial]
+async fn another_app_cannot_use_the_retry_window() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-retry-2", 0x75).await;
+    let first = connect(&s).await;
+    let (_, second) = refresh_with(&s, &text(&first, "refresh_token")).await;
     let (status, _) = form(
         &s.app,
         "/oauth/token",
         &[
             ("grant_type", "refresh_token"),
-            ("refresh_token", &refresh),
-            ("client_id", &s.client_id),
+            ("refresh_token", &text(&first, "refresh_token")),
+            ("client_id", "someone-else"),
         ],
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(introspect(&s, &new_access).await["active"], false);
+    assert!(is_live(&s, &second).await);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_connection_lasts_until_its_replacement_is_redeemed() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-swap", 0x76).await;
+    let a = connect(&s).await;
+    let before = listed(&s).await;
+
+    // Allowed, then left: the app never redeems the code.
+    let left = consent(&s).await;
+    assert!(is_live(&s, &a).await);
+    assert_eq!(listed(&s).await, before, "a waiting consent is not listed");
+
+    // Expired and mismatched codes change nothing either.
+    sqlx::query("UPDATE oauth_codes SET expires_at = NOW() - interval '1 second'")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        exchange(&s, &left, VERIFIER).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let code = consent(&s).await;
+    assert_eq!(
+        exchange(&s, &code, &"x".repeat(43)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        exchange(&s, &code, VERIFIER).await.0,
+        StatusCode::BAD_REQUEST,
+        "spent"
+    );
+    assert!(is_live(&s, &a).await);
+    let (status, a) = refresh_with(&s, &text(&a, "refresh_token")).await;
+    assert_eq!(status, StatusCode::OK, "{a}");
+
+    let b = connect(&s).await;
+    assert!(is_live(&s, &b).await);
+    assert!(!is_live(&s, &a).await);
+    let after = listed(&s).await;
+    assert_eq!(after.len(), 1);
+    assert_ne!(after[0]["id"], before[0]["id"]);
+
+    // What the old connection still tries does not reach the new one.
+    pass_the_retry_window(&s).await;
+    assert_eq!(
+        refresh_with(&s, &text(&a, "refresh_token")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert!(is_live(&s, &b).await);
+}
+
+#[tokio::test]
+#[serial]
+async fn only_the_latest_waiting_consent_can_be_redeemed() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-latest", 0x77).await;
+    let a = connect(&s).await;
+    let older = consent(&s).await;
+    let newer = consent(&s).await;
+    assert_eq!(
+        exchange(&s, &older, VERIFIER).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert!(is_live(&s, &a).await);
+    let (status, b) = exchange(&s, &newer, VERIFIER).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    assert!(is_live(&s, &b).await && !is_live(&s, &a).await);
+}
+
+#[tokio::test]
+#[serial]
+async fn another_apps_connection_stays() {
+    let pool = db!();
+    let mut s = setup(pool, "0xoauth-two-apps", 0x78).await;
+    let muse = connect(&s).await;
+    let (_, client) = call(
+        &s.app,
+        "POST",
+        "/oauth/register",
+        "",
+        Some(json!({ "client_name": "Claude", "redirect_uris": [REDIRECT] })),
+    )
+    .await;
+    s.client_id = text(&client, "client_id");
+    let claude = connect(&s).await;
+    let claude_again = connect(&s).await;
+    assert!(is_live(&s, &muse).await && is_live(&s, &claude_again).await);
+    assert!(!is_live(&s, &claude).await);
+    assert_eq!(listed(&s).await.len(), 2);
+}
+
+#[tokio::test]
+#[serial]
+async fn a_failed_exchange_leaves_everything_as_it_was() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-fail", 0x79).await;
+    let a = connect(&s).await;
+    let code = consent(&s).await;
+    sqlx::query("ALTER TABLE oauth_tokens ADD CONSTRAINT no_more CHECK (false) NOT VALID")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let failed = exchange(&s, &code, VERIFIER).await.0;
+    let failed_refresh = refresh_with(&s, &text(&a, "refresh_token")).await.0;
+    sqlx::query("ALTER TABLE oauth_tokens DROP CONSTRAINT no_more")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    assert!(failed.is_server_error() && failed_refresh.is_server_error());
+    assert!(is_live(&s, &a).await);
+    // Neither was spent, so both can be tried again.
+    let (status, a) = refresh_with(&s, &text(&a, "refresh_token")).await;
+    assert_eq!(status, StatusCode::OK, "{a}");
+    let (status, b) = exchange(&s, &code, VERIFIER).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+}
+
+#[tokio::test]
+#[serial]
+async fn disconnecting_also_ends_a_waiting_consent() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-stop", 0x7a).await;
+    let a = connect(&s).await;
+    let id = text(&listed(&s).await[0], "id");
+    let code = consent(&s).await;
+    let uri = format!("/oauth/grants/{id}");
+    assert_eq!(
+        call(&s.app, "DELETE", &uri, &s.me.auth, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        exchange(&s, &code, VERIFIER).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert!(!is_live(&s, &a).await);
+    assert_eq!(
+        call(&s.app, "DELETE", &uri, &s.me.auth, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+#[serial]
+async fn removing_a_computer_disconnects_its_ai_apps_only() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-remove", 0x7b).await;
+    connect(&s).await;
+    let waiting = consent(&s).await;
+    let first: Uuid = sqlx::query_scalar("SELECT id FROM agent_credentials WHERE aid = $1")
+        .bind(&s.me.aid)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+
+    // The same agent on a second computer, with its own connection.
+    let agent = seed_agent_token(&s.pool, &s.me).await;
+    let (_, res) = call(&s.app, "POST", "/mcp-resources", &agent, Some(json!({}))).await;
+    let second = Setup {
+        app: s.app.clone(),
+        pool: s.pool.clone(),
+        me: UserAgent {
+            user_id: s.me.user_id,
+            auth: s.me.auth.clone(),
+            did: s.me.did.clone(),
+            aid: s.me.aid.clone(),
+            signing_key: s.me.signing_key.clone(),
+        },
+        agent,
+        resource: text(&res, "resource"),
+        client_id: s.client_id.clone(),
+    };
+    let other = connect(&second).await;
+    assert_eq!(listed(&s).await.len(), 2);
+
+    let (status, out) = call(
+        &s.app,
+        "DELETE",
+        &format!("/agent-credentials/{first}"),
+        &s.me.auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{out}");
+    let left = listed(&s).await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["resource"], second.resource.as_str());
+    assert!(is_live(&second, &other).await);
+    assert_eq!(
+        exchange(&s, &waiting, VERIFIER).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    // Nor can an app be let in through it again.
+    let chal = challenge(VERIFIER);
+    let (status, _) = call(
+        &s.app,
+        "GET",
+        &format!(
+            "/oauth/authorize/info?{}",
+            query(&authorize_params(&s, &chal))
+        ),
+        &s.me.auth,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+async fn live_grants(s: &Setup) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM oauth_grants g WHERE revoked_at IS NULL \
+           AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id)",
+    )
+    .fetch_one(&s.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[serial]
+async fn requests_at_the_same_time_leave_one_clear_result() {
+    let pool = db!();
+    let mut s = setup(pool, "0xoauth-race", 0x7c).await;
+    for _ in 0..15 {
+        // A new server each time: token requests are limited per address.
+        s.app = common::test_app();
+        // Redeeming against a new consent: either the code won, or it was
+        // replaced; the connection is never lost.
+        connect(&s).await;
+        let code = consent(&s).await;
+        let _ = tokio::join!(exchange(&s, &code, VERIFIER), consent(&s));
+        assert_eq!(live_grants(&s).await, 1);
+
+        // The old one refreshing while it is replaced: never an error.
+        let a = connect(&s).await;
+        let code = consent(&s).await;
+        let refresh = text(&a, "refresh_token");
+        let ((redeemed, b), (refreshed, _)) =
+            tokio::join!(exchange(&s, &code, VERIFIER), refresh_with(&s, &refresh));
+        assert_eq!(redeemed, StatusCode::OK, "{b}");
+        assert!(!refreshed.is_server_error());
+        assert!(is_live(&s, &b).await);
+        assert_eq!(live_grants(&s).await, 1);
+
+        // Two refreshes at once: one chain goes on.
+        let refresh = text(&b, "refresh_token");
+        let ((one, _), (two, _)) =
+            tokio::join!(refresh_with(&s, &refresh), refresh_with(&s, &refresh));
+        assert_eq!((one, two), (StatusCode::OK, StatusCode::OK));
+        let unspent: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id \
+             WHERE g.revoked_at IS NULL AND t.rotated_at IS NULL",
+        )
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+        assert_eq!(unspent, 1);
+
+        // The person's stop always wins.
+        let code = consent(&s).await;
+        let uri = format!("/oauth/grants/{}", text(&listed(&s).await[0], "id"));
+        let (_, (stopped, _)) = tokio::join!(
+            exchange(&s, &code, VERIFIER),
+            call(&s.app, "DELETE", &uri, &s.me.auth, None)
+        );
+        assert_eq!(stopped, StatusCode::NO_CONTENT);
+        assert_eq!(live_grants(&s).await, 0);
+    }
+
+    connect(&s).await;
+    let code = consent(&s).await;
+    let credential: Uuid = sqlx::query_scalar("SELECT id FROM agent_credentials WHERE aid = $1")
+        .bind(&s.me.aid)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    let uri = format!("/agent-credentials/{credential}");
+    let (_, (removed, _)) = tokio::join!(
+        exchange(&s, &code, VERIFIER),
+        call(&s.app, "DELETE", &uri, &s.me.auth, None)
+    );
+    assert_eq!(removed, StatusCode::NO_CONTENT);
+    assert_eq!(live_grants(&s).await, 0);
 }
 
 #[tokio::test]

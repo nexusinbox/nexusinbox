@@ -10540,6 +10540,11 @@ async fn revoke_agent_credential(
         .await
         .map_err(|e| internal_error("failed to retire the computer's key", e))?;
 
+    // Disconnect the AI apps let in through this computer (docs/57 P0-1).
+    let ai_apps_disconnected = oauth::revoke_grants(&pool, &revoked_aid, Some(credential_id))
+        .await
+        .map_err(|e| internal_error("AI app disconnection failed", e))?;
+
     // Also revoke all tokens for this credential
     let token_result = sqlx::query(
         "UPDATE agent_tokens SET revoked_at = NOW() WHERE credential_id = $1 AND revoked_at IS NULL",
@@ -10563,6 +10568,7 @@ async fn revoke_agent_credential(
             "actor_ip": actor_ip,
             "actor_user_agent": actor_user_agent,
             "tokens_revoked": tokens_revoked,
+            "ai_apps_disconnected": ai_apps_disconnected,
         }),
     );
 
@@ -11671,16 +11677,9 @@ async fn agent_emergency_shutdown(
     let tokens_revoked = token_result.rows_affected();
 
     // Disconnect every AI app allowed to use this agent (docs/33 §12).
-    let ai_apps_disconnected = sqlx::query(
-        "UPDATE oauth_grants SET revoked_at = NOW() \
-         WHERE aid = $1 AND user_id = $2 AND revoked_at IS NULL",
-    )
-    .bind(&aid)
-    .bind(user_uuid)
-    .execute(&pool)
-    .await
-    .map_err(|e| internal_error("AI app disconnection failed", e))?
-    .rows_affected();
+    let ai_apps_disconnected = oauth::revoke_grants(&pool, &aid, None)
+        .await
+        .map_err(|e| internal_error("AI app disconnection failed", e))?;
 
     // Audit: emergency_shutdown
     record_audit_event(
@@ -12488,6 +12487,7 @@ async fn revoke_refresh_family_for_reuse(
     .execute(pool)
     .await;
     let _ = retire_keys_of_stopped_credentials(pool, aid).await;
+    let _ = oauth::revoke_grants(pool, aid, Some(credential_id)).await;
 
     // Third: revoke any OTHER live tokens under the same credential
     // that happened to belong to different families.
