@@ -33,6 +33,8 @@ export type ConnectionState =
   | { kind: "ok" }
   | { kind: "expiring"; days: number }
   | { kind: "silent"; lastSeenAt: number | null }
+  /** The computer runs, but AI apps cannot reach it: getting ready, or stuck. */
+  | { kind: "unreachable" }
   | { kind: "unknownComputer" };
 
 export function connectionState(grant: OAuthGrant, credentials: AgentCredential[], now: number): ConnectionState {
@@ -40,6 +42,7 @@ export function connectionState(grant: OAuthGrant, credentials: AgentCredential[
   if (!computer) return { kind: "unknownComputer" };
   const seen = lastContact(computer);
   if (seen === null || now - seen > CONNECTED_WITHIN_MS) return { kind: "silent", lastSeenAt: seen };
+  if (!serves(computer, now)) return { kind: "unreachable" };
   const days = daysLeft(grant, now);
   return days === null ? { kind: "ok" } : { kind: "expiring", days };
 }

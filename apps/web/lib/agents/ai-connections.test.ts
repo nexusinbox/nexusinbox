@@ -30,6 +30,17 @@ describe("connectionState", () => {
     expect(connectionState(grant({ credential_id: null }), [other], NOW)).toEqual({ kind: "unknownComputer" });
     expect(connectionState(grant({ credential_id: undefined }), [computer(0, { cloud_url: "https://a/mcp" })], NOW)).toEqual({ kind: "ok" });
   });
+
+  it("is not usable while the computer runs but AI apps cannot reach it", () => {
+    const serving = (v: string | null | undefined) => connectionState(grant(), [computer(0, { cloud_serving_at: v })], NOW);
+    expect(serving(at(-3 * 60_000))).toEqual({ kind: "unreachable" });
+    expect(serving(null)).toEqual({ kind: "unreachable" });
+    expect(serving(at(-2 * 60_000))).toEqual({ kind: "ok" });
+    // An older API that does not say.
+    expect(serving(undefined)).toEqual({ kind: "ok" });
+    // A stopped computer is the thing to say first.
+    expect(connectionState(grant(), [computer(3 * 60_000, { cloud_serving_at: null })], NOW).kind).toBe("silent");
+  });
 });
 
 describe("homeNotices", () => {

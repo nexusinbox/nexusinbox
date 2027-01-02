@@ -302,6 +302,8 @@
     "homeOpen": "確かめる",
     "homeEnded": "{app} の接続が切れました",
     "silentWatch": "動き出すと、この表示が自動で変わります。",
+    "unreachable": "パソコンは動いていますが、AI からはまだ届きません",
+    "unreachableSub": "準備中なら、1 分ほどで「使えます」に変わります。",
     "starting": "パソコンが動き出しました。使えるまで、あと 1 分ほどかかります。",
     "fixed_computer": "パソコンと、また通信できるようになりました。",
     "fixed_computerSub": "AI の設定は、そのままで大丈夫です。",

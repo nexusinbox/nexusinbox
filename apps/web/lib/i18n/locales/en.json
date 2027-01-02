@@ -302,6 +302,8 @@
     "homeOpen": "Open",
     "homeEnded": "{app}'s connection has ended",
     "silentWatch": "This changes by itself once it is running.",
+    "unreachable": "The computer is running, but AI apps cannot reach it yet",
+    "unreachableSub": "If it is getting ready, this changes to “Ready to use” in about a minute.",
     "starting": "The computer is running again. It takes about a minute more before it can be used.",
     "fixed_computer": "The computer can be reached again.",
     "fixed_computerSub": "Nothing needs changing in the AI.",

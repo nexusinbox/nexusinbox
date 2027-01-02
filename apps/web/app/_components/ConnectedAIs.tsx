@@ -133,7 +133,7 @@ export function ConnectedAIs({ agent, cloud, now }: { agent: Agent; cloud: Cloud
   );
 }
 
-const TONE = { ok: "ok", expiring: "warn", silent: "warn", unknownComputer: "off" } as const;
+const TONE = { ok: "ok", expiring: "warn", silent: "warn", unreachable: "warn", unknownComputer: "off" } as const;
 
 function Connection({
   agent,
@@ -162,7 +162,7 @@ function Connection({
   const [checkOpen, setCheckOpen] = useState(false);
   const unknown = known !== null;
   const state = connectionState(grant, credentials, known ? known.at : now);
-  const usable = !unknown && !starting && (state.kind === "ok" || state.kind === "expiring");
+  const usable = !unknown && (state.kind === "ok" || state.kind === "expiring");
   const computer = grantComputer(grant, credentials);
   const until = parseServerTime(grant.renew_by);
   const scope = grant.scope.includes("inbox.draft") ? t("connectedAIs.readAndDraft") : t("connectedAIs.readOnly");
@@ -171,11 +171,12 @@ function Connection({
     return t(`agentStatus.ago.${e.unit}`, { n: e.value });
   };
   const text = (s: ConnectionState): string => {
-    if (starting && s.kind !== "silent") return t("connectedAIs.starting");
+    if (starting && s.kind === "unreachable") return t("connectedAIs.starting");
     if (s.kind === "expiring") return t("connectedAIs.expiring", { n: s.days });
     if (s.kind === "silent") {
       return s.lastSeenAt === null ? t("connectedAIs.silentNever") : t("connectedAIs.silent", { ago: ago(s.lastSeenAt) });
     }
+    if (s.kind === "unreachable") return t("connectedAIs.unreachable");
     return t(s.kind === "ok" ? "connectedAIs.ok" : "connectedAIs.unknownComputer");
   };
   const day = (iso: string) => {
@@ -190,7 +191,7 @@ function Connection({
         <span className="conn-muted">{scope}</span>
       </div>
       <p className="conn-state">
-        <span className={`home-dot ${unknown ? "unknown" : starting ? "warn" : TONE[state.kind]}`} aria-hidden />
+        <span className={`home-dot ${unknown ? "unknown" : TONE[state.kind]}`} aria-hidden />
         {known ? t("connectedAIs.stateUnknown", { when: known.when, state: text(state) }) : text(state)}
       </p>
       {!unknown && state.kind === "expiring" && until !== null ? (
@@ -211,6 +212,11 @@ function Connection({
           <p className="conn-muted">{t("connectedAIs.silentKept")}</p>
           <p className="conn-muted">{t("connectedAIs.silentWatch")}</p>
         </div>
+      ) : null}
+      {!unknown && state.kind === "unreachable" ? (
+        <p className="conn-muted">
+          {starting ? null : t("connectedAIs.unreachableSub")} {t("cloudAccess.preparingSlow")}
+        </p>
       ) : null}
       {usable && fixed ? (
         <p className="conn-ok" role="status">

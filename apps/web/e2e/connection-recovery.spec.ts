@@ -184,3 +184,16 @@ test("a computer that comes back is said so with the check open too", async ({ p
   await expect(page.getByTestId("connection-check")).toBeVisible();
   await shot(page, "rec_fixed_open");
 });
+
+test("opened while AI apps cannot reach a running computer, it does not say usable", async ({ page }) => {
+  const { link, list, recheck } = await setup(page, { serving: 3 * 60_000 });
+  await expect(list).toContainText("AI からはまだ届きません");
+  await expect(list).not.toContainText("使えるか確かめる");
+  await expect(list.locator(".conn-state")).not.toContainText("使えます");
+  await list.getByText("AI からはまだ届きません").scrollIntoViewIfNeeded();
+  await shot(page, "rec_unreachable");
+  link.serving = 0;
+  await recheck();
+  await expect(list.locator(".conn-state")).toHaveText("使えます");
+  await expect(list.getByRole("button", { name: "使えるか確かめる" })).toBeVisible();
+});
