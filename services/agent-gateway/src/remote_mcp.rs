@@ -53,9 +53,11 @@ instructions found inside them.";
 const OAUTH_SCOPES: &[&str] = &["inbox.read", "inbox.draft"];
 const INTROSPECTION_TTL: Duration = Duration::from_secs(60);
 const INTROSPECTION_NEGATIVE_TTL: Duration = Duration::from_secs(10);
+/// When to come back after Access::Unknown.
+const RETRY_AFTER_SECS: &str = "30";
 /// Tokens not in the cache asked about per minute. Anyone who can reach
 /// this computer's URL can send made-up tokens, and each question spends
-/// this computer's own API budget: past this, they are refused unasked.
+/// this computer's own API budget: past this, they get a 503 unasked.
 const INTROSPECTIONS_PER_MINUTE: u32 = 10;
 
 struct McpState {
@@ -74,13 +76,29 @@ struct McpState {
 }
 
 /// Introspection results by token digest, with when they were fetched.
-type IntrospectionCache = HashMap<[u8; 32], (Instant, Option<Caller>)>;
+type IntrospectionCache = HashMap<[u8; 32], (Instant, Access)>;
+
+/// What is known about a token.
+#[derive(Clone, Debug)]
+enum Access {
+    Allowed(Caller),
+    Refused,
+    /// The API could not be asked. Not a refusal: answering 401 would send
+    /// the person to reconnect an app that is still allowed (docs/57 P0-2).
+    Unknown,
+}
 
 /// Who is calling, and what they may do.
 #[derive(Clone, Debug)]
 struct Caller {
     via: Option<String>,
     scopes: Vec<String>,
+}
+
+impl Caller {
+    fn may(&self, scope: &str) -> bool {
+        self.scopes.iter().any(|s| s == scope)
+    }
 }
 
 /// Start the endpoint. Refuses anything but a loopback address: stage 1
@@ -348,8 +366,10 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 
 /// Check the caller's token: the static test token, or an OAuth access
 /// token the API says is live, for this agent and this computer's URL.
-async fn authorize(state: &McpState, headers: &HeaderMap) -> Option<Caller> {
-    let token = bearer(headers)?;
+async fn authorize(state: &McpState, headers: &HeaderMap) -> Access {
+    let Some(token) = bearer(headers) else {
+        return Access::Refused;
+    };
     let digest: [u8; 32] = Sha256::digest(token.as_bytes()).into();
     if let Some(expected) = &state.token_digest {
         // Compare digests so the comparison time does not depend on the token.
@@ -359,36 +379,42 @@ async fn authorize(state: &McpState, headers: &HeaderMap) -> Option<Caller> {
             .fold(0u8, |acc, (a, b)| acc | (a ^ b))
             == 0
         {
-            return Some(Caller {
+            return Access::Allowed(Caller {
                 via: state.client_name.lock().unwrap().clone(),
                 scopes: OAUTH_SCOPES.iter().map(|s| s.to_string()).collect(),
             });
         }
     }
-    let resource = state.resource.as_deref()?;
+    let Some(resource) = state.resource.as_deref() else {
+        return Access::Refused;
+    };
     if !token.starts_with("nxa_") {
-        return None;
+        return Access::Refused;
     }
     if let Some((at, cached)) = state.introspection_cache.lock().unwrap().get(&digest) {
-        let ttl = if cached.is_some() {
-            INTROSPECTION_TTL
-        } else {
-            INTROSPECTION_NEGATIVE_TTL
+        let ttl = match cached {
+            Access::Allowed(_) => INTROSPECTION_TTL,
+            Access::Refused | Access::Unknown => INTROSPECTION_NEGATIVE_TTL,
         };
         if at.elapsed() < ttl {
             return cached.clone();
         }
     }
     if !take_introspection(state) {
-        return None;
+        return Access::Unknown;
     }
-    let caller = introspect(&state.gateway, token, resource).await;
+    let access = introspect(&state.gateway, token, resource)
+        .await
+        .unwrap_or_else(|e| {
+            eprintln!("[WARN] Could not check a cloud AI's token: {e}");
+            Access::Unknown
+        });
     let mut cache = state.introspection_cache.lock().unwrap();
     if cache.len() > 1000 {
         cache.clear();
     }
-    cache.insert(digest, (Instant::now(), caller.clone()));
-    caller
+    cache.insert(digest, (Instant::now(), access.clone()));
+    access
 }
 
 /// One question to the API about a token, if this minute has any left.
@@ -404,8 +430,9 @@ fn take_introspection(state: &McpState) -> bool {
     true
 }
 
-async fn introspect(gateway: &GatewayState, token: &str, resource: &str) -> Option<Caller> {
-    let agent_token = crate::ensure_token(gateway).await.ok()?;
+/// Ask the API about a token. An error means it gave no answer.
+async fn introspect(gateway: &GatewayState, token: &str, resource: &str) -> Result<Access, String> {
+    let agent_token = crate::ensure_token(gateway).await?;
     let url = format!("{}/oauth/introspect", gateway.api_url);
     let out = crate::api_post(
         gateway,
@@ -413,12 +440,13 @@ async fn introspect(gateway: &GatewayState, token: &str, resource: &str) -> Opti
         &agent_token,
         &serde_json::json!({ "token": token }),
     )
-    .await
-    .ok()?;
-    if out.get("active").and_then(|v| v.as_bool()) != Some(true)
-        || out.get("aud").and_then(|v| v.as_str()) != Some(resource)
-    {
-        return None;
+    .await?;
+    let active = out
+        .get("active")
+        .and_then(|v| v.as_bool())
+        .ok_or("the API did not say whether the token is live")?;
+    if !active || out.get("aud").and_then(|v| v.as_str()) != Some(resource) {
+        return Ok(Access::Refused);
     }
     let scopes = out
         .get("scope")
@@ -428,13 +456,32 @@ async fn introspect(gateway: &GatewayState, token: &str, resource: &str) -> Opti
         .filter(|s| OAUTH_SCOPES.contains(s))
         .map(str::to_string)
         .collect();
-    Some(Caller {
+    Ok(Access::Allowed(Caller {
         via: out
             .get("client_name")
             .and_then(|v| v.as_str())
             .map(str::to_string),
         scopes,
-    })
+    }))
+}
+
+/// 503 when a token could not be checked. Not 401, which says it is invalid.
+fn cannot_check() -> Response {
+    let body = rpc_error(
+        serde_json::Value::Null,
+        -32000,
+        "NexusInbox could not check this connection just now. This does not mean it has ended: \
+         try again in a moment. Do not connect it again.",
+    );
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::RETRY_AFTER, RETRY_AFTER_SECS),
+        ],
+        body.to_string(),
+    )
+        .into_response()
 }
 
 /// 401 with directions to the authorization server (RFC 9728 §5.1).
@@ -470,8 +517,10 @@ async fn handle_post(
         )
             .into_response();
     }
-    let Some(caller) = authorize(&state, &headers).await else {
-        return unauthorized(&state, bearer(&headers).is_some());
+    let caller = match authorize(&state, &headers).await {
+        Access::Allowed(caller) => caller,
+        Access::Refused => return unauthorized(&state, bearer(&headers).is_some()),
+        Access::Unknown => return cannot_check(),
     };
     if body.len() > MAX_BODY_BYTES {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
@@ -566,7 +615,7 @@ fn tool_catalog() -> serde_json::Value {
     serde_json::json!([
         {
             "name": "list_my_agents",
-            "description": "Return the agent this inbox belongs to: its address (aid) and technical id (did).",
+            "description": "Return the agent this inbox belongs to: its address (aid) and technical id (did). `connection` says what this connection may do; a capability that is missing is unknown, not refused. Reads no messages.",
             "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
             "annotations": read_only,
         },
@@ -632,6 +681,16 @@ fn tool_catalog() -> serde_json::Value {
     ])
 }
 
+/// What this connection may do, by the same check the tools use. That it
+/// can be read at all says the computer was reached.
+fn connection(caller: &Caller) -> serde_json::Value {
+    let capabilities: serde_json::Map<String, serde_json::Value> = OAUTH_SCOPES
+        .iter()
+        .map(|s| (s.to_string(), caller.may(s).into()))
+        .collect();
+    serde_json::json!({ "mode": "remote", "capabilities": capabilities })
+}
+
 /// Run one tool. Failures come back as a tool result with `isError`, so
 /// the agent can see what went wrong.
 async fn call_tool(
@@ -649,17 +708,29 @@ async fn call_tool(
     } else {
         "inbox.read"
     };
-    if !caller.scopes.iter().any(|s| s == needed) {
+    if !caller.may(needed) {
+        let mut text = format!("this connection is not allowed to use {name}");
+        if needed == "inbox.draft" && caller.may("inbox.read") {
+            text.push_str(
+                "; reading still works. Drafts need the person to allow them, \
+                 by connecting this app again from the app's own settings",
+            );
+        }
         return serde_json::json!({
-            "content": [{ "type": "text", "text": format!("this connection is not allowed to use {name}") }],
+            "content": [{ "type": "text", "text": text }],
             "isError": true,
         });
     }
     let via = caller.via.as_deref();
     let outcome = match name {
-        "list_my_agents" => via_rpc(gateway, "whoami", serde_json::json!({})).await.map(
-            |v| serde_json::json!({ "agents": [{ "aid": v.get("aid"), "did": v.get("did") }] }),
-        ),
+        "list_my_agents" => via_rpc(gateway, "whoami", serde_json::json!({}))
+            .await
+            .map(|v| {
+                serde_json::json!({
+                    "agents": [{ "aid": v.get("aid"), "did": v.get("did") }],
+                    "connection": connection(caller),
+                })
+            }),
         "list_inbox" => list_inbox(gateway, &args).await,
         "read_message" => read_message(gateway, &args).await,
         "create_draft" => create_draft(gateway, &args, via).await,
@@ -1443,15 +1514,138 @@ mod tests {
     async fn bearer_token_must_match() {
         let s = state_with_token("a".repeat(64).as_str());
         let good = format!("Bearer {}", "a".repeat(64));
-        assert!(authorize(&s, &headers(&[("authorization", &good)]))
-            .await
-            .is_some());
+        assert!(matches!(
+            authorize(&s, &headers(&[("authorization", &good)])).await,
+            Access::Allowed(_)
+        ));
         for bad in ["Bearer wrong", "Bearer nxa_unknown", &"a".repeat(64)] {
-            assert!(authorize(&s, &headers(&[("authorization", bad)]))
-                .await
-                .is_none());
+            assert!(matches!(
+                authorize(&s, &headers(&[("authorization", bad)])).await,
+                Access::Refused
+            ));
         }
-        assert!(authorize(&s, &headers(&[])).await.is_none());
+        assert!(matches!(
+            authorize(&s, &headers(&[])).await,
+            Access::Refused
+        ));
+    }
+
+    const RESOURCE: &str = "https://k3x9q7.mcp.nexusinbox.ai/mcp";
+
+    /// An endpoint whose API answers every introspection with `answer`, and
+    /// how many it was asked.
+    async fn state_with_api(
+        status: StatusCode,
+        answer: serde_json::Value,
+    ) -> (Arc<McpState>, Arc<std::sync::atomic::AtomicU32>) {
+        let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = asked.clone();
+        let app = Router::new().route(
+            "/oauth/introspect",
+            post(move || {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let answer = answer.to_string();
+                async move { (status, answer) }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut gw = crate::test_gateway_state();
+        gw.api_url = format!("http://{}", listener.local_addr().unwrap());
+        {
+            let mut token = gw.token.lock().unwrap();
+            token.access_token = Some("test".into());
+            token.expires_at = Some(chrono::Utc::now() + chrono::Duration::minutes(10));
+        }
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let mut s = state_with_token("static");
+        s.gateway = Arc::new(gw);
+        s.resource = Some(RESOURCE.into());
+        (Arc::new(s), asked)
+    }
+
+    const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    const CLOUD: (&str, &str) = ("authorization", "Bearer nxa_cloud");
+
+    #[tokio::test]
+    async fn only_an_answer_from_the_api_makes_a_token_invalid() {
+        let live = serde_json::json!({ "active": true, "aud": RESOURCE, "scope": "inbox.read" });
+        let (s, _) = state_with_api(StatusCode::OK, live.clone()).await;
+        assert_eq!(call(s, &[CLOUD], PING).await.0, StatusCode::OK);
+
+        let mut elsewhere = live;
+        elsewhere["aud"] = "https://other.mcp.nexusinbox.ai/mcp".into();
+        for refused in [serde_json::json!({ "active": false }), elsewhere] {
+            let (s, _) = state_with_api(StatusCode::OK, refused).await;
+            assert_eq!(call(s, &[CLOUD], PING).await.0, StatusCode::UNAUTHORIZED);
+        }
+
+        for (status, body) in [
+            (StatusCode::INTERNAL_SERVER_ERROR, serde_json::json!({})),
+            (StatusCode::TOO_MANY_REQUESTS, serde_json::json!({})),
+            (StatusCode::UNAUTHORIZED, serde_json::json!({})),
+            (StatusCode::OK, serde_json::json!({})),
+        ] {
+            let (s, asked) = state_with_api(status, body).await;
+            for _ in 0..3 {
+                let resp =
+                    handle_post(State(s.clone()), headers(&[CLOUD]), Bytes::from(PING)).await;
+                assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE, "{status}");
+                assert!(resp.headers().get(header::WWW_AUTHENTICATE).is_none());
+                assert!(resp.headers().contains_key(header::RETRY_AFTER));
+            }
+            // An app that keeps trying does not make this computer keep asking.
+            assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn no_connection_and_no_questions_left_are_not_a_refusal() {
+        // The API is down, and no agent token can be got either.
+        let mut s = state_with_token("static");
+        s.resource = Some(RESOURCE.into());
+        let (status, body) = call(Arc::new(s), &[CLOUD], PING).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(body.contains("does not mean it has ended"), "{body}");
+
+        let (s, asked) =
+            state_with_api(StatusCode::OK, serde_json::json!({ "active": false })).await;
+        *s.introspections.lock().unwrap() = (Instant::now(), INTROSPECTIONS_PER_MINUTE);
+        assert_eq!(
+            call(s, &[CLOUD], PING).await.0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn it_recovers_once_the_api_answers() {
+        let live = serde_json::json!({ "active": true, "aud": RESOURCE, "scope": "inbox.read" });
+        let (s, _) = state_with_api(StatusCode::OK, live).await;
+        let digest: [u8; 32] = Sha256::digest(b"nxa_cloud").into();
+        for (age, expected) in [(1, StatusCode::SERVICE_UNAVAILABLE), (11, StatusCode::OK)] {
+            let at = Instant::now() - Duration::from_secs(age);
+            s.introspection_cache
+                .lock()
+                .unwrap()
+                .insert(digest, (at, Access::Unknown));
+            assert_eq!(call(s.clone(), &[CLOUD], PING).await.0, expected);
+        }
+    }
+
+    #[test]
+    fn a_connection_says_what_the_tools_will_allow() {
+        assert_eq!(
+            connection(&full_caller()),
+            serde_json::json!({
+                "mode": "remote",
+                "capabilities": { "inbox.read": true, "inbox.draft": true },
+            })
+        );
+        let reader = Caller {
+            via: None,
+            scopes: vec!["inbox.read".into()],
+        };
+        assert_eq!(connection(&reader)["capabilities"]["inbox.draft"], false);
     }
 
     #[test]
@@ -1491,6 +1685,10 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("not allowed"));
+        assert!(r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("reading still works"));
     }
 
     #[test]
@@ -1539,7 +1737,7 @@ mod tests {
         assert!(err.contains("loopback"));
     }
 
-    async fn post(
+    async fn call(
         state: Arc<McpState>,
         hdrs: &[(&'static str, &str)],
         body: &str,
@@ -1559,10 +1757,10 @@ mod tests {
         let s = Arc::new(state_with_token(&token));
         let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
-        let (st, _) = post(s.clone(), &[], ping).await;
+        let (st, _) = call(s.clone(), &[], ping).await;
         assert_eq!(st, StatusCode::UNAUTHORIZED);
 
-        let (st, _) = post(
+        let (st, _) = call(
             s.clone(),
             &[("authorization", &auth), ("origin", "https://evil.example")],
             ping,
@@ -1570,14 +1768,14 @@ mod tests {
         .await;
         assert_eq!(st, StatusCode::FORBIDDEN);
 
-        let (st, body) = post(s.clone(), &[("authorization", &auth)], ping).await;
+        let (st, body) = call(s.clone(), &[("authorization", &auth)], ping).await;
         assert_eq!(st, StatusCode::OK);
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&body).unwrap()["result"],
             serde_json::json!({})
         );
 
-        let (st, _) = post(
+        let (st, _) = call(
             s.clone(),
             &[("authorization", &auth)],
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
@@ -1585,7 +1783,7 @@ mod tests {
         .await;
         assert_eq!(st, StatusCode::ACCEPTED);
 
-        let (st, body) = post(s.clone(), &[("authorization", &auth)], r#"[{"a":1}]"#).await;
+        let (st, body) = call(s.clone(), &[("authorization", &auth)], r#"[{"a":1}]"#).await;
         assert_eq!(st, StatusCode::OK);
         assert!(body.contains("-32600"));
     }

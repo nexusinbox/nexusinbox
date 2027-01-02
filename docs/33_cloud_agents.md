@@ -167,7 +167,7 @@
   - `POST /oauth/revoke`、`GET/DELETE /oauth/grants`、`POST /mcp-resources` (パソコンの MCP の URL。API が `https://<id>.mcp.nexusinbox.ai/mcp` を割り当てる。手元の確かめだけ、`AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true` でループバックの URL を名乗れる)
   - 保持ジョブ: 期限切れのコードとトークン、終わった許可 (切って 30 日、使わず 60 日)、誰もつながなかった登録 (30 日) を消す
   - 許可・切断は操作履歴に `oauth_grant_created` / `oauth_grant_revoked` で残す
-- ゲートウェイ: 起動時に MCP の URL を API に登録し、`/.well-known/oauth-protected-resource[/mcp]` で API を案内する。トークンが無い・無効なら 401 と `resource_metadata`。届いたトークンは introspection で確かめ (有効なら 60 秒、無効なら 10 秒覚える)、`aud` が自分の URL と一致するものだけ通す。下書きは `inbox.draft` が要る。手元の確かめ用の固定トークンは `--mcp-token-file` のときだけ
+- ゲートウェイ: 起動時に MCP の URL を API に登録し、`/.well-known/oauth-protected-resource[/mcp]` で API を案内する。トークンが無い・無効なら 401 と `resource_metadata`。届いたトークンは introspection で確かめ (有効なら 60 秒、無効なら 10 秒覚える。API に確かめられないときは 401 ではなく 503。docs/57 P0-2)、`aud` が自分の URL と一致するものだけ通す。下書きは `inbox.draft` が要る。手元の確かめ用の固定トークンは `--mcp-token-file` のときだけ
 - Web: 許可の画面 `/oauth/authorize` (アプリの名乗った名前か、確かめた URL か、戻り先のホスト、できること・できないこと、事業者が本文を見ること)、エージェント設定の「詳細」に「つながっている AI」(切る)、作成画面の宛先の候補
 - 確かめたこと: `scripts/e2e_remote_mcp_drafts.mjs` の OAuth の段で、公式の MCP SDK (1.32.2) の OAuth 付きクライアントが、401 → 案内 → 登録 → 許可 → トークン → 読む・下書きまで通った。読むだけの許可では下書きを断る。本物のブラウザで許可の画面を開き、「許可する」でアプリの戻り先にコード・`state`・`iss` が渡ること、「つながっている AI」から切れることも確かめた。API の DB テスト (`oauth_db_integration_test.rs`) で、他人のパソコン・知らない戻り先・送る権限・plain の PKCE・コードの使い回し・リフレッシュの使い回し・30 日の放置を確かめた
 - 切ってから止まるまで、パソコンが覚えている間 (最大 60 秒) かかる。画面にもそう書いた

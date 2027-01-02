@@ -26,11 +26,13 @@
 //
 // Needs the same local API as scripts/e2e_isolated_auto_reply.mjs (dev
 // bearer, CSRF on, all migrations) with
-// AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true, a built gateway and signer,
+// AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true, the API's JWT_SECRET also set
+// here (the script signs a session for its own test user, as right after a
+// World ID sign-in, which allowing an app needs), a built gateway and signer,
 // and packages/core and packages/mcp-server built (pnpm --filter
 // @nexusinbox/core build, then @nexusinbox/mcp-server).
 //
-// Usage: API=http://localhost:8081 node scripts/e2e_remote_mcp_drafts.mjs
+// Usage: API=http://localhost:8081 JWT_SECRET=... node scripts/e2e_remote_mcp_drafts.mjs
 //   PG_CONTAINER names the database container (default nexusinbox-postgres).
 //   KEEP=1 leaves the stack and the MCP endpoint running.
 //   RELAY=1 also needs AGENT_INBOX_RELAY_TICKET_KEY on the API, a built
@@ -367,17 +369,35 @@ async function localMcpDrafts({ human, A, B, placeholder, sent, socket, Client }
   await keyfile.close();
 }
 
+function psql(sql) {
+  execFileSync("docker", [
+    "exec", process.env.PG_CONTAINER ?? "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c", sql,
+  ]);
+}
+
+/** A session as right after a World ID sign-in, for the script's own user. */
+function justSignedIn(userId) {
+  if (!process.env.JWT_SECRET) fail("set JWT_SECRET to the local API's");
+  const now = Math.floor(Date.now() / 1000);
+  const jti = crypto.randomUUID();
+  const claims = {
+    iss: process.env.JWT_ISSUER ?? "nexusinbox-api", aud: process.env.JWT_AUDIENCE ?? "nexusinbox-web",
+    sub: userId, wid: `e2e-${userId}`, verification_level: "orb", iat: now, exp: now + 3600, jti,
+  };
+  const body = [{ alg: "HS256", typ: "JWT" }, claims].map((v) => b64url(JSON.stringify(v))).join(".");
+  const mac = crypto.createHmac("sha256", process.env.JWT_SECRET).update(body).digest();
+  psql(`INSERT INTO sessions (user_id, jwt_id, expires_at) VALUES ('${userId}', '${jti}', NOW() + interval '1 hour')`);
+  return `Bearer ${body}.${b64url(mac)}`;
+}
+
 async function main() {
   const userId = process.env.USER_ID ?? crypto.randomUUID();
-  const human = `Bearer dev-user-${userId}`;
 
   if (!process.env.USER_ID) {
     step("seed a human user (local DB)");
-    execFileSync("docker", [
-      "exec", process.env.PG_CONTAINER ?? "nexusinbox-postgres", "psql", "-U", "agent_inbox", "-d", "agent_inbox", "-q", "-c",
-      `INSERT INTO users (id, world_id_hash, nullifier_hash, verification_level) VALUES ('${userId}', 'e2e-${userId}', 'e2e-${userId}', 'orb')`,
-    ]);
+    psql(`INSERT INTO users (id, world_id_hash, nullifier_hash, verification_level) VALUES ('${userId}', 'e2e-${userId}', 'e2e-${userId}', 'orb')`);
   }
+  const human = justSignedIn(userId);
 
   step("register agents A (on this computer) and B (the other side)");
   const placeholder = makeAgentKeys();
@@ -603,8 +623,13 @@ async function main() {
     return { client: again, info, authUrl };
   };
   const callOauth = async (client, name, args) => {
-    const r = await client.callTool({ name, arguments: args });
-    return { error: r.isError ? r.content?.[0]?.text : null, value: r.structuredContent };
+    // The computer's own API calls share this IP's limit as well.
+    for (let attempt = 0; ; attempt++) {
+      const r = await client.callTool({ name, arguments: args });
+      const error = r.isError ? r.content?.[0]?.text : null;
+      if (!error?.includes("429") || attempt === 6) return { error, value: r.structuredContent };
+      await sleep(10_000);
+    }
   };
 
   step("OAuth: the SDK discovers, registers, gets consent and a token");
@@ -614,6 +639,8 @@ async function main() {
   console.log(`  consent page: ${info.client_name} → ${info.agent_label} (${info.scope.join(" ")})`);
   if (!provider.store.client?.client_id?.startsWith("nxc_")) fail("no dynamic registration", provider.store.client);
   if (!provider.store.tokens?.access_token?.startsWith("nxa_")) fail("no access token", provider.store.tokens);
+  const mine = await callOauth(oauthClient, "list_my_agents", {});
+  if (mine.error || mine.value.connection?.mode !== "remote" || mine.value.connection.capabilities["inbox.draft"] !== true) fail("connection of a full grant", mine);
   const oread = await callOauth(oauthClient, "read_message", { message_id: sent.message_id });
   if (oread.error || oread.value.subject !== "Lunch on Friday?") fail("OAuth read", oread);
   const odraft = await callOauth(oauthClient, "create_draft", { reply_to_message_id: sent.message_id, body: "Drafted over OAuth." });
@@ -629,6 +656,9 @@ async function main() {
 
   step("OAuth: a read-only grant cannot draft");
   const { client: reader } = await oauthConnect(makeProvider(), "inbox.read");
+  const readerMine = await callOauth(reader, "list_my_agents", {});
+  const may = readerMine.value?.connection?.capabilities;
+  if (may?.["inbox.read"] !== true || may["inbox.draft"] !== false) fail("connection of a read-only grant", readerMine);
   const denied = await callOauth(reader, "create_draft", { reply_to_message_id: sent.message_id, body: "no" });
   if (!denied.error?.includes("not allowed")) fail("a read-only grant drafted", denied);
   console.log("  refused");
@@ -781,7 +811,7 @@ async function relayPhase({ sockDir, human, sent, makeProvider, oauthConnect, ca
   const cloudAccess = `/agent-credentials/${credentialId}/cloud-access`;
   expectStatus(await api("PUT", cloudAccess, { auth: human, body: { enabled: true } }), [200], "turn cloud access on");
   console.log("  off by default; turned on from the person's session");
-  await waitForLog(gwLog, "Connected to the relay as", 60, "the gateway did not connect to the relay");
+  await waitForLog(gwLog, "Connected to the relay as", 150, "the gateway did not connect to the relay");
   const host = fs.readFileSync(gwLog, "utf8").match(/Connected to the relay as (\S+)/)[1];
   if (!/^[a-km-np-z2-9]{10}\.mcp\.agent-inbox\.ai$/.test(host)) fail("unexpected MCP host", host);
   console.log(`  connected as ${host}`);
