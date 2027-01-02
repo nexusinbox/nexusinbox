@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docs/57 順番4: 直してから、また使えるまで（案）</title>
+<style>
+/* The app's own colours and sizes (apps/web/app/globals.css). */
+:root{--fs-xs:12px;--fs-sm:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:20px;--bg:#edf3fc;--surface:#fff;--surface-alt:#f4f8fe;--surface-hover:#e6effd;--line:#b3c5df;--line-strong:#a4b7d2;--text:#0b1938;--text-muted:#354867;--primary-text:#064fbe;--danger:#b91c1c;--ok:#096438;--warn:#864708;--warn-soft:#fdf1dc;--ok-soft:#e3f3ea;--btn-bg:linear-gradient(135deg,#064fc4,#4134bf);--btn-text:#fff;--btn-ring:none}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0a0b14;--surface:#12131f;--surface-alt:#171828;--surface-hover:#1a1b2e;--line:#2a2b3e;--line-strong:#44465f;--text:#e0e0f0;--text-muted:#9a9ab8;--primary-text:#00f0ff;--danger:#ff5252;--ok:#00e676;--warn:#ffd700;--warn-soft:#2c2812;--ok-soft:#0b2b20;--btn-bg:#0a0b14;--btn-text:#e0e0f0;--btn-ring:inset 0 0 0 1px #00f0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-sm)/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:var(--fs-xl);margin:0 0 6px}
+h2{font-size:var(--fs-lg);margin:34px 0 4px}
+p{margin:0}
+.note{color:var(--text-muted)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.bar button[aria-pressed="true"]{background:var(--surface-hover);font-weight:700}
+.screen{margin-top:12px}
+.screen.phone{max-width:375px}
+.btn{border:1px solid var(--line-strong);background:transparent;border-radius:18px;min-height:36px;padding:0 16px;color:var(--primary-text);font:500 var(--fs-sm)/1.3 inherit;font-family:inherit;font-size:var(--fs-sm);cursor:pointer;display:inline-flex;align-items:center}
+.btn.primary{background:var(--btn-bg) border-box;box-shadow:var(--btn-ring);border-color:transparent;color:var(--btn-text)}
+.link{border:0;background:none;color:var(--primary-text);font:inherit;padding:6px 0;cursor:pointer}
+.panel{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:16px}
+.title{font-weight:600;margin-bottom:4px}
+.ai{border-top:1px solid var(--line);padding:12px 0}
+.ai:last-of-type{padding-bottom:4px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.top strong{font-size:var(--fs-md)}
+.state{display:flex;gap:7px;align-items:baseline;margin-top:2px}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.dot.warn{background:var(--warn)}
+.dot.off{background:var(--text-muted)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+details{margin-top:4px}
+summary{color:var(--primary-text);cursor:pointer;padding:6px 0;width:fit-content}
+dl{display:grid;grid-template-columns:8.5em 1fr;gap:4px 12px;margin:4px 0 8px}
+dt{color:var(--text-muted)}
+dd{margin:0}
+ol{margin:6px 0 0;padding-left:1.5em}
+li{margin:3px 0}
+code{background:var(--surface-alt);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.help{background:var(--surface-alt);border-radius:10px;padding:10px 14px;margin-top:10px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text-muted)}
+.warnbox{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 12px;margin:8px 0}
+.home{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.home>div{flex:1 1 260px}
+.perm{display:flex;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.y{color:var(--ok);font-weight:700}.n{color:var(--danger);font-weight:700}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;vertical-align:top;border-top:1px solid var(--line);padding:7px 10px 7px 0}
+th{color:var(--text-muted);font-weight:500}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--primary-text);outline-offset:2px}
+.sub{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.word{font:700 24px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.12em;margin:2px 0 8px}
+.okbox{background:var(--ok-soft);color:var(--ok);border-radius:10px;padding:8px 12px;margin:8px 0}
+.req{white-space:pre-wrap;background:var(--surface-alt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+.ans{display:grid;gap:8px;margin-top:8px;max-width:420px}
+.ans .btn{justify-content:flex-start;text-align:left;padding:8px 16px}
+ul{margin:6px 0 0;padding-left:1.4em}
+</style>
+</head>
+<body>
+<main>
+<h1>直してから、また使えるまで（案）</h1>
+<p class="note">docs/57 の順番4。名前・時刻・合言葉は見本です。まだ実装していません。</p>
+<div class="bar">
+  <button class="btn" type="button" id="theme" aria-pressed="false">ダーク表示</button>
+  <button class="btn" type="button" id="phone" aria-pressed="false">スマホ幅</button>
+</div>
+
+<h2>1. 止まった接続を直す</h2>
+<p class="note">「つながっている AI」の中です。状態を選ぶと切り替わります。直ると、画面を開いたままで「直った直後」に変わります。</p>
+<div class="bar" id="t1" role="group" aria-label="直す"></div>
+<div class="screen"><div class="panel" id="p1" aria-live="polite"></div></div>
+
+<h2>2. 使えるか確かめる</h2>
+<p class="note">「使えるか確かめる」を押すと、その AI の欄の中に開きます。画面のボタンも押せます。</p>
+<div class="bar" id="t2" role="group" aria-label="確かめる"></div>
+<div class="screen"><div class="panel" id="p2" aria-live="polite"></div></div>
+
+<h2>3. 止まっていた間の分を頼む</h2>
+<p class="note">1 通を読めたあとにだけ出します。頼むかどうかは本人が決めます。</p>
+<div class="screen"><div class="panel">
+  <p class="title">止まっていた間の連絡を、見てもらいますか</p>
+  <p>AI は、止まっていた間に届いた連絡を自分では見直しません。頼むと、新しい 5 通までを読みます。</p>
+  <div class="acts"><button class="btn primary" type="button">「私が決めることはある？」をコピー</button></div>
+  <details><summary>毎朝の報告などを、AI に任せているとき</summary>
+    <ul><li>予定どおり動いたかは、NexusInbox からは分かりません。AI のアプリで確かめてください。</li><li>動く時刻に、パソコンが起動していて、ネットにつながっている必要があります。</li><li>予定は AI のアプリに残っています。登録し直すと、二重になることがあります。</li></ul>
+  </details>
+</div></div>
+
+<h2>4. AI に渡すお願い文</h2>
+<div class="bar" id="t4" role="group" aria-label="お願い文"></div>
+<div class="screen"><div class="panel" id="p4"></div></div>
+
+<h2>5. 決めてほしいこと</h2>
+<div class="screen"><div class="panel"><table>
+<tr><th style="width:42%">項目</th><th>おすすめ</th></tr>
+<tr><td>確かめる場所</td><td>その AI の欄の中。初回設定には戻さない。</td></tr>
+<tr><td>確かめる順番</td><td>先に接続だけ、次に 1 通。接続だけで終えてもよい。</td></tr>
+<tr><td>テストの 1 通</td><td>自分宛ての普通のメッセージ。日程の依頼にはしないので、「あなたの判断が必要」に残らない。</td></tr>
+<tr><td>確かめた結果の保存</td><td>しない。画面を閉じると消える。合言葉も記録しない。</td></tr>
+<tr><td>受信箱の照合</td><td>接続を確かめる文にも残す（指示書の文案では抜けています）。違う受信箱につながっていても気づけるように。</td></tr>
+</table></div></div>
+</main>
+<script>
+const P='<button class="btn primary" type="button"',B='<button class="btn" type="button"';
+const go=k=>` data-go="${k}"`;
+const ai=(tone,state,body,right="読む・下書き")=>`<p class="title">つながっている AI</p><div class="ai"><div class="top"><strong>Muse</strong><span class="note">${right}</span></div><p class="state"><span class="dot ${tone}"></span><span>${state}</span></p>${body}</div>`;
+const more='<details><summary>くわしく</summary><p class="note">（期限・パソコン名・「この AI を切る」。今と同じです）</p></details>';
+const foot='<div class="foot"><span>たった今、確認しました</span><button class="link" type="button">もう一度確認</button></div>';
+const check=`<div class="acts">${B}>使えるか確かめる</button></div>`;
+const S1={
+"ふだん":ai("","使えます",check+more)+foot,
+"パソコンが止まっている":ai("warn","パソコンと通信できていません（最後は 3 時間前）",'<div class="help"><b>上から順に確かめてください</b><ol><li>パソコンの電源が入っていて、スリープしていない</li><li>インターネットにつながっている</li><li>ターミナルで、次のコマンドを実行する: <code>nexusinbox start</code></li></ol><p class="note" style="margin-top:6px">AI の許可は残っています。つなぎ直しは要りません。</p></div><p class="note" style="margin-top:8px">動き出すと、この表示が自動で変わります。</p>'+more)+foot,
+"パソコンが直った直後":ai("","使えます",'<p class="okbox" role="status"><b>パソコンと、また通信できるようになりました。</b><br>AI の設定は、そのままで大丈夫です。</p>'+`<div class="acts">${P}>使えるか確かめる</button></div>`+more)+foot,
+"切れた":ai("off","30 日使われなかったので、接続が切れました。",`<div class="help"><b>つなぎ直す</b><ol><li>この URL をコピーする<br><code>https://k3x9q7.mcp.agent-inbox.ai/mcp</code> <button class="link" type="button">コピー</button></li><li>Muse の接続の設定で、その URL につなぐ</li><li>開いた画面で、つなぐ先が「仕事用」か確かめて「許可する」を押す</li></ol></div><p class="note" style="margin-top:8px" role="status">Muse からの許可を待っています。届くと、この表示が自動で変わります。</p><div class="acts">${B}>お知らせを閉じる</button></div>`,"切れています")+foot,
+"つなぎ直した直後":ai("","使えます",'<p class="okbox" role="status"><b>Muse を、つなぎ直しました。</b><br>できること: 読む・下書き（送信はできません）</p>'+`<div class="acts">${P}>使えるか確かめる</button></div>`+more)+foot
+};
+const open=b=>ai("","使えます",`<div class="sub"><p class="title">使えるか確かめる</p>${b}</div>`);
+const answers=`<p style="margin-top:12px">Muse は、どう答えましたか？</p><div class="ans">${B}${go("2. 1 通だけ読む")}>受信箱が一致した</button>${B}${go("ツールがない")}>「NexusInbox のツールがない」と言われた</button>${B}${go("確かめられない")}>「いまは確かめられない」と言われた</button>${B}${go("受信箱が違う")}>受信箱が違う、または許可が要ると言われた</button></div>`;
+const back=`<div class="acts">${P}${go("1. 接続だけ")}>もう一度確かめる</button></div>`;
+const S2={
+"1. 接続だけ":open(`<p><b>1 / 2　接続だけを確かめる</b></p><p class="note">受信箱は開きません。文をコピーして、Muse に貼ってください。</p><div class="acts">${P}>接続を確かめる文をコピー</button></div><details><summary>お願い文を見る</summary><p class="note">（下の 4 に全文があります）</p></details>${answers}`),
+"2. 1 通だけ読む":open(`<p><b>2 / 2　1 通だけ読んでもらう</b></p><p class="note">自分宛てにテストを 1 通送り、Muse がその 1 通だけを読めるか確かめます。</p><div class="acts">${P}${go("答えを待つ")}>テストを送る</button>${B}>ここまでにする</button></div>`),
+"答えを待つ":open(`<p><b>2 / 2　1 通だけ読んでもらう</b></p><p class="note" style="margin-top:8px">今回の合言葉</p><p class="word">K7MQ4T</p><div class="acts">${P}>読んでもらう文をコピー</button></div><p style="margin-top:12px">Muse が答えた合言葉は？</p><div class="acts">${B}${go("読めた")}>一致した</button>${B}${go("読めない")}>違う・読めない</button></div>`),
+"読めた":open(`<p class="okbox" role="status"><b>Muse は、受信箱を読めます。</b><br>合言葉が一致しました（あなたが確認）。</p><p class="note">下書きは、まだ確かめていません。使うときに、ホームに下書きが出れば使えています。</p><div class="acts">${P}>閉じる</button>${B}${go("答えを待つ")}>新しいテストを送る</button></div><p class="note" style="margin-top:8px">新しいテストを送ると、この結果は消えます。</p>`),
+"読めない":open(`<p class="warnbox">まだ確かめられていません。</p><p><b>次にすること:</b> 新しいテストを送って、新しい文を Muse に貼ってください。前の合言葉を答えていることがあります。</p><div class="acts">${P}${go("答えを待つ")}>新しいテストを送る</button></div><details><summary>それでも読めないとき</summary><ul><li>パソコンが起動していて、スリープしていない</li><li>Muse で新しい会話を開いて、もう一度貼る</li></ul></details>`),
+"ツールがない":open(`<p class="warnbox">Muse の会話に、NexusInbox がまだ出ていません。</p><p><b>次にすること:</b> Muse で新しい会話を開いて、もう一度同じ文を貼ってください。</p><p class="note">許可は残っています。許可し直しても、この問題は直りません。</p>${back}<details><summary>それでも出ないとき</summary><p class="note">Muse の接続の設定で、NexusInbox がオンになっているか、一覧を更新できるかを見てください。</p></details>`),
+"確かめられない":open(`<p class="warnbox">一時的に確かめられなかっただけで、接続は切れていません。</p><p><b>次にすること:</b> 1 分ほど待って、もう一度同じ文を貼ってください。</p><p class="note">つなぎ直しは要りません。</p>${back}`),
+"受信箱が違う":open(`<p class="warnbox">Muse は、別の受信箱につながっているか、許可がまだです。</p><p><b>次にすること:</b> Muse の接続の設定で、URL がこれと同じか確かめてください。</p><p style="margin-top:6px"><code>https://k3x9q7.mcp.agent-inbox.ai/mcp</code> <button class="link" type="button">コピー</button></p><p class="note">違うときは、この URL につなぎ直します。同じときは、Muse に出ている許可の案内を進めてください。</p>${back}`),
+"このブラウザでは送れない":open(`<p><b>2 / 2　1 通だけ読んでもらう</b></p><p>「仕事用」の鍵がこのブラウザにないので、ここからはテストを送れません。</p><p class="note">接続までは確かめました。読めるかどうかは、「私が決めることはある？」を頼むと分かります。</p><div class="acts">${P}>「私が決めることはある？」をコピー</button></div>`)
+};
+const S4={
+"接続を確かめる文（新）":'<p class="note">できる操作も答えてもらい、問題があれば次にすることを 1 つだけ教えてもらいます。</p><p class="req">NexusInbox の今の接続を確認してください。使うのは list_my_agents だけです。\n\n1. 接続先の aid が {aid} と完全に一致するか\n2. connection にある、できる操作（読む・下書き）。項目がなければ「不明」とし、できないとは言わないでください\n\n一致しない、または確認できない場合は、そこで止めて、私が次にする操作を 1 つだけ教えてください。受信箱の検索、本文の読み取り、下書きの作成、送信はしないでください。終わったら、私が次の文を貼るまで待ってください。</p>',
+"いまの文":'<p class="req">NexusInbox の list_my_agents だけを使い、接続先の aid が画面の {aid} と完全に一致するか教えてください。一致しない、または確認できない場合はそこで止めてください。受信箱や本文は開かないでください。</p>',
+"「私が決めることはある？」に足す一文":'<p class="note">今の文の最後に足します。つながらなかった日を「新着なし」と言わせないためです。</p><p class="req">受信箱に接続できなかった場合は「未確認」と答え、「新着 0 件」とは言わないでください。</p>',
+"1 通を読む文":'<p>今の文のまま、変えません。</p>'
+};
+function tabs(t,p,S,first){const T=document.getElementById(t),E=document.getElementById(p);
+ const show=k=>{E.innerHTML=S[k];for(const b of T.children)b.setAttribute("aria-pressed",b.textContent===k)};
+ for(const k of Object.keys(S)){const b=document.createElement("button");b.className="btn";b.type="button";b.textContent=k;b.onclick=()=>show(k);T.append(b)}
+ E.addEventListener("click",e=>{const k=e.target.dataset?.go;if(k)show(k)});show(first)}
+tabs("t1","p1",S1,"パソコンが止まっている");tabs("t2","p2",S2,"1. 接続だけ");tabs("t4","p4",S4,"接続を確かめる文（新）");
+const press=(id,f)=>{const b=document.getElementById(id);b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);f(on)}};
+press("theme",on=>{on?document.documentElement.dataset.theme="dark":delete document.documentElement.dataset.theme});
+press("phone",on=>document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("phone",on)));
+</script>
+</body>
+</html>

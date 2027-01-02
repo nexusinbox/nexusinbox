@@ -125,7 +125,7 @@ test("a stopped computer: what to check, and no reconnecting", async ({ page }) 
   await expect(list).toContainText("つなぎ直しは要りません");
   await list.scrollIntoViewIfNeeded();
   await shot(page, "conn_silent_dark");
-  await expect(list.getByRole("button", { name: "つなぎ直す方法" })).toHaveCount(0);
+  await expect(list.getByTestId("reconnect-url")).toHaveCount(0);
   await page.goto("/");
   await expect(page.getByTestId("connection-notice-silent")).toContainText("動き出すまで、Muse は「秘書」を読めません。");
 
@@ -145,8 +145,8 @@ test("an ended connection says why; closing that touches nothing else", async ({
   await shot(page, "conn_home_phone");
   await page.getByTestId("connection-notice-ended").getByRole("link").click();
   const list = page.getByTestId("connected-ais");
-  await list.getByRole("button", { name: "つなぎ直す方法" }).click();
-  await expect(list).toContainText("「許可する」を押す");
+  await expect(list.getByTestId("reconnect-url")).toContainText(URL_);
+  await expect(list).toContainText("つなぐ先が「秘書」か確かめて「許可する」を押す");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await shot(page, "conn_ended_phone");
   await list.getByRole("button", { name: "お知らせを閉じる" }).click();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentCredential, EndedOAuthGrant, OAuthGrant } from "../api/types";
-import { connectionState, daysLeft, homeNotices } from "./ai-connections";
+import { connectionState, daysLeft, homeNotices, NOTHING_SEEN, trackRecovery } from "./ai-connections";
 
 const NOW = Date.parse("2027-01-02T00:00:00Z");
 const DAY = 86_400_000;
@@ -50,5 +50,34 @@ describe("homeNotices", () => {
     const ended = [{ id: "e", aid: "aid:1", client_name: "Claude", reason: "idle" }] as EndedOAuthGrant[];
     const kinds = homeNotices([grant({ renew_by: at(DAY) })], ended, [computer(0)], NOW).map((n) => n.kind);
     expect(kinds).toEqual(["expiring", "ended"]);
+  });
+});
+
+describe("trackRecovery", () => {
+  const silent = [computer(3 * 60_000, { cloud_serving_at: at(-3 * 60_000) })];
+
+  it("says a computer is back only once AI apps can reach it", () => {
+    let seen = trackRecovery(NOTHING_SEEN, [grant()], [], silent, NOW);
+    expect(seen).toMatchObject({ silent: ["g"], fixed: {} });
+    seen = trackRecovery(seen, [grant()], [], [computer(0, { cloud_serving_at: at(-3 * 60_000) })], NOW);
+    expect(seen).toMatchObject({ silent: ["g"], fixed: {} });
+    seen = trackRecovery(seen, [grant()], [], [computer(0, { cloud_serving_at: at(0) })], NOW);
+    expect(seen).toMatchObject({ silent: [], fixed: { g: "computer" } });
+    // Stopped again: no longer fixed.
+    expect(trackRecovery(seen, [grant()], [], silent, NOW)).toMatchObject({ silent: ["g"], fixed: {} });
+  });
+
+  it("knows the app that came back, also under a new id, and no other", () => {
+    const ended = [{ id: "e", aid: "aid:1", client_name: "Muse", reason: "idle" }] as EndedOAuthGrant[];
+    const running = [computer(0)];
+    const other = grant({ id: "g2", client_name: "Claude" });
+    let seen = trackRecovery(NOTHING_SEEN, [other], ended, running, NOW);
+    expect(seen.fixed).toEqual({});
+    seen = trackRecovery(seen, [other, grant({ id: "new" })], [], running, NOW);
+    expect(seen.fixed).toEqual({ new: "reconnected" });
+  });
+
+  it("says nothing of connections that were fine all along", () => {
+    expect(trackRecovery(NOTHING_SEEN, [grant()], [], [computer(0)], NOW)).toBe(NOTHING_SEEN);
   });
 });

@@ -6,19 +6,25 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { elapsed, parseServerTime, type CloudAccessStatus } from "../../lib/agents/agent-status";
-import { connectionState, grantComputer, type ConnectionState } from "../../lib/agents/ai-connections";
+import { connectionState, grantComputer, NOTHING_SEEN, trackRecovery, type ConnectionState } from "../../lib/agents/ai-connections";
 import {
   useAgentCredentialsQuery,
   useDeleteOAuthGrantMutation,
   useDismissOAuthNoticeMutation,
   useOAuthGrantsQuery,
 } from "../../lib/api/hooks";
-import type { AgentCredential, EndedOAuthGrant, OAuthGrant } from "../../lib/api/types";
+import type { Agent, AgentCredential, EndedOAuthGrant, OAuthGrant } from "../../lib/api/types";
 import { formatDayAndTime, formatListTimestamp } from "../../lib/format/messageTime";
 import { useTranslation } from "../../lib/i18n";
+import { CommandLine } from "./AgentSetup";
+import { ConnectionCheck } from "./ConnectionCheck";
 
-export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAccessStatus; now: number }) {
+/** While a connection is ended, look this often whether the app was allowed again. */
+const RECONNECT_POLL_MS = 10_000;
+
+export function ConnectedAIs({ agent, cloud, now }: { agent: Agent; cloud: CloudAccessStatus; now: number }) {
   const { t, locale } = useTranslation();
+  const aid = agent.aid;
   const grantsQuery = useOAuthGrantsQuery();
   const credentialsQuery = useAgentCredentialsQuery();
   const [status, setStatus] = useState("");
@@ -36,10 +42,36 @@ export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAcc
 
   // With either answer missing, what is on the screen is only what was known.
   const failed = grantsQuery.isError || credentialsQuery.isError;
-  const checking = grantsQuery.isFetching || credentialsQuery.isFetching;
   const checkedAt = Math.min(grantsQuery.dataUpdatedAt, credentialsQuery.dataUpdatedAt);
   const when = checkedAt > 0 ? formatListTimestamp(new Date(checkedAt).toISOString(), { locale }) : null;
-  const recheck = () => void Promise.all([grantsQuery.refetch(), credentialsQuery.refetch()]);
+  // Only the person's own check is shown as one, not the regular ones.
+  const [checking, setChecking] = useState(false);
+  const recheck = async () => {
+    setChecking(true);
+    await Promise.all([grantsQuery.refetch(), credentialsQuery.refetch()]);
+    setChecking(false);
+  };
+
+  const refetchGrants = grantsQuery.refetch;
+  const waiting = ended.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refetchGrants();
+    }, RECONNECT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, refetchGrants]);
+
+  const [recovery, setRecovery] = useState(NOTHING_SEEN);
+  const grantsData = grantsQuery.data;
+  const credentialsData = credentialsQuery.data;
+  useEffect(() => {
+    if (failed || !grantsData || !credentialsData) return;
+    const mine = (x: { aid: string }) => x.aid === aid;
+    setRecovery((before) =>
+      trackRecovery(before, grantsData.grants.filter(mine), (grantsData.ended ?? []).filter(mine), credentialsData.credentials, now),
+    );
+  }, [failed, grantsData, credentialsData, aid, now]);
 
   let body: ReactNode;
   if (!grantsQuery.data || !credentialsQuery.data) {
@@ -54,7 +86,10 @@ export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAcc
         {grants.map((g) => (
           <Connection
             key={g.id}
+            agent={agent}
             grant={g}
+            fixed={recovery.fixed[g.id] ?? null}
+            starting={recovery.silent.includes(g.id)}
             credentials={credentialsQuery.data.credentials}
             now={now}
             known={failed ? { at: checkedAt, when: when ?? "" } : null}
@@ -62,7 +97,7 @@ export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAcc
           />
         ))}
         {ended.map((e) => (
-          <Ended key={e.id} ended={e} onStatus={setStatus} />
+          <Ended key={e.id} ended={e} agentLabel={agent.label} url={cloud.kind === "ready" ? cloud.url : null} onStatus={setStatus} />
         ))}
       </>
     );
@@ -90,7 +125,7 @@ export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAcc
               ? t("connectedAIs.checkedNow")
               : t("connectedAIs.checked", { when })}
         </span>
-        <button type="button" className="conn-link" onClick={recheck} disabled={checking} data-testid="connected-ais-recheck">
+        <button type="button" className="conn-link" onClick={() => void recheck()} disabled={checking} data-testid="connected-ais-recheck">
           {checking ? t("connectedAIs.checking") : t("connectedAIs.recheck")}
         </button>
       </div>
@@ -101,13 +136,21 @@ export function ConnectedAIs({ aid, cloud, now }: { aid: string; cloud: CloudAcc
 const TONE = { ok: "ok", expiring: "warn", silent: "warn", unknownComputer: "off" } as const;
 
 function Connection({
+  agent,
   grant,
+  fixed,
+  starting,
   credentials,
   now,
   known,
   onStatus,
 }: {
+  agent: Agent;
   grant: OAuthGrant;
+  /** Put right while this page was open. */
+  fixed: "computer" | "reconnected" | null;
+  /** The computer answers again, but AI apps cannot reach it yet. */
+  starting: boolean;
   credentials: AgentCredential[];
   now: number;
   /** The last check failed: when the last good answer came. */
@@ -116,6 +159,7 @@ function Connection({
 }) {
   const { t, locale } = useTranslation();
   const disconnect = useDeleteOAuthGrantMutation();
+  const [checkOpen, setCheckOpen] = useState(false);
   const unknown = known !== null;
   const state = connectionState(grant, credentials, known ? known.at : now);
   const computer = grantComputer(grant, credentials);
@@ -126,6 +170,7 @@ function Connection({
     return t(`agentStatus.ago.${e.unit}`, { n: e.value });
   };
   const text = (s: ConnectionState): string => {
+    if (starting && s.kind !== "silent") return t("connectedAIs.starting");
     if (s.kind === "expiring") return t("connectedAIs.expiring", { n: s.days });
     if (s.kind === "silent") {
       return s.lastSeenAt === null ? t("connectedAIs.silentNever") : t("connectedAIs.silent", { ago: ago(s.lastSeenAt) });
@@ -144,7 +189,7 @@ function Connection({
         <span className="conn-muted">{scope}</span>
       </div>
       <p className="conn-state">
-        <span className={`home-dot ${unknown ? "unknown" : TONE[state.kind]}`} aria-hidden />
+        <span className={`home-dot ${unknown ? "unknown" : starting ? "warn" : TONE[state.kind]}`} aria-hidden />
         {known ? t("connectedAIs.stateUnknown", { when: known.when, state: text(state) }) : text(state)}
       </p>
       {!unknown && state.kind === "expiring" && until !== null ? (
@@ -163,7 +208,27 @@ function Connection({
             </li>
           </ol>
           <p className="conn-muted">{t("connectedAIs.silentKept")}</p>
+          <p className="conn-muted">{t("connectedAIs.silentWatch")}</p>
         </div>
+      ) : null}
+      {/* Once open it stays, whatever a later check says: it holds the word being compared. */}
+      {checkOpen ? (
+        <ConnectionCheck agent={agent} grant={grant} onClose={() => setCheckOpen(false)} />
+      ) : !unknown && !starting && (state.kind === "ok" || state.kind === "expiring") ? (
+        <>
+          {fixed ? (
+            <p className="conn-ok" role="status">
+              <b>{t(`connectedAIs.fixed_${fixed}`, { app: grant.client_name })}</b>
+              <br />
+              {t(`connectedAIs.fixed_${fixed}Sub`, { scope })}
+            </p>
+          ) : null}
+          <div className="conn-acts">
+            <button className={fixed ? "btn primary" : "btn"} type="button" onClick={() => setCheckOpen(true)}>
+              {t("connectionCheck.open")}
+            </button>
+          </div>
+        </>
       ) : null}
       <details>
         <summary>{t("connectedAIs.more")}</summary>
@@ -205,10 +270,20 @@ function Connection({
   );
 }
 
-function Ended({ ended, onStatus }: { ended: EndedOAuthGrant; onStatus: (text: string) => void }) {
+function Ended({
+  ended,
+  agentLabel,
+  url,
+  onStatus,
+}: {
+  ended: EndedOAuthGrant;
+  agentLabel: string;
+  /** The URL to connect to; null until cloud AIs can be used. */
+  url: string | null;
+  onStatus: (text: string) => void;
+}) {
   const { t } = useTranslation();
   const dismiss = useDismissOAuthNoticeMutation();
-  const [showHow, setShowHow] = useState(false);
   return (
     <div className="conn" data-testid="ended-ai">
       <div className="conn-top">
@@ -219,21 +294,23 @@ function Ended({ ended, onStatus }: { ended: EndedOAuthGrant; onStatus: (text: s
         <span className="home-dot off" aria-hidden />
         {t(`connectedAIs.ended_${ended.reason}`, { app: ended.client_name })}
       </p>
-      {showHow ? (
-        <div className="conn-help">
+      <div className="conn-help">
+        <b>{t("connectedAIs.reconnect")}</b>
+        {url ? (
           <ol>
-            <li>{t("connectedAIs.reconnect1")}</li>
+            <li>
+              {t("connectedAIs.reconnect1")}
+              <CommandLine command={url} testId="reconnect-url" />
+            </li>
             <li>{t("connectedAIs.reconnect2", { app: ended.client_name })}</li>
-            <li>{t("connectedAIs.reconnect3")}</li>
+            <li>{t("connectedAIs.reconnect3", { agent: agentLabel })}</li>
           </ol>
-        </div>
-      ) : null}
-      <div className="conn-acts">
-        {showHow ? null : (
-          <button className="btn primary" type="button" onClick={() => setShowHow(true)}>
-            {t("connectedAIs.reconnect")}
-          </button>
+        ) : (
+          <p>{t("connectedAIs.reconnectFirst")}</p>
         )}
+      </div>
+      {url ? <p className="conn-muted">{t("connectedAIs.reconnectWatch", { app: ended.client_name })}</p> : null}
+      <div className="conn-acts">
         <button
           className="btn"
           type="button"

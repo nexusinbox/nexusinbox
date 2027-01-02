@@ -312,7 +312,7 @@ export function AgentStatusCard({
           <AiSend agent={agent} />
         </Row>
       ) : null}
-          <ConnectedAIs aid={agent.aid} cloud={cloud} now={now} />
+          <ConnectedAIs key={agent.aid} agent={agent} cloud={cloud} now={now} />
         </Fold>
         <Fold
           title={devices.length > 0 ? t("agentFlow.devices", { n: devices.length }) : t("agentStatus.devices")}

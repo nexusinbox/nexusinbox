@@ -6277,7 +6277,7 @@ button.dm-link { padding: 0; border: 0; background: none; font-family: inherit; 
 .conn-help { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--surface-alt); }
 .conn-help ol { margin: 4px 0; padding-left: 1.5em; }
 .conn-help li { margin: 3px 0; }
-.conn-help code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.conn-help li > code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; }
 .conn-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .conn-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); padding-top: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
 .conn-link { min-height: 36px; padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; }
@@ -6286,3 +6286,13 @@ button.dm-link { padding: 0; border: 0; background: none; font-family: inherit; 
 .conn-home { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; }
 .conn-home > div { flex: 1 1 260px; min-width: 0; }
 .conn-home p { margin: 2px 0 0; }
+.conn-help .conn-warn, .conn-help p { margin-top: 4px; }
+.conn p.conn-ok { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--ok-soft); color: var(--ok); }
+.conn-check { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.conn-check .item-title { outline: none; }
+.conn-check p.conn-warn { margin: 8px 0; }
+.conn-check p.conn-q { margin-top: 12px; }
+.conn-help + .conn-muted, .conn-acts + .conn-muted, .conn-check div + .conn-muted { margin-top: 8px !important; }
+.conn-check ul { margin: 4px 0 0; padding-left: 1.4em; }
+.conn-answers { display: grid; gap: 8px; max-width: 420px; margin-top: 8px; }
+.conn-answers .btn { height: auto; min-height: 40px; padding: 8px 16px; justify-content: flex-start; text-align: left; white-space: normal; }

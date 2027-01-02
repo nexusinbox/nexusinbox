@@ -25,28 +25,29 @@ export type SendEncryptedMessage = (payload: {
   nonce: string;
   signing: SendSigning;
   threadId: string | null;
-  contentType: string;
+  contentType?: string;
   senderEncryptedKey?: string;
   encryptedKeys?: KeyWrap[];
   senderEncryptedKeys?: KeyWrap[];
 }) => Promise<{ message_id: string }>;
 
+type Outgoing = {
+  senderDid: string;
+  /** The sending agent (signature v2 names it, docs/40 §14.2). */
+  senderAid?: string;
+  signingPrivateKey: CryptoKey;
+  /** Whom to wrap for, checked against the recipient's device list (planSend, docs/40 §12). */
+  plan: SendPlan;
+  /** The sender's own encryption key, so it can read the message later (docs/35 §5). */
+  senderEncryptionKey?: string;
+  subject: string;
+  body: string;
+  /** Called once the message is encrypted and signed, before sending. */
+  onSending?: () => void;
+};
+
 export async function sendScheduleProposal(
-  input: {
-    senderDid: string;
-    /** The sending agent (signature v2 names it, docs/40 §14.2). */
-    senderAid?: string;
-    signingPrivateKey: CryptoKey;
-    /** Whom to wrap for, checked against the recipient's device list (planSend, docs/40 §12). */
-    plan: SendPlan;
-    /** The sender's own encryption key, so it can read the message later (docs/35 §5). */
-    senderEncryptionKey?: string;
-    subject: string;
-    body: string;
-    payload: ScheduleProposePayload;
-    /** Called once the message is encrypted and signed, before sending. */
-    onSending?: () => void;
-  },
+  input: Outgoing & { payload: ScheduleProposePayload },
   send: SendEncryptedMessage,
 ): Promise<{ messageId: string; proposeId: string }> {
   const protocolBlock: A2AProtocolBlock = {
@@ -61,10 +62,15 @@ export async function sendScheduleProposal(
     body: input.body,
     protocol: protocolBlock,
   };
+  const messageId = await sendText({ ...input, body: JSON.stringify(a2aPayload) }, send, A2A_CONTENT_TYPE);
+  return { messageId, proposeId: protocolBlock.id };
+}
 
+/** Encrypt, sign and send `body` as a new thread; an ordinary message unless `contentType` says otherwise. */
+export async function sendText(input: Outgoing, send: SendEncryptedMessage, contentType?: string): Promise<string> {
   const contentKey = generateContentKey();
   const encSubject = await encryptEnvelopeText(input.subject, { contentKey });
-  const encBody = await encryptEnvelopeText(JSON.stringify(a2aPayload), { contentKey });
+  const encBody = await encryptEnvelopeText(input.body, { contentKey });
   const recipientDid = input.plan.recipient.did;
   const wrapped = await wrapContentKeyForRecipient(contentKey, input.plan.recipient.encryption_public_key);
   const senderEncryptedKey = await wrapContentKeyForSender(
@@ -84,10 +90,10 @@ export async function sendScheduleProposal(
     signing: sendSigning(input.signingPrivateKey, input.plan, input.senderAid),
     // New thread — the server assigns the id.
     threadId: null,
-    contentType: A2A_CONTENT_TYPE,
+    contentType,
     senderEncryptedKey,
     encryptedKeys,
     senderEncryptedKeys,
   });
-  return { messageId: sent.message_id, proposeId: protocolBlock.id };
+  return sent.message_id;
 }

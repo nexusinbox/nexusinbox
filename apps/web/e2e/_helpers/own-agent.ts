@@ -8,10 +8,10 @@ import { mockNexusInboxBackend } from "./mocks";
 export const OWN_AID = "aid:ai:01E2EFIRSTHOME01";
 
 type Row = Record<string, unknown> & { id: string; sender_did: string; recipient_did: string };
-export type State = { agent: Record<string, unknown> | null; rows: Row[]; envelopes: Record<string, Record<string, unknown>>; patches: unknown[] };
+export type State = { agent: Record<string, unknown> | null; rows: Row[]; envelopes: Record<string, Record<string, unknown>>; patches: unknown[]; contentTypes: Record<string, string> };
 
 export async function mockOwnAgent(page: Page): Promise<State> {
-  const state: State = { agent: null, rows: [], envelopes: {}, patches: [] };
+  const state: State = { agent: null, rows: [], envelopes: {}, patches: [], contentTypes: {} };
   const now = new Date().toISOString();
   await page.addInitScript(() => localStorage.setItem("nexusinbox-locale", "ja"));
   await mockNexusInboxBackend(page);
@@ -71,6 +71,7 @@ export async function mockOwnAgent(page: Page): Promise<State> {
       const body = r.request().postDataJSON();
       const id = `00000000-0000-0000-0000-00000000000${state.rows.length + 1}`;
       state.envelopes[id] = { ...body.envelope, sender_did: body.sender_did, recipient_did: body.recipient_did };
+      state.contentTypes[id] = body.envelope.metadata?.content_type;
       state.rows.unshift({
         id,
         sender_did: body.sender_did,
@@ -90,7 +91,7 @@ export async function mockOwnAgent(page: Page): Promise<State> {
       return r.fulfill({ status: 202, json: { message_id: id, status: "accepted" } });
     }
     const content = url.pathname.match(/\/messages\/([^/]+)\/content$/);
-    if (content) return r.fulfill({ json: { ...state.envelopes[content[1]], thread_id: null, content_type: "application/vnd.nexusinbox.a2a+json" } });
+    if (content) return r.fulfill({ json: { ...state.envelopes[content[1]], thread_id: null, content_type: state.contentTypes[content[1]] } });
     const folder = url.searchParams.get("folder") ?? "inbox";
     const rows = folder === "inbox" || folder === "sent" ? state.rows : [];
     return r.fulfill({ json: { messages: rows, total: rows.length, page: 1, per_page: 100 } });
