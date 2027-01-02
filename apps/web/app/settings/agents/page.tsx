@@ -823,9 +823,10 @@ export default function AgentsSettingsPage() {
                 ) : null}
 
                 <div className="ap-cols">
-                <AgentCardEditor key={activeAgent.id} agent={activeAgent} />
+                {/* Siblings: the same key on both would leave the last agent's card behind. */}
+                <AgentCardEditor key={`card-${activeAgent.id}`} agent={activeAgent} />
 
-                <AgentStatusCard key={activeAgent.id} agent={activeAgent}>
+                <AgentStatusCard key={`status-${activeAgent.id}`} agent={activeAgent}>
                 <Fold title={t("agentFlow.details")} open={detailsOpen} onToggle={setDetailsOpen} testId="agent-details">
                 <div className="panel" data-testid="agent-address">
                   <p className="item-title">{t("agentFlow.address")}</p>

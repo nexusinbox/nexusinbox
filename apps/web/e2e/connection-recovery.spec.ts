@@ -170,3 +170,17 @@ test("a failed new test keeps nothing of the last one", async ({ page }) => {
   await expect(check.getByRole("alert")).toBeVisible();
   await expect(check.getByTestId("check-word")).toHaveCount(0);
 });
+
+test("a computer that comes back is said so with the check open too", async ({ page }) => {
+  const { link, list, recheck } = await setup(page);
+  await list.getByRole("button", { name: "使えるか確かめる" }).click();
+  await expect(page.getByTestId("connection-check")).toBeVisible();
+  link.seen = link.serving = 3 * 3_600_000;
+  await recheck();
+  await expect(list).toContainText("パソコンと通信できていません");
+  link.seen = link.serving = 0;
+  await recheck();
+  await expect(list).toContainText("また通信できるようになりました");
+  await expect(page.getByTestId("connection-check")).toBeVisible();
+  await shot(page, "rec_fixed_open");
+});

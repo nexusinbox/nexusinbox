@@ -157,6 +157,8 @@ jobs:
               - '.github/workflows/ci.yml'
             signer:
               - 'services/signer-daemon/**'
+              - 'scripts/run_noninteractive_stack.sh'
+              - 'scripts/start_at_login.test.mjs'
               - 'tests/vectors/**'
               - '.github/workflows/ci.yml'
             gateway:
@@ -344,6 +346,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
       - run: cargo test
+      - run: node --test ../../scripts/start_at_login.test.mjs
 
   rust-agent-gateway:
     needs: changes

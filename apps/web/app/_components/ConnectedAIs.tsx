@@ -162,6 +162,7 @@ function Connection({
   const [checkOpen, setCheckOpen] = useState(false);
   const unknown = known !== null;
   const state = connectionState(grant, credentials, known ? known.at : now);
+  const usable = !unknown && !starting && (state.kind === "ok" || state.kind === "expiring");
   const computer = grantComputer(grant, credentials);
   const until = parseServerTime(grant.renew_by);
   const scope = grant.scope.includes("inbox.draft") ? t("connectedAIs.readAndDraft") : t("connectedAIs.readOnly");
@@ -211,24 +212,22 @@ function Connection({
           <p className="conn-muted">{t("connectedAIs.silentWatch")}</p>
         </div>
       ) : null}
+      {usable && fixed ? (
+        <p className="conn-ok" role="status">
+          <b>{t(`connectedAIs.fixed_${fixed}`, { app: grant.client_name })}</b>
+          <br />
+          {t(`connectedAIs.fixed_${fixed}Sub`, { scope })}
+        </p>
+      ) : null}
       {/* Once open it stays, whatever a later check says: it holds the word being compared. */}
       {checkOpen ? (
         <ConnectionCheck agent={agent} grant={grant} onClose={() => setCheckOpen(false)} />
-      ) : !unknown && !starting && (state.kind === "ok" || state.kind === "expiring") ? (
-        <>
-          {fixed ? (
-            <p className="conn-ok" role="status">
-              <b>{t(`connectedAIs.fixed_${fixed}`, { app: grant.client_name })}</b>
-              <br />
-              {t(`connectedAIs.fixed_${fixed}Sub`, { scope })}
-            </p>
-          ) : null}
-          <div className="conn-acts">
-            <button className={fixed ? "btn primary" : "btn"} type="button" onClick={() => setCheckOpen(true)}>
-              {t("connectionCheck.open")}
-            </button>
-          </div>
-        </>
+      ) : usable ? (
+        <div className="conn-acts">
+          <button className={fixed ? "btn primary" : "btn"} type="button" onClick={() => setCheckOpen(true)}>
+            {t("connectionCheck.open")}
+          </button>
+        </div>
       ) : null}
       <details>
         <summary>{t("connectedAIs.more")}</summary>

@@ -195,6 +195,7 @@ start() {
   # Set up to start at login: start it the same way, no passphrase asked.
   # Say "Started" only once both programs are seen running (docs/41 §5.2.1).
   if [ "${FROM_KEYCHAIN:-0}" != 1 ] && [ -n "$AGENT_DIR" ] && [ "$(uname)" = Darwin ] && autostart_is_on; then
+    echo "Starting. This can take up to a minute..."
     if start_at_login_job; then
       echo "Started (this agent starts at login; see: $SELF_NAME status $AGENT_DIR)"
       return 0
@@ -324,7 +325,7 @@ supervise() {
 # keychain (only nexusinbox-signer may read it without macOS asking) and a
 # LaunchAgent runs `run <dir>` at login.
 launch_label() {
-  printf 'ai.nexusinbox.%s' "$(basename -- "$AGENT_DIR" | tr -c 'A-Za-z0-9._-\n' '-')"
+  printf 'ai.nexusinbox.%s' "$(basename -- "$AGENT_DIR" | tr -c 'A-Za-z0-9._\n-' '-')"
 }
 launch_plist() {
   printf '%s/Library/LaunchAgents/%s.plist' "$HOME" "$(launch_label)"
@@ -348,8 +349,13 @@ wait_job_unloaded() {
 both_running() {
   is_running "$(read_pid "$SIGNER_PID_FILE" || true)" && is_running "$(read_pid "$GATEWAY_PID_FILE" || true)"
 }
+job_has_process() {
+  launchctl print "gui/$(id -u)/$(launch_label)" 2>/dev/null | grep -q '^[[:space:]]*pid = '
+}
 # Load (or kick) the start-at-login job and wait until both programs run,
-# then look once more a moment later. Fails if they do not stay up.
+# then look once more a moment later. Opening the keys can take a while, so
+# wait as long as the job itself does (120 s for the signer); once the job
+# has stopped, or never got going, that is a failure and is said at once.
 start_at_login_job() {
   wait_job_unloaded
   if ! launchctl bootstrap "gui/$(id -u)" "$(launch_plist)" 2>/dev/null; then
@@ -357,9 +363,15 @@ start_at_login_job() {
     launchctl kickstart "gui/$(id -u)/$(launch_label)" 2>/dev/null || true
   fi
   i=0
+  seen=0
   until both_running; do
     i=$((i + 1))
-    [ "$i" -ge 30 ] && return 1
+    [ "$i" -ge 300 ] && return 1
+    if job_has_process; then
+      seen=1
+    elif [ "$seen" = 1 ] || [ "$i" -ge 20 ]; then
+      return 1
+    fi
     sleep 0.5
   done
   sleep 2

@@ -328,3 +328,22 @@ test("a stranger's name says who wrote it, and nobody is made to give one", asyn
   await open("Luna");
   await expect(head.locator(".dm-sub")).toHaveText("未登録の相手");
 });
+
+test("choosing another agent leaves nothing of the last one", async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setup(page);
+  const other = { ...SEED_AGENT, id: "00000000-0000-0000-0000-0000000000f2", did: "did:key:zE2EOther", aid: "aid:ai:01E2EOTHER", label: "仕事用" };
+  await page.route("**/api/agents", (r) => r.fulfill({ json: { agents: [{ ...SEED_AGENT, label: "秘書" }, other] } }));
+  await seedAuthSessionCookie(context, baseURL);
+  await page.goto("/settings/agents");
+  const card = page.getByTestId("contact-card");
+  await expect(card).toContainText("秘書");
+  for (const name of ["仕事用", "秘書", "仕事用"]) {
+    await page.locator(".dm-row").filter({ hasText: name }).click();
+    await expect(page.locator(".ap-name")).toHaveText(name);
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(name);
+    await expect(page.locator(".ap-cols > *")).toHaveCount(2);
+  }
+  await shot(page, "switched_agent");
+});
