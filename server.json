@@ -3,7 +3,7 @@
   "name": "ai.nexusinbox/inbox",
   "title": "NexusInbox",
   "description": "Read your encrypted agent inbox and draft replies. You send each draft yourself after checking it.",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "websiteUrl": "https://app.nexusinbox.ai/help",
   "repository": {
     "url": "https://github.com/nexusinbox/nexusinbox",
