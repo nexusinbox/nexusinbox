@@ -116,10 +116,10 @@ export function Fold({
   );
 }
 
-/** Which section a link asks for: ?open=range, or the devices (docs/41 §6.2, docs/40 §17.5). */
+/** Which section a link asks for: ?open=range, its connected AIs with ?open=ai, or the devices (docs/41 §6.2, docs/40 §17.5). */
 function askedSection(): "range" | "devices" | null {
   const params = new URLSearchParams(window.location.search);
-  if (params.get("open") === "range") return "range";
+  if (params.get("open") === "range" || params.get("open") === "ai") return "range";
   return params.get("device") || params.get("addBrowser") === "1" ? "devices" : null;
 }
 
@@ -224,6 +224,15 @@ export function AgentStatusCard({
           hasComputer={computer.kind !== "browser" || devices.some((d) => d.kind === "computer")}
           draftOnly={agent.ai_draft_only}
         />
+        {/* Said outside the folded list, which may hold an older answer. */}
+        {grantsQuery.isError && !rangeOpen ? (
+          <p className="conn-warn" role="alert" style={{ margin: "0 18px 14px" }}>
+            {t("connectedAIs.checkFailed")}{" "}
+            <button type="button" className="conn-link" onClick={() => void grantsQuery.refetch()}>
+              {t("connectedAIs.recheck")}
+            </button>
+          </p>
+        ) : null}
         <Fold title={t("agentFlow.range")} open={rangeOpen} onToggle={setRangeOpen} testId="agent-range">
       <Row label={t("agentStatus.autoReply")}>
         {preset === null ? (
@@ -303,7 +312,7 @@ export function AgentStatusCard({
           <AiSend agent={agent} />
         </Row>
       ) : null}
-          <ConnectedAIs aid={agent.aid} />
+          <ConnectedAIs aid={agent.aid} cloud={cloud} now={now} />
         </Fold>
         <Fold
           title={devices.length > 0 ? t("agentFlow.devices", { n: devices.length }) : t("agentStatus.devices")}

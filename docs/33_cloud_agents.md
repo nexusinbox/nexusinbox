@@ -164,7 +164,7 @@
   - `GET /oauth/authorize/info` と `POST /oauth/authorize` (人のセッション)。戻り先は登録と完全一致 (ループバックだけはポート違いを許す)、PKCE は S256 だけ、`state` は 512 文字まで。同じアプリと同じパソコンへの許可は、新しい許可で置き換える。置き換わるのはアプリがコードを交換したとき (それまでは前の接続が使える。2027-01-02、docs/57 P0-1)
   - `POST /oauth/token`: 認可コード (10 分、一度だけ。二度目が来たらその許可を止める) と、リフレッシュ (使うたびに入れ替え、古いものが戻ってきたら許可を止める。答えが届かなかったときのため、60 秒以内なら一度使ったものでも取り直せる)。アクセストークンは 1 時間
   - `POST /oauth/introspect` (パソコンのエージェントトークン): 自分のエージェント宛てのトークンだけを有効と答える。30 日使われていない許可は無効
-  - `POST /oauth/revoke`、`GET/DELETE /oauth/grants`、`POST /mcp-resources` (パソコンの MCP の URL。API が `https://<id>.mcp.nexusinbox.ai/mcp` を割り当てる。手元の確かめだけ、`AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true` でループバックの URL を名乗れる)
+  - `POST /oauth/revoke`、`GET/DELETE /oauth/grants`、`POST /oauth/grants/:id/dismiss` (終わったお知らせを閉じるだけ。docs/57 P0-3)、`POST /mcp-resources` (パソコンの MCP の URL。API が `https://<id>.mcp.nexusinbox.ai/mcp` を割り当てる。手元の確かめだけ、`AGENT_INBOX_MCP_ALLOW_LOCAL_RESOURCES=true` でループバックの URL を名乗れる)
   - 保持ジョブ: 期限切れのコードとトークン、終わった許可 (切って 30 日、使わず 60 日)、誰もつながなかった登録 (30 日) を消す
   - 許可・切断は操作履歴に `oauth_grant_created` / `oauth_grant_revoked` で残す
 - ゲートウェイ: 起動時に MCP の URL を API に登録し、`/.well-known/oauth-protected-resource[/mcp]` で API を案内する。トークンが無い・無効なら 401 と `resource_metadata`。届いたトークンは introspection で確かめ (有効なら 60 秒、無効なら 10 秒覚える。API に確かめられないときは 401 ではなく 503。docs/57 P0-2)、`aud` が自分の URL と一致するものだけ通す。下書きは `inbox.draft` が要る。手元の確かめ用の固定トークンは `--mcp-token-file` のときだけ
@@ -279,7 +279,7 @@ API は `AGENT_INBOX_MCP_RESOURCE_DOMAIN=mcp.agent-inbox.ai` で URL を割り�
   - `PUT /agent-credentials/:id/cloud-access {enabled}` (人のセッションだけ、自分の・有効な・パソコンが鍵を持つ credential だけ)。オフにすると、その credential の MCP URL への許可をまとめて取り消し、件数を返す。操作履歴に `cloud_access_enabled` / `cloud_access_disabled`。中継の鍵が API に無ければオンにできない (503)
   - `POST /mcp-resources/relay-status {serving}` (パソコンのエージェントトークン): オンかどうかを返し、オンで `serving` なら `cloud_serving_at` を更新する
   - `POST /mcp-resources/relay-ticket` は、オンのときだけ入場券を出す (オフなら 403)
-  - `GET /agent-credentials` に `cloud_access`、`cloud_url` (中継のドメインの URL だけ)、`cloud_serving_at`。`GET /oauth/grants` に `resource`
+  - `GET /agent-credentials` に `cloud_access`、`cloud_url` (中継のドメインの URL だけ)、`cloud_serving_at`。`GET /oauth/grants` に `resource`。2027-01-02 に `credential_id`、`renew_by` (このまま使わなければ切れる時刻)、`ended` (本人が切ったもの以外で終わった接続と理由)、`checked_at` を追加 (migration 0045、docs/57 P0-3)
 - ゲートウェイ: `--mcp-relay` があると、30 秒ごとに (準備中は 5 秒ごとに) `relay-status` を聞く。オンになったら URL を登録して中継につなぐ。オフになったら中継の処理をまとめて止める (中継への接続も、流れていた接続も閉じる)。「載っている」は、中継とのセッションがあり、証明書 (新規かキャッシュ) が入っていること
 - 起動スクリプト: `connect` / `start <dir>` で起動したときは、常に `--mcp-relay relay.agent-inbox.ai --mcp-acme-cache <dir>/acme` を渡す。使うかどうかは画面の設定で決まる。`AGENT_INBOX_MCP_RELAY=off` で外せる
 - 画面: 30 秒ごとに更新 (準備中は 5 秒ごと)。「使える」は、パソコンが 2 分以内に応答していて、`cloud_serving_at` も 2 分以内のとき。古いパソコンのプログラムは `relay-status` を聞かないので「準備中」のまま止まる。画面に「数分たっても変わらないときは、パソコンのプログラムを最新にして起動し直す」と書いた

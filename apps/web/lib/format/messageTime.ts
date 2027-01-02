@@ -85,3 +85,9 @@ function formatFullDate(date: Date, locale: Locale): string {
     day: "numeric",
   });
 }
+
+/** A moment ahead, with its time: "1月7日 15:04" / "Jan 7, 15:04", local time. */
+export function formatDayAndTime(ms: number, locale: Locale): string {
+  const date = new Date(ms);
+  return `${formatMonthDay(date, locale)}${locale === "ja" ? " " : ", "}${formatTime(date, locale)}`;
+}

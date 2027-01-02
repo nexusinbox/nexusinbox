@@ -10541,9 +10541,10 @@ async fn revoke_agent_credential(
         .map_err(|e| internal_error("failed to retire the computer's key", e))?;
 
     // Disconnect the AI apps let in through this computer (docs/57 P0-1).
-    let ai_apps_disconnected = oauth::revoke_grants(&pool, &revoked_aid, Some(credential_id))
-        .await
-        .map_err(|e| internal_error("AI app disconnection failed", e))?;
+    let ai_apps_disconnected =
+        oauth::revoke_grants(&pool, &revoked_aid, Some(credential_id), "computer")
+            .await
+            .map_err(|e| internal_error("AI app disconnection failed", e))?;
 
     // Also revoke all tokens for this credential
     let token_result = sqlx::query(
@@ -11677,7 +11678,7 @@ async fn agent_emergency_shutdown(
     let tokens_revoked = token_result.rows_affected();
 
     // Disconnect every AI app allowed to use this agent (docs/33 §12).
-    let ai_apps_disconnected = oauth::revoke_grants(&pool, &aid, None)
+    let ai_apps_disconnected = oauth::revoke_grants(&pool, &aid, None, "computer")
         .await
         .map_err(|e| internal_error("AI app disconnection failed", e))?;
 
@@ -12487,7 +12488,7 @@ async fn revoke_refresh_family_for_reuse(
     .execute(pool)
     .await;
     let _ = retire_keys_of_stopped_credentials(pool, aid).await;
-    let _ = oauth::revoke_grants(pool, aid, Some(credential_id)).await;
+    let _ = oauth::revoke_grants(pool, aid, Some(credential_id), "reuse").await;
 
     // Third: revoke any OTHER live tokens under the same credential
     // that happened to belong to different families.
@@ -18230,6 +18231,10 @@ fn app_with_state(state: AppState) -> Router {
         .route(
             "/oauth/grants/{id}",
             axum::routing::delete(oauth::delete_grant),
+        )
+        .route(
+            "/oauth/grants/{id}/dismiss",
+            post(oauth::dismiss_grant_notice),
         )
         .route("/mcp-resources", post(oauth::register_mcp_resource))
         .route("/mcp-resources/relay-ticket", post(oauth::relay_ticket))

@@ -149,6 +149,18 @@ function Consent() {
       >
         {t("oauthConsent.providerSees", { app: info.client_name })}
       </p>
+      {info.current_scope ? (
+        <p className="conn-warn" data-testid="oauth-replaces">
+          <b>
+            {t("oauthConsent.replaces", {
+              app: info.client_name,
+              scope: info.current_scope.includes("inbox.draft") ? t("connectedAIs.readAndDraft") : t("connectedAIs.readOnly"),
+            })}
+          </b>
+          <br />
+          {t("oauthConsent.replacesSub", { app: info.client_name })}
+        </p>
+      ) : null}
       <p style={{ ...muted, margin: 0 }}>{t("oauthConsent.revokeLater")}</p>
       <div className="row" style={{ gap: 8, marginTop: 14 }}>
         <button className="btn primary" type="button" disabled={busy} onClick={() => decide(true)}>

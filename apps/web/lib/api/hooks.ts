@@ -599,6 +599,8 @@ export function useOAuthGrantsQuery(options?: { refetchInterval?: number }) {
     queryKey: queryKeys.oauthGrants(),
     queryFn: () => defaultApiClient.listOAuthGrants(),
     staleTime: 30_000,
+    // Connecting happens in the AI's own app: look again on coming back.
+    refetchOnWindowFocus: true,
     retry: 1,
     refetchInterval: options?.refetchInterval,
   });
@@ -613,6 +615,16 @@ export function useSetCloudAccessMutation() {
       defaultApiClient.setCloudAccess(credentialId, enabled),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.agentCredentials() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.oauthGrants() });
+    },
+  });
+}
+
+export function useDismissOAuthNoticeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => defaultApiClient.dismissOAuthNotice(id),
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.oauthGrants() });
     },
   });

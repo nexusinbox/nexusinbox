@@ -48,7 +48,7 @@ export function computerStatus(
 
 // Activating the credential is the computer's first contact; before its
 // first API call that is all there is.
-function lastContact(c: AgentCredential): number | null {
+export function lastContact(c: AgentCredential): number | null {
   return parseServerTime(c.last_used_at) ?? parseServerTime(c.activated_at);
 }
 

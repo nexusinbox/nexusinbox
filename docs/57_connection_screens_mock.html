@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docs/57 順番3: 接続の期限と、止まった理由（案）</title>
+<style>
+/* The app's own colours and sizes (apps/web/app/globals.css). */
+:root{--fs-xs:12px;--fs-sm:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:20px;--bg:#edf3fc;--surface:#fff;--surface-alt:#f4f8fe;--surface-hover:#e6effd;--line:#b3c5df;--line-strong:#a4b7d2;--text:#0b1938;--text-muted:#354867;--primary-text:#064fbe;--danger:#b91c1c;--ok:#096438;--warn:#864708;--warn-soft:#fdf1dc;--ok-soft:#e3f3ea;--btn-bg:linear-gradient(135deg,#064fc4,#4134bf);--btn-text:#fff;--btn-ring:none}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0a0b14;--surface:#12131f;--surface-alt:#171828;--surface-hover:#1a1b2e;--line:#2a2b3e;--line-strong:#44465f;--text:#e0e0f0;--text-muted:#9a9ab8;--primary-text:#00f0ff;--danger:#ff5252;--ok:#00e676;--warn:#ffd700;--warn-soft:#2c2812;--ok-soft:#0b2b20;--btn-bg:#0a0b14;--btn-text:#e0e0f0;--btn-ring:inset 0 0 0 1px #00f0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-sm)/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:var(--fs-xl);margin:0 0 6px}
+h2{font-size:var(--fs-lg);margin:34px 0 4px}
+p{margin:0}
+.note{color:var(--text-muted)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.bar button[aria-pressed="true"]{background:var(--surface-hover);font-weight:700}
+.screen{margin-top:12px}
+.screen.phone{max-width:375px}
+.btn{border:1px solid var(--line-strong);background:transparent;border-radius:18px;min-height:36px;padding:0 16px;color:var(--primary-text);font:500 var(--fs-sm)/1.3 inherit;font-family:inherit;font-size:var(--fs-sm);cursor:pointer;display:inline-flex;align-items:center}
+.btn.primary{background:var(--btn-bg) border-box;box-shadow:var(--btn-ring);border-color:transparent;color:var(--btn-text)}
+.link{border:0;background:none;color:var(--primary-text);font:inherit;padding:6px 0;cursor:pointer}
+.panel{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:16px}
+.title{font-weight:600;margin-bottom:4px}
+.ai{border-top:1px solid var(--line);padding:12px 0}
+.ai:last-of-type{padding-bottom:4px}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.top strong{font-size:var(--fs-md)}
+.state{display:flex;gap:7px;align-items:baseline;margin-top:2px}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.dot.warn{background:var(--warn)}
+.dot.off{background:var(--text-muted)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+details{margin-top:4px}
+summary{color:var(--primary-text);cursor:pointer;padding:6px 0;width:fit-content}
+dl{display:grid;grid-template-columns:8.5em 1fr;gap:4px 12px;margin:4px 0 8px}
+dt{color:var(--text-muted)}
+dd{margin:0}
+ol{margin:6px 0 0;padding-left:1.5em}
+li{margin:3px 0}
+code{background:var(--surface-alt);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.help{background:var(--surface-alt);border-radius:10px;padding:10px 14px;margin-top:10px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text-muted)}
+.warnbox{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 12px;margin:8px 0}
+.home{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.home>div{flex:1 1 260px}
+.perm{display:flex;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.y{color:var(--ok);font-weight:700}.n{color:var(--danger);font-weight:700}
+table{border-collapse:collapse;width:100%;margin-top:8px}
+th,td{text-align:left;vertical-align:top;border-top:1px solid var(--line);padding:7px 10px 7px 0}
+th{color:var(--text-muted);font-weight:500}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--primary-text);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>接続の期限と、止まった理由（案）</h1>
+<p class="note">docs/57 の順番3。画面に出る日付と名前は見本です。まだ実装していません。</p>
+<div class="bar">
+  <button class="btn" type="button" id="theme" aria-pressed="false">ダーク表示</button>
+  <button class="btn" type="button" id="phone" aria-pressed="false">スマホ幅</button>
+</div>
+
+<h2>1. 接続の一覧</h2>
+<p class="note">「任せる範囲を変える」の中にある、今の「つながっている AI」を置き換えます。状態を選ぶと切り替わります。</p>
+<div class="bar" id="tabs" role="group" aria-label="状態"></div>
+<div class="screen"><div class="panel" id="list"></div></div>
+
+<h2>2. ホームの上に出るお知らせ</h2>
+<p class="note">手当てが要る接続があるときだけ出します。問題がなければ、何も出しません。</p>
+<div class="screen"><div class="panel" id="home"></div></div>
+
+<h2>3. 許可の画面（つなぎ直すとき）</h2>
+<p class="note">同じアプリがもうつながっているときだけ、黄色の一文を足します。</p>
+<div class="screen"><div class="panel" style="max-width:480px;padding:22px 24px">
+  <h1>Muse が「仕事用」を使う許可を求めています</h1>
+  <p class="note">つなぐ先: 仕事用（このパソコン: MacBook）</p>
+  <div style="margin-top:10px">
+    <div class="perm" style="border-top:0"><span class="y">✓</span>受信箱の一覧を見る、メッセージを読む</div>
+    <div class="perm"><span class="n">✕</span>送る（下書きはホームで、あなたが確かめて送ります）</div>
+    <div class="perm"><span class="n">✕</span>ほかのエージェント、コンタクト、設定にさわる</div>
+  </div>
+  <p class="warnbox"><b>いまの Muse の接続（読む・下書き）は、切り替わるまで使えます。</b><br>Muse 側の手続きが終わると、1 分以内に新しい許可だけになります。すぐに止めたいときは、先に「つながっている AI」で切ってください。</p>
+  <div class="acts"><button class="btn primary" type="button">許可する</button><button class="btn" type="button">やめる</button></div>
+</div></div>
+
+<h2>4. 止まった理由の言い方</h2>
+<div class="screen"><div class="panel">
+<table>
+<tr><th style="width:38%">記録された理由</th><th>画面の文</th></tr>
+<tr><td>30 日使わなかった</td><td>30 日使われなかったので、接続が切れました。</td></tr>
+<tr><td>端末を外した・止めた</td><td>つないでいたパソコンを外したので、接続が切れました。</td></tr>
+<tr><td>使い回しの検知</td><td>安全のため接続を止めました。同じ許可が 2 か所で使われた可能性があります。</td></tr>
+<tr><td>AI のアプリが切った</td><td>Muse の側で、接続が切られました。</td></tr>
+<tr><td>記録がない（この機能より前）</td><td>接続が切れています。理由は記録されていません。</td></tr>
+<tr><td>あなたが切った・新しい接続に替わった</td><td class="note">お知らせは出しません。</td></tr>
+</table>
+</div></div>
+</main>
+<script>
+const row=(name,tone,state,extra="",scope="読む・下書き",until="このまま使わなければ、2月1日に切れます",pc="MacBook（20 秒前に通信）",used="今日 9:02")=>`
+<div class="ai"><div class="top"><strong>${name}</strong><span class="note">${scope}</span></div>
+<p class="state"><span class="dot ${tone}"></span><span>${state}</span></p>${extra}
+<details><summary>くわしく</summary><dl><dt>できること</dt><dd>${scope}（送信はできません）</dd><dt>つなぐパソコン</dt><dd>${pc}</dd><dt>期限</dt><dd>${until}</dd><dt>許可した日</dt><dd>12月1日</dd><dt>最後に使った</dt><dd>${used}</dd></dl><button class="btn" type="button">この AI を切る</button></details></div>`;
+const head='<p class="title">つながっている AI</p>';
+const foot=(t="たった今、確認しました")=>`<div class="foot"><span>${t}</span><button class="link" type="button">もう一度確認</button></div>`;
+const ok=row("Claude","","使えます");
+const ended=(name,why)=>`<div class="ai"><div class="top"><strong>${name}</strong><span class="note">切れています</span></div><p class="state"><span class="dot off"></span><span>${why}</span></p><div class="acts"><button class="btn primary" type="button">つなぎ直す方法</button><button class="btn" type="button">お知らせを閉じる</button></div></div>`;
+const homeBox=(a,b,c)=>`<div class="home"><div><b>${a}</b><p class="note">${b}</p></div><button class="btn primary" type="button">${c}</button></div>`;
+const steps='<div class="help"><b>上から順に確かめてください</b><ol><li>パソコンの電源が入っていて、スリープしていない</li><li>インターネットにつながっている</li><li>ターミナルで <code>nexusinbox start</code> を実行する</li></ol><p class="note" style="margin-top:6px">AI の許可は残っています。つなぎ直しは要りません。</p></div>';
+const S={
+"問題なし":[head+ok+row("Muse","","使えます","","読むだけ")+foot(),null],
+"もうすぐ期限":[head+row("Muse","warn","あと 5 日使わなければ、接続が切れます",'<p class="note">1 月 7 日までに Muse から 1 回使えば、そのまま続きます。</p>',"読む・下書き","このまま使わなければ、1月7日に切れます",undefined,"12月8日")+ok+foot(),homeBox("Muse の接続が、あと 5 日で切れます","1 月 7 日までに Muse から 1 回使えば、そのまま続きます。","確かめる")],
+"パソコンが止まっている":[head+row("Muse","warn","パソコンと通信できていません（最後は 3 時間前）",steps,"読む・下書き","このまま使わなければ、2月1日に切れます","MacBook（3 時間前に通信）")+foot(),homeBox("パソコンと通信できていません","動き出すまで、Muse は「仕事用」を読めません。","確かめ方を見る")],
+"クラウドの AI がオフ":[head+'<div class="ai"><p class="state"><span class="dot off"></span><span>「クラウドの AI から使う」がオフです。オフにしたとき、つながっていた AI はすべて切れました。</span></p><p class="note">もう一度使うには、オンにしてから AI をつなぎ直します。</p><div class="acts"><button class="btn" type="button">設定を見る</button></div></div>'+foot(),null],
+"切れた":[head+ended("Muse","30 日使われなかったので、接続が切れました。")+ok+foot(),homeBox("Muse の接続が切れました","30 日使われなかったためです。使い続けるなら、つなぎ直してください。","つなぎ直す方法")],
+"確認に失敗":[head+'<p class="warnbox" role="alert">いまの状態を確認できませんでした。下は 9:41 に確認した内容です。</p>'+row("Muse","off","いまの状態は分かりません（9:41 は「使えます」）")+foot("最後の確認: 9:41"),null]
+};
+const tabs=document.getElementById("tabs");
+function show(k){document.getElementById("list").innerHTML=S[k][0];document.getElementById("home").innerHTML=S[k][1]??'<p class="note">（この状態では、ホームには何も出しません）</p>';for(const b of tabs.children)b.setAttribute("aria-pressed",b.textContent===k)}
+for(const k of Object.keys(S)){const b=document.createElement("button");b.className="btn";b.type="button";b.textContent=k;b.onclick=()=>show(k);tabs.append(b)}
+show("もうすぐ期限");
+const press=(id,f)=>{const b=document.getElementById(id);b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);f(on)}};
+press("theme",on=>{on?document.documentElement.dataset.theme="dark":delete document.documentElement.dataset.theme});
+press("phone",on=>document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("phone",on)));
+</script>
+</body>
+</html>

@@ -13,7 +13,7 @@ import {
   ContactKeysResponse,
   AgentDraftsResponse,
   OAuthAuthorizeInfo,
-  OAuthGrant,
+  OAuthGrantsResponse,
   ContactRecord,
   ContactRecordsResponse,
   CreateAgentRequest,
@@ -748,8 +748,13 @@ export class NexusInboxApiClient {
     );
   }
 
-  async listOAuthGrants(): Promise<{ grants: OAuthGrant[] }> {
-    return this.request<{ grants: OAuthGrant[] }>("/oauth/grants");
+  async listOAuthGrants(): Promise<OAuthGrantsResponse> {
+    return this.request<OAuthGrantsResponse>("/oauth/grants");
+  }
+
+  /** Close the notice that a connection ended; the connection is not touched. */
+  async dismissOAuthNotice(id: string): Promise<void> {
+    await this.requestNoContent("/oauth/grants/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
   }
 
   async deleteOAuthGrant(id: string): Promise<void> {

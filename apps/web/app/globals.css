@@ -6260,3 +6260,29 @@ button.dm-link { padding: 0; border: 0; background: none; font-family: inherit; 
 @media (max-width: 980px), (pointer: coarse) {
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* docs/57: AI apps' connections, on the agent page and above Home. */
+.conn { border-top: 1px solid var(--line); padding: 12px 0; font-size: var(--fs-sm); }
+.conn p { margin: 0; }
+.conn-muted, .conn p.conn-muted { color: var(--text-muted); font-size: var(--fs-sm); }
+.conn-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.conn-top strong { min-width: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.conn-top span { flex: none; }
+.conn p.conn-state { margin-top: 2px; }
+.conn summary { width: fit-content; padding: 8px 0; color: var(--primary-text); cursor: pointer; }
+.conn dl { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 4px 12px; margin: 0 0 8px; }
+.conn dt { color: var(--text-muted); }
+.conn dd { margin: 0; overflow-wrap: anywhere; }
+.conn details .btn { margin-top: 8px; }
+.conn-help { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--surface-alt); }
+.conn-help ol { margin: 4px 0; padding-left: 1.5em; }
+.conn-help li { margin: 3px 0; }
+.conn-help code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.conn-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.conn-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); padding-top: 4px; color: var(--text-muted); font-size: var(--fs-sm); }
+.conn-link { min-height: 36px; padding: 0; border: 0; background: none; color: var(--primary-text); font: inherit; cursor: pointer; }
+.conn-link:disabled { opacity: 0.6; cursor: default; }
+.conn-warn { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
+.conn-home { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; }
+.conn-home > div { flex: 1 1 260px; min-width: 0; }
+.conn-home p { margin: 2px 0 0; }

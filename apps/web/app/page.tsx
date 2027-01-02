@@ -12,6 +12,7 @@ import { AppShell } from "./_components/AppShell";
 import { ColumnHandle } from "./_components/ColumnHandle";
 import { AiQuickStart } from "./_components/AiQuickStart";
 import { InboxAgentBar } from "./_components/InboxAgentBar";
+import { ConnectionNotices } from "./_components/home/ConnectionNotices";
 import { DeviceUpkeep } from "./_components/home/DeviceUpkeep";
 import { HomeActivity } from "./_components/home/HomeActivity";
 import { HomeAttention } from "./_components/home/HomeAttention";
@@ -105,6 +106,7 @@ export default function HomePage() {
           </section>
         ) : (
           <>
+            <ConnectionNotices agents={shownAgents} />
             <TrialCardNotice agents={agents} />
             {first ? <FirstRunHead agent={first} /> : null}
             <div className={"circle-dashboard" + (first ? " first" : "")}>

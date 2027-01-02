@@ -31,6 +31,16 @@ const GRANT_COMPUTER_IN_USE: &str = "EXISTS ( \
     SELECT 1 FROM mcp_resources r LEFT JOIN agent_credentials k ON k.id = r.credential_id \
     WHERE r.resource = g.resource AND r.user_id = g.user_id AND r.aid = g.aid \
       AND (k.id IS NULL OR k.status NOT IN ('revoked', 'compromised')))";
+/// When grant `g` stops working unless the app uses it again: the earlier of
+/// its refresh token running out and OAUTH_IDLE_DAYS without use. Spent
+/// refresh tokens do not count.
+const GRANT_RENEW_BY: &str = "LEAST( \
+    (SELECT MAX(t.refresh_expires_at) FROM oauth_tokens t \
+     WHERE t.grant_id = g.id AND t.rotated_at IS NULL), \
+    g.last_used_at + INTERVAL '30 days')";
+/// Whether the app ever finished connecting. Redeeming the code is the first
+/// use; tokens cannot tell, as they are cleaned up sooner than grants.
+const GRANT_WAS_CONNECTED: &str = "g.last_used_at > g.created_at";
 const OAUTH_CLIENT_NAME_MAX: usize = 64;
 const OAUTH_REDIRECT_URIS_MAX: usize = 5;
 const OAUTH_REDIRECT_URI_MAX_LEN: usize = 512;
@@ -890,7 +900,7 @@ pub(crate) async fn set_cloud_access(
     .ok_or_else(|| not_found_error("no active computer with that id"))?;
     let mut disconnected = 0;
     if !payload.enabled {
-        disconnected = revoke_grants(&pool, &aid, Some(id))
+        disconnected = revoke_grants(&pool, &aid, Some(id), "person")
             .await
             .map_err(|error| internal_error("failed to disconnect AI apps", error))?;
     }
@@ -1030,6 +1040,19 @@ pub(crate) async fn authorize_info(
         .ok()
         .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_default();
+    // The connection this one will replace once the app finishes.
+    let current_scope: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT g.scope FROM oauth_grants g \
+         WHERE g.user_id = $1 AND g.client_id = $2 AND g.resource = $3 AND g.revoked_at IS NULL \
+           AND {GRANT_WAS_CONNECTED} AND {GRANT_RENEW_BY} > NOW() \
+         ORDER BY g.created_at DESC LIMIT 1"
+    ))
+    .bind(user_uuid)
+    .bind(&checked.client.client_id)
+    .bind(&checked.resource)
+    .fetch_optional(&pool)
+    .await
+    .map_err(|error| internal_error("failed to look up the current connection", error))?;
     Ok(Json(serde_json::json!({
         "client_name": checked.client.client_name,
         "client_id": checked.client.client_id,
@@ -1039,6 +1062,7 @@ pub(crate) async fn authorize_info(
         "device_label": checked.device_label,
         "aid": checked.aid,
         "scope": checked.scope.split(' ').collect::<Vec<_>>(),
+        "current_scope": current_scope.map(|s| s.split(' ').map(str::to_string).collect::<Vec<_>>()),
     })))
 }
 
@@ -1102,7 +1126,7 @@ pub(crate) async fn authorize_decide(
     // (docs/57 P0-1). Only an earlier consent still waiting for that is
     // replaced: a grant without tokens.
     sqlx::query(
-        "UPDATE oauth_grants g SET revoked_at = NOW() \
+        "UPDATE oauth_grants g SET revoked_at = NOW(), end_reason = 'replaced' \
          WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL \
            AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id)",
     )
@@ -1279,7 +1303,8 @@ async fn redeem_code(
         None => {
             // A second use of a code means it leaked: stop its grant.
             sqlx::query(
-                "UPDATE oauth_grants SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+                "UPDATE oauth_grants SET revoked_at = NOW(), end_reason = 'reuse' \
+                 WHERE id = $1 AND revoked_at IS NULL",
             )
             .bind(grant_id)
             .execute(&mut *tx)
@@ -1330,11 +1355,14 @@ async fn redeem_code(
         return Ok(Err(bad_grant("the grant was revoked")));
     }
     // One live grant per app and computer: the new one replaces the old.
-    sqlx::query("UPDATE oauth_grants SET revoked_at = NOW() WHERE id = ANY($1) AND id <> $2")
-        .bind(&live)
-        .bind(grant_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE oauth_grants SET revoked_at = NOW(), end_reason = 'replaced' \
+         WHERE id = ANY($1) AND id <> $2",
+    )
+    .bind(&live)
+    .bind(grant_id)
+    .execute(&mut *tx)
+    .await?;
     let tokens = issue_tokens(&mut tx, grant_id, &key.get::<String, _>("scope")).await?;
     tx.commit().await?;
     Ok(Ok(tokens))
@@ -1381,7 +1409,8 @@ async fn redeem_refresh(
     .await?;
     if token.get::<bool, _>("replayed") {
         sqlx::query(
-            "UPDATE oauth_grants SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+            "UPDATE oauth_grants SET revoked_at = NOW(), end_reason = 'reuse' \
+             WHERE id = $1 AND revoked_at IS NULL",
         )
         .bind(grant_id)
         .execute(&mut *tx)
@@ -1416,11 +1445,13 @@ async fn redeem_refresh(
 }
 
 /// Disconnect every AI app let in to an agent, or only those let in through
-/// one of its computers. Consents not finished yet end too.
+/// one of its computers. Consents not finished yet end too. `reason` is one
+/// of the end reasons of migration 0045.
 pub(crate) async fn revoke_grants(
     pool: &PgPool,
     aid: &str,
     credential_id: Option<Uuid>,
+    reason: &str,
 ) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query(
         r#"
@@ -1431,19 +1462,23 @@ pub(crate) async fn revoke_grants(
                    OR resource IN (SELECT resource FROM mcp_resources WHERE credential_id = $2))
             ORDER BY id FOR UPDATE
         )
-        UPDATE oauth_grants g SET revoked_at = NOW() FROM ended WHERE g.id = ended.id
+        UPDATE oauth_grants g SET revoked_at = NOW(), end_reason = $3
+        FROM ended WHERE g.id = ended.id
         "#,
     )
     .bind(aid)
     .bind(credential_id)
+    .bind(reason)
     .execute(pool)
     .await?
     .rows_affected())
 }
 
+/// The app gives its connection up.
 async fn revoke_grant(pool: &PgPool, grant_id: Uuid) {
     let _ = sqlx::query(
-        "UPDATE oauth_grants SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+        "UPDATE oauth_grants SET revoked_at = NOW(), end_reason = 'app' \
+         WHERE id = $1 AND revoked_at IS NULL",
     )
     .bind(grant_id)
     .execute(pool)
@@ -1611,7 +1646,8 @@ pub(crate) async fn introspect(
 // The person's list of connected AIs
 // ---------------------------------------------------------------------------
 
-/// GET /oauth/grants — AI apps connected to the person's agents.
+/// GET /oauth/grants — AI apps connected to the person's agents, and apart
+/// from them the connections that ended without the person asking for it.
 pub(crate) async fn list_grants(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1624,23 +1660,73 @@ pub(crate) async fn list_grants(
     let rows = sqlx::query(&format!(
         r#"
         SELECT g.id, g.aid, g.resource, g.scope, g.created_at::text AS created_at,
-               g.last_used_at::text AS last_used_at, c.client_name, a.label AS agent_label
+               g.last_used_at::text AS last_used_at, {GRANT_RENEW_BY}::text AS renew_by,
+               c.client_name, a.label AS agent_label,
+               (SELECT r.credential_id FROM mcp_resources r
+                WHERE r.resource = g.resource AND r.user_id = g.user_id) AS credential_id
         FROM oauth_grants g
         JOIN oauth_clients c ON c.client_id = g.client_id
         JOIN agent_identities i ON i.aid = g.aid
         JOIN agents a ON a.id = i.agent_id
         WHERE g.user_id = $1 AND g.revoked_at IS NULL
-          AND g.last_used_at > NOW() - ($2::bigint * INTERVAL '1 day')
-          AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id)
+          AND {GRANT_WAS_CONNECTED} AND {GRANT_RENEW_BY} > NOW()
           AND {GRANT_COMPUTER_IN_USE}
         ORDER BY g.last_used_at DESC
         "#,
     ))
     .bind(user_uuid)
-    .bind(OAUTH_IDLE_DAYS)
     .fetch_all(&pool)
     .await
     .map_err(|error| internal_error("failed to list connections", error))?;
+    // For each app on an agent only its latest end counts, and none once it
+    // is connected again. An app that registers anew each time has a new
+    // client_id, so the same name on the same agent is taken as the same app:
+    // this only decides whether a notice is shown.
+    let ended = sqlx::query(&format!(
+        r#"
+        SELECT id, aid, client_name, agent_label, reason, ended_at::text AS ended_at_text
+        FROM (
+            SELECT DISTINCT ON (g.aid, c.client_name)
+                   g.id, g.aid, c.client_name, a.label AS agent_label, g.notice_dismissed_at,
+                   CASE WHEN g.revoked_at IS NULL THEN 'idle'
+                        ELSE COALESCE(g.end_reason, 'unknown') END AS reason,
+                   COALESCE(g.revoked_at, {GRANT_RENEW_BY}) AS ended_at
+            FROM oauth_grants g
+            JOIN oauth_clients c ON c.client_id = g.client_id
+            JOIN agent_identities i ON i.aid = g.aid
+            JOIN agents a ON a.id = i.agent_id
+            WHERE g.user_id = $1 AND {GRANT_WAS_CONNECTED}
+              AND (g.revoked_at IS NOT NULL
+                   OR ({GRANT_RENEW_BY} <= NOW() AND {GRANT_COMPUTER_IN_USE}))
+            ORDER BY g.aid, c.client_name, COALESCE(g.revoked_at, {GRANT_RENEW_BY}) DESC
+        ) latest
+        WHERE reason NOT IN ('person', 'replaced') AND notice_dismissed_at IS NULL
+          AND ended_at > NOW() - INTERVAL '30 days'
+        ORDER BY ended_at DESC
+        "#,
+    ))
+    .bind(user_uuid)
+    .fetch_all(&pool)
+    .await
+    .map_err(|error| internal_error("failed to list ended connections", error))?;
+    let connected: std::collections::HashSet<(String, String)> = rows
+        .iter()
+        .map(|r| (r.get("aid"), r.get("client_name")))
+        .collect();
+    let ended: Vec<serde_json::Value> = ended
+        .into_iter()
+        .filter(|r| !connected.contains(&(r.get("aid"), r.get("client_name"))))
+        .map(|r| {
+            serde_json::json!({
+                "id": r.get::<Uuid, _>("id"),
+                "aid": r.get::<String, _>("aid"),
+                "agent_label": r.get::<String, _>("agent_label"),
+                "client_name": r.get::<String, _>("client_name"),
+                "reason": r.get::<String, _>("reason"),
+                "ended_at": r.get::<String, _>("ended_at_text"),
+            })
+        })
+        .collect();
     let grants: Vec<serde_json::Value> = rows
         .into_iter()
         .map(|r| {
@@ -1648,15 +1734,49 @@ pub(crate) async fn list_grants(
                 "id": r.get::<Uuid, _>("id"),
                 "aid": r.get::<String, _>("aid"),
                 "resource": r.get::<String, _>("resource"),
+                "credential_id": r.get::<Option<Uuid>, _>("credential_id"),
                 "agent_label": r.get::<String, _>("agent_label"),
                 "client_name": r.get::<String, _>("client_name"),
                 "scope": r.get::<String, _>("scope").split(' ').collect::<Vec<_>>(),
                 "created_at": r.get::<String, _>("created_at"),
                 "last_used_at": r.get::<String, _>("last_used_at"),
+                "renew_by": r.get::<String, _>("renew_by"),
             })
         })
         .collect();
-    Ok(Json(serde_json::json!({ "grants": grants })))
+    Ok(Json(serde_json::json!({
+        "grants": grants,
+        "ended": ended,
+        "checked_at": Utc::now().to_rfc3339(),
+    })))
+}
+
+/// POST /oauth/grants/:id/dismiss — the person closes the notice that a
+/// connection ended. Only the notice: a connection still working is refused,
+/// so that closing an old notice cannot hide a later one.
+pub(crate) async fn dismiss_grant_notice(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
+    let user_id = authenticated_user_id(&state, &headers).await?;
+    let user_uuid = parse_user_uuid(&user_id)?;
+    let pool = oauth_pool(&state).await?;
+    let closed = sqlx::query(&format!(
+        "UPDATE oauth_grants g SET notice_dismissed_at = COALESCE(notice_dismissed_at, NOW()) \
+         WHERE g.id = $1 AND g.user_id = $2 AND {GRANT_WAS_CONNECTED} \
+           AND (g.revoked_at IS NOT NULL OR {GRANT_RENEW_BY} <= NOW())"
+    ))
+    .bind(id)
+    .bind(user_uuid)
+    .execute(&pool)
+    .await
+    .map_err(|error| internal_error("failed to close the notice", error))?
+    .rows_affected();
+    if closed == 0 {
+        return Err(not_found_error("no ended connection with that id"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// DELETE /oauth/grants/:id — the person disconnects an AI app.
@@ -1691,7 +1811,7 @@ pub(crate) async fn delete_grant(
     // Ends this app's connection to this computer as a whole: a consent still
     // waiting, or one that replaced the listed grant a moment ago, goes too.
     let ended = sqlx::query(
-        "UPDATE oauth_grants SET revoked_at = NOW() \
+        "UPDATE oauth_grants SET revoked_at = NOW(), end_reason = 'person' \
          WHERE user_id = $1 AND client_id = $2 AND resource = $3 AND revoked_at IS NULL",
     )
     .bind(user_uuid)

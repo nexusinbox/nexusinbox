@@ -1051,6 +1051,178 @@ async fn only_the_owner_consents_and_disconnects() {
     assert_eq!(introspect(&s, &access).await["active"], false);
 }
 
+/// What the person is told about connections that ended: (app, reason).
+async fn notices(s: &Setup) -> Vec<(String, String, String)> {
+    let (status, out) = call(&s.app, "GET", "/oauth/grants", &s.me.auth, None).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let list = out["ended"].as_array().unwrap();
+    list.iter()
+        .map(|e| (text(e, "client_name"), text(e, "reason"), text(e, "id")))
+        .collect()
+}
+
+async fn reasons(s: &Setup) -> Vec<String> {
+    notices(s).await.into_iter().map(|n| n.1).collect()
+}
+
+/// As if everything so far had happened that much earlier.
+async fn age(s: &Setup, by: &str) {
+    for sql in [
+        "UPDATE oauth_grants SET created_at = created_at - $1::interval, \
+         last_used_at = last_used_at - $1::interval, revoked_at = revoked_at - $1::interval",
+        "UPDATE oauth_tokens SET access_expires_at = access_expires_at - $1::interval, \
+         refresh_expires_at = refresh_expires_at - $1::interval",
+    ] {
+        sqlx::query(sql).bind(by).execute(&s.pool).await.unwrap();
+    }
+}
+
+async fn dismiss(s: &Setup, auth: &str, id: &str) -> StatusCode {
+    let uri = format!("/oauth/grants/{id}/dismiss");
+    call(&s.app, "POST", &uri, auth, None).await.0
+}
+
+async fn days_left(s: &Setup) -> f64 {
+    let renew_by = text(&listed(s).await[0], "renew_by");
+    sqlx::query_scalar("SELECT (EXTRACT(EPOCH FROM $1::timestamptz - NOW()) / 86400)::float8")
+        .bind(renew_by)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[serial]
+async fn a_connection_says_when_it_runs_out_and_using_it_moves_that() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-renew", 0x7c).await;
+    let first = connect(&s).await;
+    assert!((days_left(&s).await - 30.0).abs() < 0.01);
+
+    age(&s, "25 days").await;
+    assert!((days_left(&s).await - 5.0).abs() < 0.01);
+    // Looking does not count as use.
+    assert!((days_left(&s).await - 5.0).abs() < 0.01);
+    let (status, second) = refresh_with(&s, &text(&first, "refresh_token")).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert!((days_left(&s).await - 30.0).abs() < 0.01);
+
+    // Just before, and just after.
+    age(&s, "29 days 23 hours 59 minutes").await;
+    assert_eq!(listed(&s).await.len(), 1);
+    assert!(notices(&s).await.is_empty());
+    age(&s, "2 minutes").await;
+    assert!(listed(&s).await.is_empty());
+    assert_eq!(reasons(&s).await, ["idle"]);
+    let (status, _) = refresh_with(&s, &text(&second, "refresh_token")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Still told after the tokens were cleaned up, and for a month.
+    sqlx::query("DELETE FROM oauth_tokens")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    age(&s, "20 days").await;
+    assert_eq!(reasons(&s).await, ["idle"]);
+    age(&s, "11 days").await;
+    assert!(notices(&s).await.is_empty());
+}
+
+#[tokio::test]
+#[serial]
+async fn a_closed_notice_stays_closed_and_touches_nothing_else() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-notice", 0x7d).await;
+    connect(&s).await;
+    let live = text(&listed(&s).await[0], "id");
+    assert_eq!(dismiss(&s, &s.me.auth, &live).await, StatusCode::NOT_FOUND);
+
+    age(&s, "31 days").await;
+    let id = notices(&s).await[0].2.clone();
+    let other = seed_user_with_agent(&s.pool, "0xoauth-notice-2", "other", 0x7e).await;
+    assert_eq!(dismiss(&s, &other.auth, &id).await, StatusCode::NOT_FOUND);
+    assert_eq!(reasons(&s).await, ["idle"]);
+
+    // A consent is waiting while the old notice is closed.
+    let code = consent(&s).await;
+    assert_eq!(dismiss(&s, &s.me.auth, &id).await, StatusCode::NO_CONTENT);
+    assert_eq!(dismiss(&s, &s.me.auth, &id).await, StatusCode::NO_CONTENT);
+    assert!(notices(&s).await.is_empty());
+    let (status, tokens) = exchange(&s, &code, VERIFIER).await;
+    assert_eq!(status, StatusCode::OK, "{tokens}");
+    assert!(is_live(&s, &tokens).await);
+
+    // The next end is a new notice.
+    age(&s, "31 days").await;
+    assert_eq!(reasons(&s).await, ["idle"]);
+}
+
+#[tokio::test]
+#[serial]
+async fn the_person_is_told_why_unless_they_ended_it() {
+    let pool = db!();
+    let s = setup(pool, "0xoauth-why", 0x7f).await;
+
+    // The person's own doing, and a swap: nothing to tell.
+    connect(&s).await;
+    let chal = challenge(VERIFIER);
+    let info = format!(
+        "/oauth/authorize/info?{}",
+        query(&authorize_params(&s, &chal))
+    );
+    let (_, out) = call(&s.app, "GET", &info, &s.me.auth, None).await;
+    assert_eq!(out["current_scope"], json!(["inbox.read", "inbox.draft"]));
+    connect(&s).await;
+    assert!(notices(&s).await.is_empty());
+    let uri = format!("/oauth/grants/{}", text(&listed(&s).await[0], "id"));
+    call(&s.app, "DELETE", &uri, &s.me.auth, None).await;
+    assert!(notices(&s).await.is_empty());
+    let (_, out) = call(&s.app, "GET", &info, &s.me.auth, None).await;
+    assert_eq!(out["current_scope"], Value::Null);
+
+    // A consent nobody finished was never a connection.
+    consent(&s).await;
+    age(&s, "31 days").await;
+    assert!(notices(&s).await.is_empty());
+
+    // The app's doing. Connecting again settles it.
+    let tokens = connect(&s).await;
+    let (access, client_id) = (text(&tokens, "access_token"), s.client_id.as_str());
+    form(
+        &s.app,
+        "/oauth/revoke",
+        &[("token", access.as_str()), ("client_id", client_id)],
+    )
+    .await;
+    assert_eq!(reasons(&s).await, ["app"]);
+    let first = connect(&s).await;
+    assert!(notices(&s).await.is_empty());
+
+    // A second use of a refresh token.
+    refresh_with(&s, &text(&first, "refresh_token")).await;
+    pass_the_retry_window(&s).await;
+    refresh_with(&s, &text(&first, "refresh_token")).await;
+    assert_eq!(reasons(&s).await, ["reuse"]);
+
+    // Ended before reasons were kept.
+    sqlx::query("UPDATE oauth_grants SET end_reason = NULL WHERE end_reason = 'reuse'")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!(reasons(&s).await, ["unknown"]);
+
+    // The computer was removed.
+    connect(&s).await;
+    let computer: Uuid = sqlx::query_scalar("SELECT id FROM agent_credentials WHERE aid = $1")
+        .bind(&s.me.aid)
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    let uri = format!("/agent-credentials/{computer}");
+    call(&s.app, "DELETE", &uri, &s.me.auth, None).await;
+    assert_eq!(reasons(&s).await, ["computer"]);
+}
+
 #[tokio::test]
 #[serial]
 async fn idle_grants_stop_working_and_are_cleaned_up() {

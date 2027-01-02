@@ -713,6 +713,8 @@ export type OAuthAuthorizeInfo = {
   device_label: string | null;
   aid: string;
   scope: string[];
+  /** What the app may do now, if it is connected: this replaces it. */
+  current_scope?: string[] | null;
 };
 
 export type OAuthGrant = {
@@ -725,6 +727,26 @@ export type OAuthGrant = {
   scope: string[];
   created_at: string;
   last_used_at: string;
+  /** The computer behind `resource`; null when none is known. */
+  credential_id?: string | null;
+  /** The connection ends then unless the app uses it again (docs/57 P0-3). */
+  renew_by?: string;
+};
+
+/** A connection that ended without the person asking for it (docs/57 P0-3). */
+export type EndedOAuthGrant = {
+  id: string;
+  aid: string;
+  agent_label: string;
+  client_name: string;
+  reason: "idle" | "app" | "reuse" | "computer" | "unknown";
+  ended_at: string;
+};
+
+export type OAuthGrantsResponse = {
+  grants: OAuthGrant[];
+  /** Missing from an API before docs/57 step 3. */
+  ended?: EndedOAuthGrant[];
 };
 
 /** A key the new browser made for one agent (docs/40 §17.4). */
